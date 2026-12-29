@@ -60,11 +60,13 @@ fun TripExpenseSheet(
         note: String,
     ) -> Unit,
     onDismiss: () -> Unit,
+    initialTitle: String = "",
+    initialCategory: TripExpenseCategory = TripExpenseCategory.FOOD,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val colors = TravelAppTheme.colors
 
-    var title by remember(editing) { mutableStateOf(editing?.title ?: "") }
+    var title by remember(editing, initialTitle) { mutableStateOf(editing?.title ?: initialTitle) }
     var currency by remember(editing) { mutableStateOf(editing?.currency ?: ExpenseCurrency.USD) }
     var amountText by remember(editing) {
         mutableStateOf(
@@ -73,7 +75,9 @@ fun TripExpenseSheet(
             } ?: ""
         )
     }
-    var category by remember(editing) { mutableStateOf(editing?.category ?: TripExpenseCategory.FOOD) }
+    var category by remember(editing, initialCategory) {
+        mutableStateOf(editing?.category ?: initialCategory)
+    }
     var paymentMethod by remember(editing) { mutableStateOf(editing?.paymentMethod ?: PaymentMethod.CASH) }
     var paidBy by remember(editing, members) {
         mutableStateOf(editing?.paidBy ?: members.firstOrNull())

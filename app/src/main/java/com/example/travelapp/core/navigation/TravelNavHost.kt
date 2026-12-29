@@ -11,7 +11,11 @@ import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -44,10 +48,23 @@ import com.example.travelapp.feature.trips.TripsScreen
 @Composable
 fun TravelNavHost(
     onReplayIntro: () -> Unit,
+    openAddExpenseRequested: Boolean = false,
+    onConsumeShortcut: () -> Unit = {},
 ) {
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentDestination = backStackEntry?.destination
+    var quickAddExpenseNonce by rememberSaveable { mutableIntStateOf(0) }
+
+    LaunchedEffect(openAddExpenseRequested) {
+        if (openAddExpenseRequested) {
+            onConsumeShortcut()
+            quickAddExpenseNonce += 1
+            navController.navigate(ExpenseRoute(openAddExpense = true)) {
+                launchSingleTop = true
+            }
+        }
+    }
 
     val showBottomBar = currentDestination?.let { dest ->
         dest.hasRoute<HomeRoute>() ||
@@ -108,7 +125,7 @@ fun TravelNavHost(
                     onOpenSearch = { navigateToSearch() },
                     onOpenTrips = { navController.navigate(TripsRoute) },
                     onOpenRoutes = { navController.navigate(RoutesRoute()) },
-                    onOpenExpense = { navController.navigate(ExpenseRoute) },
+                    onOpenExpense = { navController.navigate(ExpenseRoute()) },
                     onOpenRent = { navController.navigate(RentRoute) },
                     onOpenSos = { navController.navigate(SosRoute) },
                     onOpenCalendar = { navController.navigate(CalendarRoute) },
@@ -152,8 +169,12 @@ fun TravelNavHost(
                     onOpenSaved = { navigateToTopLevel(BottomNavItem.SAVED) },
                 )
             }
-            composable<ExpenseRoute> {
+            composable<ExpenseRoute> { backStack ->
+                val args = runCatching { backStack.toRoute<ExpenseRoute>() }.getOrNull()
                 ExpenseHubScreen(
+                    openAddExpense = args?.openAddExpense == true,
+                    quickAddExpenseNonce = quickAddExpenseNonce,
+                    onQuickAddExpenseHandled = { quickAddExpenseNonce = 0 },
                     onBack = { navController.popBackStack() },
                     onPlanTripWithBudget = { budgetUsd ->
                         navController.navigate(PlanTripRoute(initialBudgetUsd = budgetUsd))

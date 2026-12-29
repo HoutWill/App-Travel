@@ -1,5 +1,6 @@
 package com.example.travelapp.feature.placedetail
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -31,7 +32,6 @@ import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.Forest
-import androidx.compose.material.icons.rounded.PlayCircle
 import androidx.compose.material.icons.rounded.Translate
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
@@ -56,6 +56,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -402,16 +403,19 @@ fun PlaceDetailScreen(
                                 ) {
                                     SocialChip(
                                         label = "TikTok",
+                                        logoRes = R.drawable.ic_platform_tiktok,
                                         onClick = { SocialSearchHelper.openTikTok(context, "${place.name} Cambodia travel") },
                                         modifier = Modifier.weight(1f),
                                     )
                                     SocialChip(
                                         label = "YouTube",
+                                        logoRes = R.drawable.ic_platform_youtube,
                                         onClick = { SocialSearchHelper.openYouTube(context, "${place.name} Cambodia") },
                                         modifier = Modifier.weight(1f),
                                     )
                                     SocialChip(
                                         label = "Facebook",
+                                        logoRes = R.drawable.ic_platform_facebook,
                                         onClick = { SocialSearchHelper.openFacebook(context, "${place.name} Cambodia") },
                                         modifier = Modifier.weight(1f),
                                     )
@@ -635,6 +639,7 @@ fun PlaceDetailScreen(
 @Composable
 private fun SocialChip(
     label: String,
+    @androidx.annotation.DrawableRes logoRes: Int,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -649,10 +654,9 @@ private fun SocialChip(
             horizontalArrangement = Arrangement.Center,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Icon(
-                imageVector = Icons.Rounded.PlayCircle,
+            Image(
+                painter = painterResource(id = logoRes),
                 contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.size(16.dp),
             )
             Spacer(Modifier.width(6.dp))

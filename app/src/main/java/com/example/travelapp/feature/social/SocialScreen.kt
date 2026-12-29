@@ -24,6 +24,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.PlayCircle
 import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.VideoLibrary
 import androidx.compose.material3.Icon
@@ -59,6 +60,7 @@ import com.example.travelapp.core.util.SocialPlatform
 import com.example.travelapp.core.util.SocialSearchHelper
 import com.example.travelapp.data.local.travel.CambodiaSocialData
 import com.example.travelapp.data.local.travel.CreatorTopic
+import com.example.travelapp.data.local.travel.CreatorVideo
 import com.example.travelapp.data.local.travel.TravelCreatorSpotlight
 import com.example.travelapp.data.local.travel.TrendingSpotVideo
 
@@ -71,18 +73,25 @@ fun SocialScreen(
 
     var query by rememberSaveable { mutableStateOf("") }
     var selectedTopic by rememberSaveable { mutableStateOf(CreatorTopic.ALL) }
-    var preferredPlatform by rememberSaveable { mutableStateOf(SocialPlatform.TIKTOK) }
+    var selectedPlatform by rememberSaveable { mutableStateOf(SocialPlatform.TIKTOK) }
+    var activeMedia by remember { mutableStateOf<ActiveMediaPayload?>(null) }
 
-    val filteredCreators = remember(query, selectedTopic) {
+    val platformSpots = remember(selectedPlatform) {
+        CambodiaSocialData.trendingSpots.filter { it.platform == selectedPlatform }
+    }
+
+    val filteredCreators = remember(query, selectedTopic, selectedPlatform) {
         CambodiaSocialData.creators.filter { creator ->
+            val platformOk = creator.platform == selectedPlatform
             val topicOk = selectedTopic == CreatorTopic.ALL || creator.topic == selectedTopic
             val q = query.trim().lowercase()
             val queryOk = q.isEmpty() ||
                 creator.name.lowercase().contains(q) ||
                 creator.provinces.lowercase().contains(q) ||
                 creator.bio.lowercase().contains(q) ||
-                creator.handle.lowercase().contains(q)
-            topicOk && queryOk
+                creator.handle.lowercase().contains(q) ||
+                creator.videos.any { it.title.lowercase().contains(q) || it.province.lowercase().contains(q) }
+            platformOk && topicOk && queryOk
         }
     }
 
@@ -104,7 +113,7 @@ fun SocialScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 20.dp)
-                        .height(196.dp)
+                        .height(188.dp)
                         .clip(RoundedCornerShape(26.dp)),
                 ) {
                     Image(
@@ -143,7 +152,7 @@ fun SocialScreen(
                                 modifier = Modifier.size(15.dp),
                             )
                             Text(
-                                text = "WATCH BEFORE YOU GO",
+                                text = "REAL CAMBODIA CREATORS",
                                 style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 1.1.sp),
                                 color = colors.onPhoto,
                             )
@@ -156,12 +165,12 @@ fun SocialScreen(
                         verticalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
                         Text(
-                            text = "Cambodia Travel Creators",
+                            text = "Watch by Social Platform",
                             style = MaterialTheme.typography.headlineSmall,
                             color = colors.onPhoto,
                         )
                         Text(
-                            text = "Find real local vlogs, trail updates, and food reviews",
+                            text = "Real TikTok accounts, YouTube channels & Facebook pages",
                             style = MaterialTheme.typography.bodySmall,
                             color = colors.onPhoto.copy(alpha = 0.88f),
                         )
@@ -169,118 +178,132 @@ fun SocialScreen(
                 }
             }
 
-            // Search + Direct Platform Search
-            item(key = "search", contentType = "search") {
+            // Platform Switcher (Separates BOTH videos and creators by real platform)
+            item(key = "platform_toggle", contentType = "platform_toggle") {
                 Column(
                     modifier = Modifier.padding(horizontal = 20.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
+                    SegmentedToggle(
+                        options = SocialPlatform.entries,
+                        selected = selectedPlatform,
+                        labelOf = { it.label },
+                        onSelect = {
+                            selectedPlatform = it
+                            selectedTopic = CreatorTopic.ALL
+                        },
+                        expandOptions = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
                     AppSearchBar(
                         query = query,
                         onQueryChange = { query = it },
-                        placeholder = "Search creator, Khnang Phsa, food, island...",
+                        placeholder = "Search ${selectedPlatform.label} creator, Khnang Phsa, food...",
                     )
                     if (query.isNotBlank()) {
-                        Row(
+                        Surface(
+                            onClick = {
+                                SocialSearchHelper.openPlatform(
+                                    context,
+                                    selectedPlatform,
+                                    "${query.trim()} Cambodia",
+                                )
+                            },
+                            shape = RoundedCornerShape(50),
+                            color = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            SocialPlatform.entries.forEach { platform ->
-                                Surface(
-                                    onClick = {
-                                        SocialSearchHelper.openPlatform(
-                                            context,
-                                            platform,
-                                            "${query.trim()} Cambodia",
-                                        )
-                                    },
-                                    shape = RoundedCornerShape(50),
-                                    color = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.weight(1f),
-                                ) {
-                                    Row(
-                                        modifier = Modifier.padding(vertical = 10.dp),
-                                        horizontalArrangement = Arrangement.Center,
-                                        verticalAlignment = Alignment.CenterVertically,
-                                    ) {
-                                        Text(
-                                            text = platform.label,
-                                            style = MaterialTheme.typography.labelMedium,
-                                            color = MaterialTheme.colorScheme.onPrimary,
-                                        )
-                                        Spacer(Modifier.width(4.dp))
-                                        Icon(
-                                            imageVector = Icons.AutoMirrored.Rounded.OpenInNew,
-                                            contentDescription = null,
-                                            tint = MaterialTheme.colorScheme.onPrimary,
-                                            modifier = Modifier.size(13.dp),
-                                        )
-                                    }
-                                }
+                            Row(
+                                modifier = Modifier.padding(vertical = 10.dp),
+                                horizontalArrangement = Arrangement.Center,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    text = "Search \"${query.trim()}\" on ${selectedPlatform.label}",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onPrimary,
+                                )
+                                Spacer(Modifier.width(6.dp))
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Rounded.OpenInNew,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onPrimary,
+                                    modifier = Modifier.size(14.dp),
+                                )
                             }
                         }
                     }
                 }
             }
 
-            // Trending Destinations Watch Strip
-            item(key = "trending", contentType = "trending") {
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 20.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            text = "Watch by destination",
-                            style = MaterialTheme.typography.titleLarge,
-                            color = MaterialTheme.colorScheme.onBackground,
-                        )
-                    }
-                    SegmentedToggle(
-                        options = SocialPlatform.entries,
-                        selected = preferredPlatform,
-                        labelOf = { it.label },
-                        onSelect = { preferredPlatform = it },
-                        expandOptions = true,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 20.dp),
-                    )
-                    LazyRow(
-                        contentPadding = PaddingValues(horizontal = 20.dp),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        items(
-                            items = CambodiaSocialData.trendingSpots,
-                            key = { it.id },
-                            contentType = { "spot_video" },
-                        ) { spot ->
-                            TrendingVideoTile(
-                                spot = spot,
-                                platformLabel = preferredPlatform.label,
-                                onClick = {
-                                    SocialSearchHelper.openPlatform(context, preferredPlatform, spot.query)
+            // Featured Real Account Videos for the selected platform
+            if (platformSpots.isNotEmpty()) {
+                item(key = "trending_${selectedPlatform.name}", contentType = "trending") {
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Column(modifier = Modifier.padding(horizontal = 20.dp)) {
+                            Text(
+                                text = when (selectedPlatform) {
+                                    SocialPlatform.TIKTOK -> "Real TikTok Clips"
+                                    SocialPlatform.YOUTUBE -> "Real YouTube Vlogs"
+                                    SocialPlatform.FACEBOOK -> "Official Facebook Pages"
                                 },
+                                style = MaterialTheme.typography.titleLarge,
+                                color = MaterialTheme.colorScheme.onBackground,
                             )
+                            Text(
+                                text = when (selectedPlatform) {
+                                    SocialPlatform.TIKTOK -> "Tap any clip to play directly from the creator's TikTok"
+                                    SocialPlatform.YOUTUBE -> "Tap any vlog to play directly from the creator's YouTube"
+                                    SocialPlatform.FACEBOOK -> "Facebook requires login for video streams — opens official page"
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        LazyRow(
+                            contentPadding = PaddingValues(horizontal = 20.dp),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            items(
+                                items = platformSpots,
+                                key = { it.id },
+                                contentType = { "spot_video" },
+                            ) { spot ->
+                                TrendingVideoTile(
+                                    spot = spot,
+                                    onClick = {
+                                        if (spot.platform == SocialPlatform.FACEBOOK) {
+                                            SocialSearchHelper.openFacebookPage(context, spot.accountSlug)
+                                        } else {
+                                            activeMedia = resolveSpotMedia(spot)
+                                        }
+                                    },
+                                )
+                            }
                         }
                     }
                 }
             }
 
-            // Creator Directory + Topic Filter
+            // Creator Directory Header + Topic Filter
             item(key = "creators_header", contentType = "creators_header") {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Column(modifier = Modifier.padding(horizontal = 20.dp)) {
                         Text(
-                            text = "Creators & channels",
+                            text = when (selectedPlatform) {
+                                SocialPlatform.TIKTOK -> "TikTok Accounts (${filteredCreators.size})"
+                                SocialPlatform.YOUTUBE -> "YouTube Channels (${filteredCreators.size})"
+                                SocialPlatform.FACEBOOK -> "Facebook Pages (${filteredCreators.size})"
+                            },
                             style = MaterialTheme.typography.titleLarge,
                             color = MaterialTheme.colorScheme.onBackground,
                         )
                         Text(
-                            text = "Tap TikTok, YouTube, or Facebook to explore their latest posts",
+                            text = when (selectedPlatform) {
+                                SocialPlatform.TIKTOK -> "Tap any video below an account to watch their real TikTok"
+                                SocialPlatform.YOUTUBE -> "Tap any video below a channel to watch their real YouTube video"
+                                SocialPlatform.FACEBOOK -> "Tap any page to open their official Cambodia travel page"
+                            },
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -304,34 +327,188 @@ fun SocialScreen(
                 }
             }
 
-            items(
-                items = filteredCreators,
-                key = { "creator_${it.id}" },
-                contentType = { "creator_card" },
-            ) { creator ->
-                CreatorSpotlightCard(
-                    creator = creator,
-                    onOpenPlatform = { platform ->
-                        SocialSearchHelper.openPlatform(context, platform, creator.searchQuery)
+            if (filteredCreators.isEmpty()) {
+                item(key = "empty_creators", contentType = "empty_creators") {
+                    Surface(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 20.dp),
+                        shape = RoundedCornerShape(20.dp),
+                        color = colors.mutedSurface,
+                    ) {
+                        Text(
+                            text = "No ${selectedPlatform.label} accounts match this filter yet.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(18.dp),
+                        )
+                    }
+                }
+            } else {
+                items(
+                    items = filteredCreators,
+                    key = { "creator_${it.id}" },
+                    contentType = { "creator_card" },
+                ) { creator ->
+                    CreatorSpotlightCard(
+                        creator = creator,
+                        onPlayVideo = { video ->
+                            activeMedia = resolveCreatorVideo(creator, video)
+                        },
+                        onOpenAccount = {
+                            when (creator.platform) {
+                                SocialPlatform.TIKTOK ->
+                                    SocialSearchHelper.openTikTokProfile(context, creator.accountSlug)
+                                SocialPlatform.YOUTUBE ->
+                                    SocialSearchHelper.openYouTubeChannel(context, creator.accountSlug)
+                                SocialPlatform.FACEBOOK ->
+                                    SocialSearchHelper.openFacebookPage(context, creator.accountSlug)
+                            }
+                        },
+                        modifier = Modifier.padding(horizontal = 20.dp),
+                    )
+                }
+            }
+        }
+    }
+
+    activeMedia?.let { media ->
+        InAppMediaSheet(
+            title = media.title,
+            subtitle = media.subtitle,
+            badgeLabel = media.badgeLabel,
+            source = media.source,
+            externalActionLabel = media.externalActionLabel,
+            onOpenExternal = { media.openExternal(context) },
+            onDismiss = { activeMedia = null },
+        )
+    }
+}
+
+private data class ActiveMediaPayload(
+    val title: String,
+    val subtitle: String,
+    val badgeLabel: String,
+    val source: InAppMediaSource,
+    val externalActionLabel: String,
+    val openExternal: (android.content.Context) -> Unit,
+)
+
+private fun resolveSpotMedia(spot: TrendingSpotVideo): ActiveMediaPayload {
+    return when (spot.platform) {
+        SocialPlatform.TIKTOK -> {
+            val vid = spot.videoId
+            if (vid != null) {
+                ActiveMediaPayload(
+                    title = spot.title,
+                    subtitle = "${spot.creatorName} (${spot.creatorHandle}) • ${spot.province}",
+                    badgeLabel = "TikTok",
+                    source = InAppMediaSource.TikTokEmbed(vid),
+                    externalActionLabel = "Open on TikTok",
+                    openExternal = { ctx ->
+                        SocialSearchHelper.openTikTokVideo(ctx, spot.accountSlug, vid)
                     },
-                    modifier = Modifier.padding(horizontal = 20.dp),
+                )
+            } else {
+                ActiveMediaPayload(
+                    title = spot.title,
+                    subtitle = "${spot.creatorHandle} • ${spot.province}",
+                    badgeLabel = "TikTok",
+                    source = InAppMediaSource.WebPage("https://www.tiktok.com/@${spot.accountSlug}"),
+                    externalActionLabel = "Open ${spot.creatorHandle}",
+                    openExternal = { ctx ->
+                        SocialSearchHelper.openTikTokProfile(ctx, spot.accountSlug)
+                    },
                 )
             }
         }
+        SocialPlatform.YOUTUBE -> {
+            val vid = spot.videoId
+            if (vid != null) {
+                ActiveMediaPayload(
+                    title = spot.title,
+                    subtitle = "${spot.creatorName} (${spot.creatorHandle}) • ${spot.province}",
+                    badgeLabel = "YouTube",
+                    source = InAppMediaSource.YouTubeEmbed(vid),
+                    externalActionLabel = "Open in YouTube",
+                    openExternal = { ctx ->
+                        SocialSearchHelper.openYouTubeVideo(ctx, vid)
+                    },
+                )
+            } else {
+                ActiveMediaPayload(
+                    title = spot.title,
+                    subtitle = "${spot.creatorHandle} • ${spot.province}",
+                    badgeLabel = "YouTube",
+                    source = InAppMediaSource.WebPage("https://m.youtube.com/@${spot.accountSlug}"),
+                    externalActionLabel = "Open ${spot.creatorHandle}",
+                    openExternal = { ctx ->
+                        SocialSearchHelper.openYouTubeChannel(ctx, spot.accountSlug)
+                    },
+                )
+            }
+        }
+        SocialPlatform.FACEBOOK -> ActiveMediaPayload(
+            title = spot.title,
+            subtitle = "${spot.creatorName} • ${spot.province}",
+            badgeLabel = "Facebook",
+            source = InAppMediaSource.WebPage("https://m.facebook.com/${spot.accountSlug}"),
+            externalActionLabel = "Open in Facebook",
+            openExternal = { ctx ->
+                SocialSearchHelper.openFacebookPage(ctx, spot.accountSlug)
+            },
+        )
+    }
+}
+
+private fun resolveCreatorVideo(
+    creator: TravelCreatorSpotlight,
+    video: CreatorVideo,
+): ActiveMediaPayload {
+    return when (creator.platform) {
+        SocialPlatform.TIKTOK -> ActiveMediaPayload(
+            title = video.title,
+            subtitle = "${creator.name} (${creator.handle}) • ${video.province}",
+            badgeLabel = "TikTok",
+            source = InAppMediaSource.TikTokEmbed(video.videoId),
+            externalActionLabel = "Open on TikTok",
+            openExternal = { ctx ->
+                SocialSearchHelper.openTikTokVideo(ctx, creator.accountSlug, video.videoId)
+            },
+        )
+        SocialPlatform.YOUTUBE -> ActiveMediaPayload(
+            title = video.title,
+            subtitle = "${creator.name} (${creator.handle}) • ${video.province}",
+            badgeLabel = "YouTube",
+            source = InAppMediaSource.YouTubeEmbed(video.videoId),
+            externalActionLabel = "Open in YouTube",
+            openExternal = { ctx ->
+                SocialSearchHelper.openYouTubeVideo(ctx, video.videoId)
+            },
+        )
+        SocialPlatform.FACEBOOK -> ActiveMediaPayload(
+            title = video.title,
+            subtitle = "${creator.name} (${creator.handle})",
+            badgeLabel = "Facebook",
+            source = InAppMediaSource.WebPage("https://m.facebook.com/${creator.accountSlug}"),
+            externalActionLabel = "Open in Facebook",
+            openExternal = { ctx ->
+                SocialSearchHelper.openFacebookPage(ctx, creator.accountSlug)
+            },
+        )
     }
 }
 
 @Composable
 private fun TrendingVideoTile(
     spot: TrendingSpotVideo,
-    platformLabel: String,
     onClick: () -> Unit,
 ) {
     val colors = TravelAppTheme.colors
     Box(
         modifier = Modifier
-            .width(156.dp)
-            .height(206.dp)
+            .width(164.dp)
+            .height(216.dp)
             .clip(RoundedCornerShape(22.dp))
             .clickable(onClick = onClick),
     ) {
@@ -347,8 +524,8 @@ private fun TrendingVideoTile(
                 .background(
                     Brush.verticalGradient(
                         0f to Color.Transparent,
-                        0.45f to colors.heroScrim.copy(alpha = 0.20f),
-                        1f to colors.heroScrim.copy(alpha = 0.86f),
+                        0.45f to colors.heroScrim.copy(alpha = 0.22f),
+                        1f to colors.heroScrim.copy(alpha = 0.90f),
                     ),
                 ),
         )
@@ -361,10 +538,14 @@ private fun TrendingVideoTile(
             contentAlignment = Alignment.Center,
         ) {
             Icon(
-                imageVector = Icons.Rounded.PlayArrow,
-                contentDescription = "Watch on $platformLabel",
+                imageVector = if (spot.platform == SocialPlatform.FACEBOOK) {
+                    Icons.AutoMirrored.Rounded.OpenInNew
+                } else {
+                    Icons.Rounded.PlayArrow
+                },
+                contentDescription = "Watch ${spot.title}",
                 tint = colors.onPhoto,
-                modifier = Modifier.size(26.dp),
+                modifier = Modifier.size(if (spot.platform == SocialPlatform.FACEBOOK) 20.dp else 26.dp),
             )
         }
         Surface(
@@ -375,9 +556,9 @@ private fun TrendingVideoTile(
             color = colors.photoTagBg,
         ) {
             Text(
-                text = platformLabel,
-                style = MaterialTheme.typography.labelSmall,
-                color = colors.onPhoto,
+                text = spot.platform.label,
+                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                color = colors.photoGold,
                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
             )
         }
@@ -385,18 +566,19 @@ private fun TrendingVideoTile(
             modifier = Modifier
                 .align(Alignment.BottomStart)
                 .padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
             Text(
                 text = spot.title,
-                style = MaterialTheme.typography.titleSmall,
+                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
                 color = colors.onPhoto,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
-                text = spot.province,
+                text = spot.creatorHandle,
                 style = MaterialTheme.typography.labelSmall,
-                color = colors.onPhoto.copy(alpha = 0.82f),
+                color = colors.onPhoto.copy(alpha = 0.88f),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -407,10 +589,13 @@ private fun TrendingVideoTile(
 @Composable
 private fun CreatorSpotlightCard(
     creator: TravelCreatorSpotlight,
-    onOpenPlatform: (SocialPlatform) -> Unit,
+    onPlayVideo: (CreatorVideo) -> Unit,
+    onOpenAccount: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val colors = TravelAppTheme.colors
+    val firstVideo = creator.videos.firstOrNull()
+
     Surface(
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(24.dp),
@@ -421,7 +606,14 @@ private fun CreatorSpotlightCard(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(142.dp),
+                    .height(142.dp)
+                    .clickable {
+                        if (firstVideo != null) {
+                            onPlayVideo(firstVideo)
+                        } else {
+                            onOpenAccount()
+                        }
+                    },
             ) {
                 Image(
                     painter = painterResource(id = creator.coverRes),
@@ -434,8 +626,8 @@ private fun CreatorSpotlightCard(
                         .fillMaxSize()
                         .background(
                             Brush.verticalGradient(
-                                0f to colors.heroScrim.copy(alpha = 0.12f),
-                                1f to colors.heroScrim.copy(alpha = 0.84f),
+                                0f to colors.heroScrim.copy(alpha = 0.14f),
+                                1f to colors.heroScrim.copy(alpha = 0.86f),
                             ),
                         ),
                 )
@@ -450,8 +642,8 @@ private fun CreatorSpotlightCard(
                         color = colors.photoTagBg,
                     ) {
                         Text(
-                            text = creator.topic.label,
-                            style = MaterialTheme.typography.labelSmall,
+                            text = creator.platform.label,
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
                             color = colors.photoGold,
                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
                         )
@@ -461,10 +653,28 @@ private fun CreatorSpotlightCard(
                         color = colors.photoTagBg,
                     ) {
                         Text(
-                            text = creator.language,
+                            text = creator.topic.label,
                             style = MaterialTheme.typography.labelSmall,
                             color = colors.onPhoto,
                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                        )
+                    }
+                }
+                if (firstVideo != null) {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .padding(12.dp)
+                            .size(38.dp)
+                            .clip(CircleShape)
+                            .background(colors.photoButtonBg),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.PlayArrow,
+                            contentDescription = "Play ${firstVideo.title}",
+                            tint = colors.onPhoto,
+                            modifier = Modifier.size(22.dp),
                         )
                     }
                 }
@@ -475,13 +685,13 @@ private fun CreatorSpotlightCard(
                 ) {
                     Text(
                         text = creator.name,
-                        style = MaterialTheme.typography.titleMedium,
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                         color = colors.onPhoto,
                     )
                     Text(
-                        text = "${creator.handle}   ${creator.bestPlatform}",
+                        text = "${creator.handle} • ${creator.language}",
                         style = MaterialTheme.typography.labelSmall,
-                        color = colors.onPhoto.copy(alpha = 0.85f),
+                        color = colors.onPhoto.copy(alpha = 0.88f),
                     )
                 }
             }
@@ -511,36 +721,74 @@ private fun CreatorSpotlightCard(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    SocialPlatform.entries.forEach { platform ->
-                        Surface(
-                            onClick = { onOpenPlatform(platform) },
-                            shape = RoundedCornerShape(14.dp),
-                            color = colors.mutedSurface,
-                            modifier = Modifier.weight(1f),
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(vertical = 10.dp),
-                                horizontalArrangement = Arrangement.Center,
-                                verticalAlignment = Alignment.CenterVertically,
+
+                // Creator's Own Real Account Videos
+                if (creator.videos.isNotEmpty()) {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        creator.videos.forEach { video ->
+                            Surface(
+                                onClick = { onPlayVideo(video) },
+                                shape = RoundedCornerShape(14.dp),
+                                color = colors.mutedSurface,
+                                modifier = Modifier.fillMaxWidth(),
                             ) {
-                                Text(
-                                    text = platform.label,
-                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                                    color = MaterialTheme.colorScheme.primary,
-                                )
-                                Spacer(Modifier.width(4.dp))
-                                Icon(
-                                    imageVector = Icons.AutoMirrored.Rounded.OpenInNew,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(13.dp),
-                                )
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.PlayCircle,
+                                        contentDescription = "Play video",
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(22.dp),
+                                    )
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = video.title,
+                                            style = MaterialTheme.typography.labelLarge,
+                                            color = MaterialTheme.colorScheme.onSurface,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                        Text(
+                                            text = "${creator.handle} • ${video.province}",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
+                                }
                             }
                         }
+                    }
+                }
+
+                // Single Real Account Button
+                Surface(
+                    onClick = onOpenAccount,
+                    shape = RoundedCornerShape(14.dp),
+                    color = colors.localBg,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Row(
+                        modifier = Modifier.padding(vertical = 10.dp),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = "Open ${creator.handle} on ${creator.platform.label}",
+                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Rounded.OpenInNew,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(14.dp),
+                        )
                     }
                 }
             }

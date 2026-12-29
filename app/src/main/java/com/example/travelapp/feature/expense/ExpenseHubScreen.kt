@@ -30,12 +30,22 @@ import androidx.compose.material.icons.automirrored.rounded.ReceiptLong
 import androidx.compose.material.icons.rounded.AccountBalance
 import androidx.compose.material.icons.rounded.AccountBalanceWallet
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.ConfirmationNumber
 import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.DirectionsCar
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.Hotel
+import androidx.compose.material.icons.rounded.LocalCafe
 import androidx.compose.material.icons.rounded.Payments
 import androidx.compose.material.icons.rounded.PersonAdd
+import androidx.compose.material.icons.rounded.Restaurant
 import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material.icons.rounded.ShoppingCart
+import androidx.compose.material.icons.rounded.TwoWheeler
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
@@ -47,9 +57,11 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -71,6 +83,7 @@ import com.example.travelapp.core.designsystem.component.SegmentedToggle
 import com.example.travelapp.core.designsystem.component.SelectableChip
 import com.example.travelapp.core.designsystem.theme.TravelAppTheme
 import com.example.travelapp.domain.model.ExpenseCurrency
+import com.example.travelapp.domain.model.TripExpenseCategory
 import com.example.travelapp.domain.model.PaymentMethod
 import com.example.travelapp.domain.model.Trip
 import com.example.travelapp.domain.model.TripExpense
@@ -84,11 +97,26 @@ fun ExpenseHubScreen(
     onBack: () -> Unit,
     onPlanTripWithBudget: (Double) -> Unit,
     onOpenTrip: (Long) -> Unit,
+    openAddExpense: Boolean = false,
+    quickAddExpenseNonce: Int = 0,
+    onQuickAddExpenseHandled: () -> Unit = {},
     viewModel: ExpenseHubViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val colors = TravelAppTheme.colors
+
+    var hasHandledQuickAdd by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(openAddExpense, quickAddExpenseNonce) {
+        if (quickAddExpenseNonce > 0) {
+            hasHandledQuickAdd = true
+            onQuickAddExpenseHandled()
+            viewModel.onRequestQuickAddExpense()
+        } else if (openAddExpense && !hasHandledQuickAdd) {
+            hasHandledQuickAdd = true
+            viewModel.onRequestQuickAddExpense()
+        }
+    }
 
     var showBudgetDialog by remember { mutableStateOf(false) }
     var showAddMemberDialog by remember { mutableStateOf(false) }
@@ -162,28 +190,6 @@ fun ExpenseHubScreen(
                         ),
                         verticalArrangement = Arrangement.spacedBy(16.dp),
                     ) {
-                        // Trip Switcher Strip
-                        if (state.trips.isNotEmpty()) {
-                            item(key = "trip_pills", contentType = "trip_pills") {
-                                LazyRow(
-                                    contentPadding = PaddingValues(horizontal = 20.dp),
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                ) {
-                                    items(
-                                        items = state.trips,
-                                        key = { "exp_trip_${it.id}" },
-                                        contentType = { "trip_pill" },
-                                    ) { trip ->
-                                        SelectableChip(
-                                            label = trip.title,
-                                            selected = trip.id == activeTrip?.id,
-                                            onClick = { viewModel.onSelectTrip(trip.id) },
-                                        )
-                                    }
-                                }
-                            }
-                        }
-
                         if (activeTrip == null || summary == null) {
                             item(key = "empty_wallet", contentType = "empty") {
                                 Box(modifier = Modifier.padding(horizontal = 20.dp, vertical = 24.dp)) {
@@ -350,6 +356,41 @@ fun ExpenseHubScreen(
                                 }
                             }
 
+                            // Trip Switcher Strip (Filter below display info card)
+                            if (state.trips.isNotEmpty()) {
+                                item(key = "trip_pills", contentType = "trip_pills") {
+                                    LazyRow(
+                                        contentPadding = PaddingValues(horizontal = 20.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    ) {
+                                        items(
+                                            items = state.trips,
+                                            key = { "exp_trip_${it.id}" },
+                                            contentType = { "trip_pill" },
+                                        ) { trip ->
+                                            SelectableChip(
+                                                label = trip.title,
+                                                selected = trip.id == activeTrip.id,
+                                                onClick = { viewModel.onSelectTrip(trip.id) },
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+
+                            // In-app Quick-Add Expense Shortcuts strip
+                            item(key = "expense_shortcuts", contentType = "expense_shortcuts") {
+                                ExpenseShortcutsSection(
+                                    onSelectShortcut = { shortcut ->
+                                        viewModel.onOpenAddExpenseWithShortcut(
+                                            label = shortcut.label,
+                                            category = shortcut.category,
+                                        )
+                                    },
+                                    onAddClick = viewModel::onOpenAddExpense,
+                                )
+                            }
+
                             // Category Breakdown Bars (Tracker-App analytics)
                             if (summary.categoryTotalsUsd.isNotEmpty()) {
                                 item(key = "categories", contentType = "categories") {
@@ -429,10 +470,10 @@ fun ExpenseHubScreen(
                                     ) {
                                         Row(
                                             modifier = Modifier.fillMaxWidth(),
-                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            horizontalArrangement = Arrangement.spacedBy(12.dp),
                                             verticalAlignment = Alignment.CenterVertically,
                                         ) {
-                                            Column {
+                                            Column(modifier = Modifier.weight(1f)) {
                                                 Text(
                                                     text = if (activeTrip.isSharedGroup) "Group split" else "Solo or shared?",
                                                     style = MaterialTheme.typography.titleSmall,
@@ -630,6 +671,8 @@ fun ExpenseHubScreen(
             members = state.selectedTrip!!.members,
             defaultDateEpochDay = TripDateFormatter.todayEpochDay(),
             errorMessage = state.expenseError,
+            initialTitle = state.quickAddTitle,
+            initialCategory = state.quickAddCategory,
             onSave = viewModel::onSaveExpense,
             onDismiss = viewModel::onDismissExpenseSheet,
         )
@@ -698,8 +741,122 @@ fun ExpenseHubScreen(
 }
 
 @Composable
+private fun ExpenseShortcutsSection(
+    onSelectShortcut: (ExpenseShortcut) -> Unit,
+    onAddClick: () -> Unit,
+) {
+    val colors = TravelAppTheme.colors
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Bolt,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(18.dp),
+                )
+                Text(
+                    text = "Shortcuts",
+                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+            }
+            Surface(
+                onClick = onAddClick,
+                shape = RoundedCornerShape(50),
+                color = MaterialTheme.colorScheme.surface,
+                border = BorderStroke(1.dp, colors.border),
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Add,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(14.dp),
+                    )
+                    Text(
+                        text = "Add",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        }
+
+        LazyRow(
+            contentPadding = PaddingValues(horizontal = 20.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            items(
+                items = DEFAULT_EXPENSE_SHORTCUTS,
+                key = { "shortcut_${it.label}" },
+                contentType = { "shortcut_tile" },
+            ) { shortcut ->
+                Surface(
+                    onClick = { onSelectShortcut(shortcut) },
+                    modifier = Modifier.width(88.dp),
+                    shape = RoundedCornerShape(18.dp),
+                    color = MaterialTheme.colorScheme.surface,
+                    border = BorderStroke(1.dp, colors.border),
+                ) {
+                    Column(
+                        modifier = Modifier.padding(vertical = 14.dp, horizontal = 8.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Icon(
+                            imageVector = shortcut.icon,
+                            contentDescription = shortcut.label,
+                            tint = shortcut.tint,
+                            modifier = Modifier.size(22.dp),
+                        )
+                        Text(
+                            text = shortcut.label,
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+private data class ExpenseShortcut(
+    val label: String,
+    val category: TripExpenseCategory,
+    val icon: ImageVector,
+    val tint: Color,
+)
+
+private val DEFAULT_EXPENSE_SHORTCUTS = listOf(
+    ExpenseShortcut("Food", TripExpenseCategory.FOOD, Icons.Rounded.Restaurant, Color(0xFF2563EB)),
+    ExpenseShortcut("Drink", TripExpenseCategory.FOOD, Icons.Rounded.LocalCafe, Color(0xFFE11D48)),
+    ExpenseShortcut("Transport", TripExpenseCategory.TRANSPORT, Icons.Rounded.DirectionsCar, Color(0xFFD97706)),
+    ExpenseShortcut("Bike", TripExpenseCategory.MOTORBIKE, Icons.Rounded.TwoWheeler, Color(0xFF0E7490)),
+    ExpenseShortcut("Hotel", TripExpenseCategory.HOTEL, Icons.Rounded.Hotel, Color(0xFF4F46E5)),
+    ExpenseShortcut("Tickets", TripExpenseCategory.TICKETS, Icons.Rounded.ConfirmationNumber, Color(0xFF7C3AED)),
+    ExpenseShortcut("Shop", TripExpenseCategory.SHOPPING, Icons.Rounded.ShoppingCart, Color(0xFFDB2777)),
+)
+
+@Composable
 private fun PaymentSummaryPill(
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    icon: ImageVector,
     label: String,
     amountUsd: Double,
     modifier: Modifier = Modifier,

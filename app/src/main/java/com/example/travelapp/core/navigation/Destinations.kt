@@ -60,7 +60,9 @@ data class EditPlaceRoute(val placeId: Long)
 data object ProfileRoute
 
 @Serializable
-data object ExpenseRoute
+data class ExpenseRoute(
+    val openAddExpense: Boolean = false,
+)
 
 @Serializable
 data object RentRoute

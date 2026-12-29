@@ -1,5 +1,8 @@
 package com.example.travelapp.data.local.partners
 
+import androidx.annotation.DrawableRes
+import com.example.travelapp.R
+
 /**
  * Official Cambodian travel, transport, and booking platforms.
  * Swap URLs with partner/affiliate tracking links once approved (e.g. BookMeBus / Agoda API).
@@ -17,6 +20,7 @@ data class LocalPartner(
     val type: PartnerType,
     val shortNote: String,
     val url: String,
+    @param:DrawableRes val logoRes: Int,
 )
 
 object CambodiaPartnersData {
@@ -27,6 +31,7 @@ object CambodiaPartnersData {
             type = PartnerType.TOURS,
             shortNote = "Local eco-tours, trekking & camping",
             url = "https://sololandscapes.co/",
+            logoRes = R.drawable.logo_sololandscapes,
         ),
         LocalPartner(
             id = "bookmebus",
@@ -34,6 +39,7 @@ object CambodiaPartnersData {
             type = PartnerType.TRANSPORT,
             shortNote = "Buses, vans, ferries & private taxis",
             url = "https://bookmebus.com/",
+            logoRes = R.drawable.logo_bookmebus,
         ),
         LocalPartner(
             id = "camboticket",
@@ -41,6 +47,7 @@ object CambodiaPartnersData {
             type = PartnerType.TRANSPORT,
             shortNote = "Intercity tickets & island boats",
             url = "https://www.camboticket.com/",
+            logoRes = R.drawable.logo_camboticket,
         ),
         LocalPartner(
             id = "agoda",
@@ -48,6 +55,7 @@ object CambodiaPartnersData {
             type = PartnerType.STAYS,
             shortNote = "Hotels & guesthouses across Cambodia",
             url = "https://www.agoda.com/",
+            logoRes = R.drawable.logo_agoda,
         ),
         LocalPartner(
             id = "passapp",
@@ -55,6 +63,7 @@ object CambodiaPartnersData {
             type = PartnerType.RIDE,
             shortNote = "Local tuk-tuks & meter taxis",
             url = "https://www.passapptaxis.com/",
+            logoRes = R.drawable.logo_passapp,
         ),
         LocalPartner(
             id = "grab",
@@ -62,6 +71,7 @@ object CambodiaPartnersData {
             type = PartnerType.RIDE,
             shortNote = "Cars, tuk-tuks & food delivery",
             url = "https://www.grab.com/kh/",
+            logoRes = R.drawable.logo_grab,
         ),
     )
 

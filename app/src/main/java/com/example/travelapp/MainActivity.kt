@@ -1,5 +1,6 @@
 package com.example.travelapp
 
+import android.content.Intent
 import android.graphics.Color
 import android.os.Build
 import android.os.Bundle
@@ -26,11 +27,20 @@ import javax.inject.Inject
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
 
+    companion object {
+        const val ACTION_ADD_EXPENSE = "com.example.travelapp.action.ADD_EXPENSE"
+    }
+
     @Inject
     lateinit var preferencesRepository: PreferencesRepository
 
+    private var pendingShortcutAction by mutableStateOf<String?>(null)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (savedInstanceState == null) {
+            handleShortcutIntent(intent)
+        }
         enableEdgeToEdge()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             window.isNavigationBarContrastEnforced = false
@@ -71,10 +81,24 @@ class MainActivity : ComponentActivity() {
                     } else {
                         TravelNavHost(
                             onReplayIntro = { isReplayingIntro = true },
+                            openAddExpenseRequested = pendingShortcutAction == ACTION_ADD_EXPENSE,
+                            onConsumeShortcut = { pendingShortcutAction = null },
                         )
                     }
                 }
             }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleShortcutIntent(intent)
+    }
+
+    private fun handleShortcutIntent(intent: Intent?) {
+        if (intent?.action == ACTION_ADD_EXPENSE) {
+            pendingShortcutAction = ACTION_ADD_EXPENSE
         }
     }
 }

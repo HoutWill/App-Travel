@@ -24,6 +24,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.stateIn
@@ -46,6 +47,8 @@ data class ExpenseHubUiState(
     val showExpenseSheet: Boolean = false,
     val editingExpense: TripExpense? = null,
     val expenseError: String? = null,
+    val quickAddTitle: String = "",
+    val quickAddCategory: TripExpenseCategory = TripExpenseCategory.FOOD,
 )
 
 private data class ExpenseHubLocalState(
@@ -54,12 +57,14 @@ private data class ExpenseHubLocalState(
     val showExpenseSheet: Boolean = false,
     val editingExpense: TripExpense? = null,
     val expenseError: String? = null,
+    val quickAddTitle: String = "",
+    val quickAddCategory: TripExpenseCategory = TripExpenseCategory.FOOD,
 )
 
 @OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel
 class ExpenseHubViewModel @Inject constructor(
-    getTripsUseCase: GetTripsUseCase,
+    private val getTripsUseCase: GetTripsUseCase,
     getTripExpensesUseCase: GetTripExpensesUseCase,
     getUserPreferencesUseCase: GetUserPreferencesUseCase,
     private val addTripUseCase: AddTripUseCase,
@@ -102,6 +107,8 @@ class ExpenseHubViewModel @Inject constructor(
             showExpenseSheet = st.showExpenseSheet,
             editingExpense = st.editingExpense,
             expenseError = st.expenseError,
+            quickAddTitle = st.quickAddTitle,
+            quickAddCategory = st.quickAddCategory,
         )
     }.stateIn(
         scope = viewModelScope,
@@ -140,15 +147,81 @@ class ExpenseHubViewModel @Inject constructor(
             onCreateQuickWallet()
             return
         }
-        local.update { it.copy(showExpenseSheet = true, editingExpense = null, expenseError = null) }
+        local.update {
+            it.copy(
+                showExpenseSheet = true,
+                editingExpense = null,
+                expenseError = null,
+                quickAddTitle = "",
+                quickAddCategory = TripExpenseCategory.FOOD,
+            )
+        }
+    }
+
+    fun onOpenAddExpenseWithShortcut(label: String, category: TripExpenseCategory) {
+        if (uiState.value.selectedTrip == null) {
+            onCreateQuickWallet()
+            return
+        }
+        local.update {
+            it.copy(
+                showExpenseSheet = true,
+                editingExpense = null,
+                expenseError = null,
+                quickAddTitle = label,
+                quickAddCategory = category,
+            )
+        }
+    }
+
+    /**
+     * Used by the quick-add expense shortcut so we wait for the initial DB emission
+     * before deciding whether to create a quick wallet on cold start.
+     */
+    fun onRequestQuickAddExpense() {
+        local.update { it.copy(selectedTab = ExpenseHubTab.TRACKER) }
+        viewModelScope.launch {
+            val trips = getTripsUseCase.observeAll().first()
+            if (trips.isEmpty()) {
+                onCreateQuickWallet()
+            } else {
+                local.update { st ->
+                    val targetTripId = trips.firstOrNull { it.id == st.selectedTripId }?.id ?: trips.first().id
+                    st.copy(
+                        selectedTripId = targetTripId,
+                        showExpenseSheet = true,
+                        editingExpense = null,
+                        expenseError = null,
+                        quickAddTitle = "",
+                        quickAddCategory = TripExpenseCategory.FOOD,
+                    )
+                }
+            }
+        }
     }
 
     fun onOpenEditExpense(expense: TripExpense) {
-        local.update { it.copy(showExpenseSheet = true, editingExpense = expense, expenseError = null) }
+        local.update {
+            it.copy(
+                showExpenseSheet = true,
+                editingExpense = expense,
+                expenseError = null,
+                quickAddTitle = "",
+                quickAddCategory = expense.category,
+            )
+        }
     }
 
     fun onDismissExpenseSheet() {
-        local.update { it.copy(showExpenseSheet = false, editingExpense = null, expenseError = null) }
+        local.update {
+            it.copy(
+                showExpenseSheet = false,
+                editingExpense = null,
+                expenseError = null,
+                quickAddTitle = "",
+                quickAddCategory = TripExpenseCategory.FOOD,
+            )
+        }
     }
 
     fun onSaveExpense(
