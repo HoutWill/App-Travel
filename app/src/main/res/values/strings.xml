@@ -1,0 +1,167 @@
+<resources>
+    <string name="app_name">Cambodia</string>
+
+    <!-- Navigation -->
+    <string name="nav_home">Home</string>
+    <string name="nav_search">Search</string>
+    <string name="nav_map">Map</string>
+    <string name="nav_saved">Saved</string>
+
+    <!-- Intro -->
+    <string name="intro_skip">Skip</string>
+    <string name="intro_next">Next</string>
+    <string name="intro_start">Start</string>
+    <string name="intro_slide1_title">Explore Cambodia</string>
+    <string name="intro_slide1_body">Temples, islands, nature, and local food in one simple guide.</string>
+    <string name="intro_slide2_title">Clear prices</string>
+    <string name="intro_slide2_body">Check prices in USD and Riel, opening hours, and travel tips.</string>
+    <string name="intro_slide3_title">Ready offline</string>
+    <string name="intro_slide3_body">Search, save favorites, check directions, and read reviews anywhere.</string>
+
+    <!-- Home Guide -->
+    <string name="home_headline">Wild, calm, real Cambodia</string>
+    <string name="home_tagline">Explore mountains, temples, islands, and local trails.</string>
+    <string name="home_search_cta">Search places</string>
+    <string name="home_browse_type">Browse by type</string>
+    <string name="home_top_picks">Top picks</string>
+    <string name="home_provinces">Provinces</string>
+    <string name="home_good_to_know">Good to know</string>
+    <string name="home_see_all">See all</string>
+    <string name="fact_currency_title">Money</string>
+    <string name="fact_currency_value">$1 is about 4,100៛</string>
+    <string name="fact_season_title">Best time</string>
+    <string name="fact_season_value">November to April</string>
+    <string name="fact_emergency_title">Help lines</string>
+    <string name="fact_emergency_value">Police 117  Fire 118  Ambulance 119</string>
+    <string name="fact_dress_title">Temple dress</string>
+    <string name="fact_dress_value">Cover shoulders and knees</string>
+
+    <!-- Common Actions -->
+    <string name="action_add">Add</string>
+    <string name="action_edit">Edit</string>
+    <string name="action_delete">Delete</string>
+    <string name="action_save">Save</string>
+    <string name="action_cancel">Cancel</string>
+    <string name="action_apply">Apply</string>
+    <string name="action_reset">Reset</string>
+    <string name="action_clear">Clear</string>
+    <string name="action_back">Back</string>
+    <string name="action_directions">Directions</string>
+    <string name="action_details">Details</string>
+    <string name="action_write_review">Write review</string>
+    <string name="action_add_photo">Add photo</string>
+    <string name="action_change_photo">Change photo</string>
+    <string name="action_remove_photo">Remove photo</string>
+    <string name="action_add_here">Add here</string>
+    <string name="action_favorite">Save place</string>
+    <string name="action_unfavorite">Remove saved</string>
+    <string name="action_filter">Filters</string>
+
+    <!-- Modes & Themes -->
+    <string name="mode_visitor">Visitor</string>
+    <string name="mode_local">Local</string>
+    <string name="theme_label">Theme</string>
+    <string name="theme_system">System</string>
+    <string name="theme_light">Light</string>
+    <string name="theme_dark">Dark</string>
+    <string name="currency_label">Main currency</string>
+    <string name="currency_usd">USD ($)</string>
+    <string name="currency_khr">Riel (៛)</string>
+
+    <!-- Categories -->
+    <string name="cat_all">All</string>
+    <string name="cat_temple">Temple</string>
+    <string name="cat_beach">Beach</string>
+    <string name="cat_nature">Nature</string>
+    <string name="cat_culture">Culture</string>
+    <string name="cat_food">Food</string>
+    <string name="cat_hidden_gem">Hidden gem</string>
+
+    <!-- Explore -->
+    <string name="search_hint">Search places</string>
+    <string name="section_for_you">For you</string>
+    <string name="section_places">Places</string>
+    <string name="empty_search_title">No places found</string>
+    <string name="empty_search_body">Try another word or clear filters.</string>
+
+    <!-- Filters & Sort -->
+    <string name="filter_province">Province</string>
+    <string name="filter_price">Price</string>
+    <string name="filter_rating">Rating</string>
+    <string name="filter_sort">Sort</string>
+    <string name="price_all">Any</string>
+    <string name="price_free">Free</string>
+    <string name="price_under_10">Under $10</string>
+    <string name="price_under_25">Under $25</string>
+    <string name="rating_any">Any</string>
+    <string name="rating_4_plus">4.0+</string>
+    <string name="rating_4_5_plus">4.5+</string>
+    <string name="sort_best">Best match</string>
+    <string name="sort_rating">Top rated</string>
+    <string name="sort_price_low">Lowest price</string>
+    <string name="sort_price_high">Highest price</string>
+    <string name="sort_name">Name A-Z</string>
+    <string name="sort_newest">Newest</string>
+
+    <!-- Pricing -->
+    <string name="price_free_label">Free</string>
+    <string name="price_local_id_note">Show ID card</string>
+
+    <!-- Place Detail -->
+    <string name="info_hours">Hours</string>
+    <string name="info_dress">Dress</string>
+    <string name="info_tip">Tip</string>
+    <string name="info_address">Address</string>
+    <string name="section_about">About</string>
+    <string name="section_reviews">Reviews</string>
+    <string name="section_similar">Similar places</string>
+    <string name="empty_reviews">No reviews yet. Be the first.</string>
+    <string name="delete_place_title">Delete place?</string>
+    <string name="delete_place_body">This removes the place and its reviews.</string>
+    <string name="delete_review_title">Delete review?</string>
+    <string name="delete_review_body">This cannot be undone.</string>
+
+    <!-- Review Form -->
+    <string name="review_add_title">Write review</string>
+    <string name="review_edit_title">Edit review</string>
+    <string name="review_name_label">Your name</string>
+    <string name="review_type_label">You are</string>
+    <string name="review_rating_label">Rating</string>
+    <string name="review_comment_label">Comment</string>
+    <string name="review_comment_hint">Share a short tip for travelers</string>
+
+    <!-- Add / Edit Place -->
+    <string name="add_place_title">Add place</string>
+    <string name="edit_place_title">Edit place</string>
+    <string name="field_name">Name</string>
+    <string name="field_name_km">Khmer name (optional)</string>
+    <string name="field_province">Province</string>
+    <string name="field_category">Category</string>
+    <string name="field_description">About</string>
+    <string name="field_address">Address</string>
+    <string name="field_visitor_price">Visitor price ($)</string>
+    <string name="field_local_price">Local price ($)</string>
+    <string name="field_price_note">Price note (optional)</string>
+    <string name="field_hours">Opening hours</string>
+    <string name="field_dress">Dress code (optional)</string>
+    <string name="field_tip">Short tip (optional)</string>
+    <string name="field_latitude">Latitude</string>
+    <string name="field_longitude">Longitude</string>
+
+    <!-- Map -->
+    <string name="map_hint">Long-press map to add a place</string>
+
+    <!-- Saved & Roles -->
+    <string name="tab_favorites">Saved</string>
+    <string name="tab_manage">Manage</string>
+    <string name="section_settings">Settings</string>
+    <string name="setting_mode">Traveler mode</string>
+    <string name="setting_role">Role</string>
+    <string name="setting_author">Default name</string>
+    <string name="action_replay_intro">Show intro</string>
+    <string name="role_admin_badge">Admin</string>
+    <string name="empty_saved_title">No saved places</string>
+    <string name="empty_saved_body">Tap the heart on a place to save it here.</string>
+    <string name="empty_manage_title">No places yet</string>
+    <string name="empty_manage_body">Tap Add to create a place in Cambodia.</string>
+</resources>

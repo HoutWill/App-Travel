@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="48dp"
+    android:height="48dp"
+    android:viewportWidth="48"
+    android:viewportHeight="48">
+    <!-- Ocean & Coral rounded badge -->
+    <path android:pathData="M12,0L36,0A12,12 0 0,1 48,12L48,36A12,12 0 0,1 36,48L12,48A12,12 0 0,1 0,36L0,12A12,12 0 0,1 12,0Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:endX="24"
+                android:endY="48"
+                android:startX="24"
+                android:startY="0"
+                android:type="linear">
+                <item
+                    android:color="#FF09111C"
+                    android:offset="0" />
+                <item
+                    android:color="#FF0E7490"
+                    android:offset="1" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Sunset Coral sunrise disc -->
+    <path
+        android:fillColor="#FFFB923C"
+        android:pathData="M24,11a6,6 0 1,0 0.01,0z" />
+
+    <!-- Electric Teal distant ridge -->
+    <path
+        android:fillColor="#FF2DD4BF"
+        android:pathData="M7,33L17,20L24,28L31,18L41,33Z" />
+
+    <!-- Crisp white foreground peak -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M7,34L16,23L22,30L30,21L41,34L41,36Q24,40 7,36Z" />
+
+    <!-- Deep Ocean trail curve -->
+    <path
+        android:fillColor="#FF0E7490"
+        android:pathData="M23.5,29.5C22.5,31.5 25,32.5 23,35L26,35C28,32.5 24.8,31.5 25.4,29.5Z" />
+</vector>

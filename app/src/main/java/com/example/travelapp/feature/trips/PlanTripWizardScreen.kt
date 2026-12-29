@@ -1,0 +1,1199 @@
+package com.example.travelapp.feature.trips
+
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.CalendarMonth
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Hotel
+import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material.icons.rounded.Remove
+import androidx.compose.material.icons.rounded.Restaurant
+import androidx.compose.material.icons.rounded.TwoWheeler
+import androidx.compose.material3.DatePickerDialog
+import androidx.compose.material3.DateRangePicker
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberDateRangePickerState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.travelapp.core.common.CurrencyFormatter
+import com.example.travelapp.core.common.TripDateFormatter
+import com.example.travelapp.core.designsystem.component.AppButton
+import com.example.travelapp.core.designsystem.component.AppSearchBar
+import com.example.travelapp.core.designsystem.component.AppTopBar
+import com.example.travelapp.core.designsystem.component.SegmentedToggle
+import com.example.travelapp.core.designsystem.component.SelectableChip
+import com.example.travelapp.core.designsystem.theme.TravelAppTheme
+import com.example.travelapp.data.local.travel.CambodiaAreaGuideData
+import com.example.travelapp.data.local.travel.CambodiaEssentialsData
+import com.example.travelapp.data.local.travel.ExpenseTier
+import com.example.travelapp.domain.model.Province
+import com.example.travelapp.feature.home.provinceCoverImage
+
+private enum class PlanStep(val stepNum: Int, val shortLabel: String, val headline: String) {
+    WHERE(1, "Where", "Where do you want to go?"),
+    PEOPLE(2, "How many", "Who is coming along?"),
+    DATES(3, "From when", "When is your trip?"),
+    BUDGET(4, "Budget", "Choose your trip budget"),
+}
+
+private enum class GroupMode(val label: String) {
+    SOLO("Solo"),
+    SHARED("Shared group"),
+}
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@Composable
+fun PlanTripWizardScreen(
+    initialBudgetUsd: Double?,
+    initialStartDateEpochDay: Long? = null,
+    initialProvinceId: Long? = null,
+    onBack: () -> Unit,
+    onTripCreated: (Long) -> Unit,
+    viewModel: PlanTripViewModel = hiltViewModel(),
+) {
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val colors = TravelAppTheme.colors
+
+    var currentStep by rememberSaveable { mutableStateOf(PlanStep.WHERE) }
+    var areaQuery by rememberSaveable { mutableStateOf("") }
+    var selectedProvinceId by rememberSaveable { mutableStateOf<Long?>(initialProvinceId ?: 11L) }
+
+    var people by rememberSaveable { mutableIntStateOf(2) }
+    var rooms by rememberSaveable { mutableIntStateOf(1) }
+    var groupMode by rememberSaveable { mutableStateOf(GroupMode.SOLO) }
+    var friendDraft by rememberSaveable { mutableStateOf("") }
+    val friends = remember { mutableStateListOf<String>() }
+
+    val defaultStartDay = remember(initialStartDateEpochDay) {
+        initialStartDateEpochDay ?: TripDateFormatter.todayEpochDay()
+    }
+    var startEpochDay by rememberSaveable { mutableLongStateOf(defaultStartDay) }
+    var days by rememberSaveable { mutableIntStateOf(3) }
+    var startDateInput by rememberSaveable {
+        mutableStateOf(TripDateFormatter.formatInputDate(defaultStartDay))
+    }
+    var daysInput by rememberSaveable { mutableStateOf("3") }
+    var showCalendarDialog by remember { mutableStateOf(false) }
+
+    var budgetTier by rememberSaveable { mutableStateOf(ExpenseTier.NORMAL) }
+    var customBudgetInput by rememberSaveable {
+        mutableStateOf(
+            if (initialBudgetUsd != null && initialBudgetUsd > 0.0) initialBudgetUsd.toInt().toString()
+            else "",
+        )
+    }
+    var customTitle by rememberSaveable { mutableStateOf("") }
+
+    LaunchedEffect(state.createdTripId) {
+        val newId = state.createdTripId
+        if (newId != null) {
+            viewModel.onCreatedNavigated()
+            onTripCreated(newId)
+        }
+    }
+
+    val selectedProvince: Province? = state.provinces.firstOrNull { it.id == selectedProvinceId }
+    val filteredProvinces = remember(state.provinces, areaQuery) {
+        if (areaQuery.isBlank()) {
+            state.provinces
+        } else {
+            val q = areaQuery.trim().lowercase()
+            state.provinces.filter {
+                it.name.lowercase().contains(q) ||
+                    it.region.lowercase().contains(q) ||
+                    (it.nameKm?.contains(q) == true)
+            }
+        }
+    }
+
+    val nights = (days - 1).coerceAtLeast(1)
+    val effectivePeople = if (groupMode == GroupMode.SHARED) {
+        (friends.size + 1).coerceAtLeast(people)
+    } else {
+        people
+    }
+
+    fun budgetForTier(tier: ExpenseTier): Double = (
+        CambodiaEssentialsData.foodGuide.amountFor(tier) * days * effectivePeople +
+            CambodiaEssentialsData.hotelGuide.amountFor(tier) * nights * rooms +
+            CambodiaEssentialsData.transportGuide.amountFor(tier) * days * effectivePeople
+        ).toDouble()
+
+    val suggestedBudgetUsd = budgetForTier(budgetTier)
+    val finalBudgetUsd = customBudgetInput.toDoubleOrNull()?.takeIf { it > 0.0 } ?: suggestedBudgetUsd
+    val defaultTitle = selectedProvince?.let { "${it.name} Trip" } ?: "Cambodia Trip"
+    val finalTitle = customTitle.trim().ifEmpty { defaultTitle }
+
+    val progressFraction by animateFloatAsState(
+        targetValue = currentStep.stepNum / 4f,
+        animationSpec = tween(260),
+        label = "step_progress",
+    )
+
+    Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
+        topBar = {
+            AppTopBar(
+                title = "Plan a trip",
+                onBack = {
+                    when (currentStep) {
+                        PlanStep.WHERE -> onBack()
+                        PlanStep.PEOPLE -> currentStep = PlanStep.WHERE
+                        PlanStep.DATES -> currentStep = PlanStep.PEOPLE
+                        PlanStep.BUDGET -> currentStep = PlanStep.DATES
+                    }
+                },
+            )
+        },
+        bottomBar = {
+            Surface(
+                color = MaterialTheme.colorScheme.surface,
+                shadowElevation = 6.dp,
+            ) {
+                Column(modifier = Modifier.navigationBarsPadding()) {
+                    HorizontalDivider(color = colors.border)
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 20.dp, vertical = 14.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        // Live compact trip summary strip
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = listOfNotNull(
+                                    selectedProvince?.name,
+                                    "$effectivePeople ${if (effectivePeople == 1) "guest" else "guests"}",
+                                    "${days}d",
+                                ).joinToString("   "),
+                                style = MaterialTheme.typography.labelLarge,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f),
+                            )
+                            Text(
+                                text = "$${finalBudgetUsd.toInt()}",
+                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold),
+                                color = MaterialTheme.colorScheme.primary,
+                            )
+                        }
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            if (currentStep != PlanStep.WHERE) {
+                                Surface(
+                                    onClick = {
+                                        currentStep = when (currentStep) {
+                                            PlanStep.PEOPLE -> PlanStep.WHERE
+                                            PlanStep.DATES -> PlanStep.PEOPLE
+                                            PlanStep.BUDGET -> PlanStep.DATES
+                                            PlanStep.WHERE -> PlanStep.WHERE
+                                        }
+                                    },
+                                    shape = RoundedCornerShape(50),
+                                    color = colors.mutedSurface,
+                                    modifier = Modifier
+                                        .height(54.dp)
+                                        .width(96.dp),
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Text(
+                                            text = "Back",
+                                            style = MaterialTheme.typography.labelLarge,
+                                            color = MaterialTheme.colorScheme.onSurface,
+                                        )
+                                    }
+                                }
+                            }
+                            AppButton(
+                                text = when (currentStep) {
+                                    PlanStep.WHERE -> "Continue to guests"
+                                    PlanStep.PEOPLE -> "Continue to dates"
+                                    PlanStep.DATES -> "Continue to budget"
+                                    PlanStep.BUDGET -> if (state.isSaving) "Creating..." else "Create trip"
+                                },
+                                enabled = !state.isSaving,
+                                onClick = {
+                                    when (currentStep) {
+                                        PlanStep.WHERE -> currentStep = PlanStep.PEOPLE
+                                        PlanStep.PEOPLE -> currentStep = PlanStep.DATES
+                                        PlanStep.DATES -> currentStep = PlanStep.BUDGET
+                                        PlanStep.BUDGET -> {
+                                            val memberList = if (groupMode == GroupMode.SHARED) {
+                                                listOf(state.defaultMeName) + friends.toList()
+                                            } else {
+                                                emptyList()
+                                            }
+                                            viewModel.onCreateTrip(
+                                                title = finalTitle,
+                                                provinceId = selectedProvinceId,
+                                                startDateEpochDay = startEpochDay,
+                                                days = days,
+                                                peopleCount = effectivePeople,
+                                                roomsCount = rooms,
+                                                budgetUsd = finalBudgetUsd,
+                                                members = memberList,
+                                                autoSeedTopStops = true,
+                                            )
+                                        }
+                                    }
+                                },
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+                    }
+                }
+            }
+        },
+    ) { innerPadding ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .consumeWindowInsets(innerPadding)
+                .imePadding()
+                .padding(top = innerPadding.calculateTopPadding()),
+        ) {
+            // Premium 4-Step Progress Bar & Step Selector Strip
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    PlanStep.entries.forEach { step ->
+                        val active = step == currentStep
+                        val completed = step.stepNum < currentStep.stepNum
+                        Surface(
+                            onClick = { currentStep = step },
+                            shape = RoundedCornerShape(50),
+                            color = when {
+                                active -> MaterialTheme.colorScheme.primary
+                                completed -> colors.localBg
+                                else -> colors.mutedSurface
+                            },
+                            modifier = Modifier.weight(1f),
+                        ) {
+                            Text(
+                                text = step.shortLabel,
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontWeight = if (active || completed) FontWeight.Bold else FontWeight.Medium,
+                                ),
+                                color = when {
+                                    active -> MaterialTheme.colorScheme.onPrimary
+                                    completed -> MaterialTheme.colorScheme.primary
+                                    else -> MaterialTheme.colorScheme.onSurfaceVariant
+                                },
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp),
+                            )
+                        }
+                    }
+                }
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(5.dp)
+                        .clip(RoundedCornerShape(50))
+                        .background(colors.mutedSurface),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth(progressFraction)
+                            .fillMaxHeight()
+                            .clip(RoundedCornerShape(50))
+                            .background(MaterialTheme.colorScheme.primary),
+                    )
+                }
+            }
+
+            AnimatedContent(
+                targetState = currentStep,
+                label = "plan_step_content",
+                modifier = Modifier.weight(1f),
+            ) { step ->
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(
+                        start = 20.dp,
+                        end = 20.dp,
+                        top = 10.dp,
+                        bottom = innerPadding.calculateBottomPadding() + 24.dp,
+                    ),
+                    verticalArrangement = Arrangement.spacedBy(16.dp),
+                ) {
+                    item(key = "headline") {
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(
+                                text = "STEP ${step.stepNum} OF 4",
+                                style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 1.2.sp),
+                                color = colors.coral,
+                            )
+                            Text(
+                                text = step.headline,
+                                style = MaterialTheme.typography.headlineSmall,
+                                color = MaterialTheme.colorScheme.onBackground,
+                            )
+                        }
+                    }
+
+                    when (step) {
+                        // STEP 1: Where to go? (Shows full Province cards with names!)
+                        PlanStep.WHERE -> {
+                            item(key = "search_area") {
+                                AppSearchBar(
+                                    query = areaQuery,
+                                    onQueryChange = { areaQuery = it },
+                                    placeholder = "Search province (Kampong Speu, Kampot...)",
+                                )
+                            }
+
+                            // 2-Column Visual Province Grid clearly displaying each Province Name
+                            val provincePairs = filteredProvinces.chunked(2)
+                            items(
+                                count = provincePairs.size,
+                                key = { idx -> "prov_row_${provincePairs[idx].first().id}" },
+                            ) { idx ->
+                                val pair = provincePairs[idx]
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                ) {
+                                    pair.forEach { province ->
+                                        val placeCount = state.allPlaces.count { it.provinceId == province.id }
+                                        ProvinceSelectCard(
+                                            province = province,
+                                            placeCount = placeCount,
+                                            selected = province.id == selectedProvinceId,
+                                            onClick = { selectedProvinceId = province.id },
+                                            modifier = Modifier.weight(1f),
+                                        )
+                                    }
+                                    if (pair.size == 1) {
+                                        Spacer(Modifier.weight(1f))
+                                    }
+                                }
+                            }
+
+                            // Live Area Snapshot Card for the picked province
+                            if (selectedProvince != null) {
+                                item(key = "area_snapshot") {
+                                    val areaGuide = CambodiaAreaGuideData.forProvince(
+                                        provinceId = selectedProvince.id,
+                                        provinceName = selectedProvince.name,
+                                    )
+                                    Surface(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        shape = RoundedCornerShape(22.dp),
+                                        color = MaterialTheme.colorScheme.surface,
+                                        border = BorderStroke(1.dp, colors.border),
+                                    ) {
+                                        Column(
+                                            modifier = Modifier.padding(16.dp),
+                                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                                        ) {
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.SpaceBetween,
+                                                verticalAlignment = Alignment.CenterVertically,
+                                            ) {
+                                                Text(
+                                                    text = "${selectedProvince.name} snapshot",
+                                                    style = MaterialTheme.typography.titleMedium,
+                                                    color = MaterialTheme.colorScheme.onSurface,
+                                                )
+                                                Text(
+                                                    text = "Best: ${selectedProvince.bestTimeToVisit}",
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = MaterialTheme.colorScheme.primary,
+                                                )
+                                            }
+                                            Text(
+                                                text = areaGuide.tagline,
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            )
+                                            AreaQuickInfoRow(
+                                                icon = Icons.Rounded.Hotel,
+                                                label = "Stays",
+                                                value = "${areaGuide.stays.first().priceRangeUsd} to ${areaGuide.stays.last().priceRangeUsd}",
+                                            )
+                                            AreaQuickInfoRow(
+                                                icon = Icons.Rounded.Restaurant,
+                                                label = "Food",
+                                                value = areaGuide.localFoodHighlights.take(2).joinToString(", "),
+                                            )
+                                            AreaQuickInfoRow(
+                                                icon = Icons.Rounded.TwoWheeler,
+                                                label = "Bikes",
+                                                value = areaGuide.motorbikeRateNote,
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        // STEP 2: How many people? (Travelers, rooms & Solo vs Shared Group)
+                        PlanStep.PEOPLE -> {
+                            item(key = "steppers") {
+                                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                    GuestRowCard(
+                                        title = "Travelers",
+                                        subtitle = "Adults & friends joining this trip",
+                                        value = people,
+                                        onMinus = { if (people > 1) people-- },
+                                        onPlus = { if (people < 15) people++ },
+                                    )
+                                    GuestRowCard(
+                                        title = "Rooms",
+                                        subtitle = "Hotel rooms or tents needed",
+                                        value = rooms,
+                                        onMinus = { if (rooms > 1) rooms-- },
+                                        onPlus = { if (rooms < 8) rooms++ },
+                                    )
+                                }
+                            }
+
+                            item(key = "group_mode") {
+                                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                    Text(
+                                        text = "Expense mode",
+                                        style = MaterialTheme.typography.titleMedium,
+                                        color = MaterialTheme.colorScheme.onBackground,
+                                    )
+                                    SegmentedToggle(
+                                        options = GroupMode.entries,
+                                        selected = groupMode,
+                                        labelOf = { it.label },
+                                        onSelect = { groupMode = it },
+                                        expandOptions = true,
+                                        modifier = Modifier.fillMaxWidth(),
+                                    )
+
+                                    if (groupMode == GroupMode.SHARED) {
+                                        Surface(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            shape = RoundedCornerShape(22.dp),
+                                            color = MaterialTheme.colorScheme.surface,
+                                            border = BorderStroke(1.dp, colors.border),
+                                        ) {
+                                            Column(
+                                                modifier = Modifier.padding(16.dp),
+                                                verticalArrangement = Arrangement.spacedBy(12.dp),
+                                            ) {
+                                                Text(
+                                                    text = "Add friends to split bills with",
+                                                    style = MaterialTheme.typography.titleSmall,
+                                                    color = MaterialTheme.colorScheme.onSurface,
+                                                )
+                                                Row(
+                                                    modifier = Modifier.fillMaxWidth(),
+                                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                ) {
+                                                    OutlinedTextField(
+                                                        value = friendDraft,
+                                                        onValueChange = { friendDraft = it },
+                                                        placeholder = { Text("Friend name (Sokha, Dara...)") },
+                                                        singleLine = true,
+                                                        shape = RoundedCornerShape(14.dp),
+                                                        colors = OutlinedTextFieldDefaults.colors(
+                                                            focusedContainerColor = MaterialTheme.colorScheme.background,
+                                                            unfocusedContainerColor = MaterialTheme.colorScheme.background,
+                                                            focusedBorderColor = MaterialTheme.colorScheme.primary,
+                                                            unfocusedBorderColor = colors.border,
+                                                        ),
+                                                        modifier = Modifier.weight(1f),
+                                                    )
+                                                    IconButton(
+                                                        onClick = {
+                                                            val clean = friendDraft.trim()
+                                                            if (clean.isNotEmpty() && !friends.contains(clean) && !clean.equals(state.defaultMeName, true)) {
+                                                                friends.add(clean)
+                                                                if (people < friends.size + 1) people = friends.size + 1
+                                                                friendDraft = ""
+                                                            }
+                                                        },
+                                                        modifier = Modifier
+                                                            .size(48.dp)
+                                                            .clip(CircleShape)
+                                                            .background(MaterialTheme.colorScheme.primary),
+                                                    ) {
+                                                        Icon(
+                                                            imageVector = Icons.Rounded.Add,
+                                                            contentDescription = "Add member",
+                                                            tint = MaterialTheme.colorScheme.onPrimary,
+                                                        )
+                                                    }
+                                                }
+                                                FlowRow(
+                                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                                                ) {
+                                                    MemberChip(name = "${state.defaultMeName} (You)", removable = false, onRemove = {})
+                                                    friends.forEach { friend ->
+                                                        MemberChip(
+                                                            name = friend,
+                                                            removable = true,
+                                                            onRemove = { friends.remove(friend) },
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        // STEP 3: From when? (Visual Calendar Picker + Direct Date & Days Input!)
+                        PlanStep.DATES -> {
+                            item(key = "calendar_trigger") {
+                                Surface(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clickable { showCalendarDialog = true },
+                                    shape = RoundedCornerShape(22.dp),
+                                    color = colors.localBg,
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(18.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(14.dp),
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(48.dp)
+                                                .clip(RoundedCornerShape(16.dp))
+                                                .background(MaterialTheme.colorScheme.primary),
+                                            contentAlignment = Alignment.Center,
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.CalendarMonth,
+                                                contentDescription = null,
+                                                tint = MaterialTheme.colorScheme.onPrimary,
+                                                modifier = Modifier.size(24.dp),
+                                            )
+                                        }
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = TripDateFormatter.formatRange(startEpochDay, days) ?: "Pick dates",
+                                                style = MaterialTheme.typography.titleMedium,
+                                                color = MaterialTheme.colorScheme.onSurface,
+                                            )
+                                            Text(
+                                                text = "$days days  $nights nights  Tap to pick on calendar",
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.primary,
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+
+                            // Direct Date & Duration Input Card (same crisp input style as budget!)
+                            item(key = "direct_date_inputs") {
+                                Surface(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    shape = RoundedCornerShape(22.dp),
+                                    color = MaterialTheme.colorScheme.surface,
+                                    border = BorderStroke(1.dp, colors.border),
+                                ) {
+                                    Column(
+                                        modifier = Modifier.padding(16.dp),
+                                        verticalArrangement = Arrangement.spacedBy(14.dp),
+                                    ) {
+                                        Text(
+                                            text = "Or type date & duration directly",
+                                            style = MaterialTheme.typography.titleSmall,
+                                            color = MaterialTheme.colorScheme.onSurface,
+                                        )
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                        ) {
+                                            OutlinedTextField(
+                                                value = startDateInput,
+                                                onValueChange = { raw ->
+                                                    startDateInput = raw
+                                                    val parsed = TripDateFormatter.parseInputDateOrNull(raw)
+                                                    if (parsed != null) startEpochDay = parsed
+                                                },
+                                                label = { Text("Start date") },
+                                                placeholder = { Text("YYYY-MM-DD") },
+                                                singleLine = true,
+                                                shape = RoundedCornerShape(14.dp),
+                                                colors = OutlinedTextFieldDefaults.colors(
+                                                    focusedContainerColor = MaterialTheme.colorScheme.background,
+                                                    unfocusedContainerColor = MaterialTheme.colorScheme.background,
+                                                    focusedBorderColor = MaterialTheme.colorScheme.primary,
+                                                    unfocusedBorderColor = colors.border,
+                                                ),
+                                                modifier = Modifier.weight(1.4f),
+                                            )
+                                            OutlinedTextField(
+                                                value = daysInput,
+                                                onValueChange = { raw ->
+                                                    if (raw.all { it.isDigit() } && raw.length <= 2) {
+                                                        daysInput = raw
+                                                        val parsedDays = raw.toIntOrNull()
+                                                        if (parsedDays != null && parsedDays in 1..30) {
+                                                            days = parsedDays
+                                                        }
+                                                    }
+                                                },
+                                                label = { Text("Days") },
+                                                singleLine = true,
+                                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                                shape = RoundedCornerShape(14.dp),
+                                                colors = OutlinedTextFieldDefaults.colors(
+                                                    focusedContainerColor = MaterialTheme.colorScheme.background,
+                                                    unfocusedContainerColor = MaterialTheme.colorScheme.background,
+                                                    focusedBorderColor = MaterialTheme.colorScheme.primary,
+                                                    unfocusedBorderColor = colors.border,
+                                                ),
+                                                modifier = Modifier.weight(0.8f),
+                                            )
+                                        }
+
+                                        Text(
+                                            text = "Quick length",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                        FlowRow(
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                                        ) {
+                                            listOf(2, 3, 4, 5, 7).forEach { presetDays ->
+                                                SelectableChip(
+                                                    label = "$presetDays days",
+                                                    selected = days == presetDays,
+                                                    onClick = {
+                                                        days = presetDays
+                                                        daysInput = presetDays.toString()
+                                                    },
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        // STEP 4: Choose your budget (Visual Tier Cards + Direct USD input + Trip Name)
+                        PlanStep.BUDGET -> {
+                            item(key = "tier_choices") {
+                                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    ExpenseTier.entries.forEach { tier ->
+                                        val est = budgetForTier(tier)
+                                        val selected = budgetTier == tier && customBudgetInput.isBlank()
+                                        val desc = when (tier) {
+                                            ExpenseTier.BUDGET -> "Hostels, local street food, shared bus or basic scooter"
+                                            ExpenseTier.NORMAL -> "AC boutique stay, Khmer restaurants, comfortable scooter or minivan"
+                                            ExpenseTier.PREMIUM -> "Resorts, rooftop dining, private car or adventure dirt bike"
+                                        }
+                                        BudgetChoiceCard(
+                                            title = tier.subtitle,
+                                            subtitle = desc,
+                                            amountUsd = est,
+                                            selected = selected,
+                                            onClick = {
+                                                budgetTier = tier
+                                                customBudgetInput = ""
+                                            },
+                                        )
+                                    }
+                                }
+                            }
+
+                            item(key = "custom_budget_card") {
+                                Surface(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    shape = RoundedCornerShape(22.dp),
+                                    color = MaterialTheme.colorScheme.surface,
+                                    border = BorderStroke(1.dp, colors.border),
+                                ) {
+                                    Column(
+                                        modifier = Modifier.padding(16.dp),
+                                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically,
+                                        ) {
+                                            Column {
+                                                Text(
+                                                    text = "Your trip budget",
+                                                    style = MaterialTheme.typography.titleSmall,
+                                                    color = MaterialTheme.colorScheme.onSurface,
+                                                )
+                                                Text(
+                                                    text = CurrencyFormatter.formatKhr(finalBudgetUsd),
+                                                    style = MaterialTheme.typography.labelMedium,
+                                                    color = MaterialTheme.colorScheme.primary,
+                                                )
+                                            }
+                                            Text(
+                                                text = "$${finalBudgetUsd.toInt()}",
+                                                style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.ExtraBold),
+                                                color = MaterialTheme.colorScheme.primary,
+                                            )
+                                        }
+                                        OutlinedTextField(
+                                            value = customBudgetInput,
+                                            onValueChange = { input ->
+                                                if (input.all { it.isDigit() || it == '.' }) {
+                                                    customBudgetInput = input
+                                                }
+                                            },
+                                            label = { Text("Custom budget in USD (optional)") },
+                                            placeholder = { Text("Suggested: $${suggestedBudgetUsd.toInt()}") },
+                                            singleLine = true,
+                                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                            shape = RoundedCornerShape(14.dp),
+                                            colors = OutlinedTextFieldDefaults.colors(
+                                                focusedContainerColor = MaterialTheme.colorScheme.background,
+                                                unfocusedContainerColor = MaterialTheme.colorScheme.background,
+                                                focusedBorderColor = MaterialTheme.colorScheme.primary,
+                                                unfocusedBorderColor = colors.border,
+                                            ),
+                                            modifier = Modifier.fillMaxWidth(),
+                                        )
+                                        OutlinedTextField(
+                                            value = customTitle,
+                                            onValueChange = { customTitle = it },
+                                            label = { Text("Trip name") },
+                                            placeholder = { Text(defaultTitle) },
+                                            singleLine = true,
+                                            shape = RoundedCornerShape(14.dp),
+                                            colors = OutlinedTextFieldDefaults.colors(
+                                                focusedContainerColor = MaterialTheme.colorScheme.background,
+                                                unfocusedContainerColor = MaterialTheme.colorScheme.background,
+                                                focusedBorderColor = MaterialTheme.colorScheme.primary,
+                                                unfocusedBorderColor = colors.border,
+                                            ),
+                                            modifier = Modifier.fillMaxWidth(),
+                                        )
+                                    }
+                                }
+                            }
+
+                            if (!state.error.isNullOrBlank()) {
+                                item(key = "err") {
+                                    Text(
+                                        text = state.error!!,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.error,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if (showCalendarDialog) {
+        val initialStartMillis = TripDateFormatter.epochDayToMillis(startEpochDay)
+        val initialEndMillis = TripDateFormatter.epochDayToMillis(startEpochDay + (days - 1))
+        val rangeState = rememberDateRangePickerState(
+            initialSelectedStartDateMillis = initialStartMillis,
+            initialSelectedEndDateMillis = initialEndMillis,
+        )
+        DatePickerDialog(
+            onDismissRequest = { showCalendarDialog = false },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        val sMillis = rangeState.selectedStartDateMillis
+                        val eMillis = rangeState.selectedEndDateMillis ?: sMillis
+                        if (sMillis != null && eMillis != null) {
+                            val sDay = TripDateFormatter.millisToEpochDay(sMillis)
+                            val eDay = TripDateFormatter.millisToEpochDay(eMillis)
+                            startEpochDay = sDay
+                            days = (eDay - sDay + 1).toInt().coerceIn(1, 30)
+                            startDateInput = TripDateFormatter.formatInputDate(sDay)
+                            daysInput = days.toString()
+                        }
+                        showCalendarDialog = false
+                    },
+                ) {
+                    Text("Apply")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showCalendarDialog = false }) {
+                    Text("Cancel")
+                }
+            },
+        ) {
+            DateRangePicker(
+                state = rangeState,
+                title = {
+                    Text(
+                        text = "Select trip dates",
+                        style = MaterialTheme.typography.titleMedium,
+                        modifier = Modifier.padding(start = 24.dp, top = 16.dp),
+                    )
+                },
+            )
+        }
+    }
+}
+
+@Composable
+private fun ProvinceSelectCard(
+    province: Province,
+    placeCount: Int,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = TravelAppTheme.colors
+    Box(
+        modifier = modifier
+            .height(136.dp)
+            .clip(RoundedCornerShape(22.dp))
+            .then(
+                if (selected) {
+                    Modifier.border(2.5.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(22.dp))
+                } else {
+                    Modifier
+                },
+            )
+            .clickable(onClick = onClick),
+    ) {
+        Image(
+            painter = painterResource(id = provinceCoverImage(province.id)),
+            contentDescription = province.name,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier.fillMaxSize(),
+        )
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(
+                    Brush.verticalGradient(
+                        0f to colors.heroScrim.copy(alpha = 0.14f),
+                        0.45f to colors.heroScrim.copy(alpha = 0.28f),
+                        1f to colors.heroScrim.copy(alpha = 0.88f),
+                    ),
+                ),
+        )
+        if (selected) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(10.dp)
+                    .size(28.dp)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.primary),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Check,
+                    contentDescription = "Selected",
+                    tint = MaterialTheme.colorScheme.onPrimary,
+                    modifier = Modifier.size(16.dp),
+                )
+            }
+        }
+        Column(
+            modifier = Modifier
+                .align(Alignment.BottomStart)
+                .padding(12.dp),
+        ) {
+            Text(
+                text = province.name,
+                style = MaterialTheme.typography.titleSmall.copy(fontSize = 16.sp),
+                color = colors.onPhoto,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            val sub = buildList {
+                province.nameKm?.takeIf { it.isNotBlank() }?.let { add(it) }
+                if (placeCount > 0) add("$placeCount spots")
+            }.joinToString("  ")
+            if (sub.isNotBlank()) {
+                Text(
+                    text = sub,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = colors.onPhoto.copy(alpha = 0.85f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun GuestRowCard(
+    title: String,
+    subtitle: String,
+    value: Int,
+    onMinus: () -> Unit,
+    onPlus: () -> Unit,
+) {
+    val colors = TravelAppTheme.colors
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(22.dp),
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, colors.border),
+    ) {
+        Row(
+            modifier = Modifier.padding(18.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                IconButton(
+                    onClick = onMinus,
+                    modifier = Modifier
+                        .size(40.dp)
+                        .clip(CircleShape)
+                        .background(colors.mutedSurface),
+                ) {
+                    Icon(Icons.Rounded.Remove, contentDescription = "Decrease $title", modifier = Modifier.size(18.dp))
+                }
+                Text(
+                    text = "$value",
+                    style = MaterialTheme.typography.titleLarge,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                IconButton(
+                    onClick = onPlus,
+                    modifier = Modifier
+                        .size(40.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.primary),
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Add,
+                        contentDescription = "Increase $title",
+                        tint = MaterialTheme.colorScheme.onPrimary,
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun BudgetChoiceCard(
+    title: String,
+    subtitle: String,
+    amountUsd: Double,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    val colors = TravelAppTheme.colors
+    Surface(
+        onClick = onClick,
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(22.dp),
+        color = if (selected) colors.localBg else MaterialTheme.colorScheme.surface,
+        border = BorderStroke(
+            width = if (selected) 2.dp else 1.dp,
+            color = if (selected) MaterialTheme.colorScheme.primary else colors.border,
+        ),
+    ) {
+        Row(
+            modifier = Modifier.padding(18.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Column(horizontalAlignment = Alignment.End) {
+                Text(
+                    text = "$${amountUsd.toInt()}",
+                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.ExtraBold),
+                    color = MaterialTheme.colorScheme.primary,
+                )
+                Text(
+                    text = CurrencyFormatter.formatKhr(amountUsd),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun AreaQuickInfoRow(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    label: String,
+    value: String,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.Top,
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.primary,
+            modifier = Modifier
+                .padding(top = 2.dp)
+                .size(16.dp),
+        )
+        Text(
+            text = "$label: ",
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurface,
+        )
+        Text(
+            text = value,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.weight(1f),
+        )
+    }
+}
+
+@Composable
+private fun MemberChip(
+    name: String,
+    removable: Boolean,
+    onRemove: () -> Unit,
+) {
+    Surface(
+        shape = RoundedCornerShape(50),
+        color = TravelAppTheme.colors.mutedSurface,
+    ) {
+        Row(
+            modifier = Modifier.padding(start = 10.dp, end = if (removable) 6.dp else 10.dp, top = 7.dp, bottom = 7.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.Person,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(15.dp),
+            )
+            Text(
+                text = name,
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            if (removable) {
+                Icon(
+                    imageVector = Icons.Rounded.Close,
+                    contentDescription = "Remove $name",
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier
+                        .size(15.dp)
+                        .clickable(onClick = onRemove),
+                )
+            }
+        }
+    }
+}

@@ -1,0 +1,113 @@
+package com.example.travelapp
+
+import com.example.travelapp.data.local.routes.CambodiaRoutesData
+import com.example.travelapp.domain.model.Trip
+import com.example.travelapp.domain.model.TripExpense
+import com.example.travelapp.domain.model.TripStop
+import com.example.travelapp.domain.repository.TripRepository
+import com.example.travelapp.domain.usecase.trip.AddTripStopUseCase
+import com.example.travelapp.domain.usecase.trip.AddTripUseCase
+import com.example.travelapp.domain.usecase.trip.DeleteTripStopUseCase
+import com.example.travelapp.domain.usecase.trip.DeleteTripUseCase
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+internal class FakeTripRepository : TripRepository {
+    private val trips = MutableStateFlow<List<Trip>>(emptyList())
+    private val stops = MutableStateFlow<List<TripStop>>(emptyList())
+    private val expenses = MutableStateFlow<List<TripExpense>>(emptyList())
+    private var nextTripId = 1L
+    private var nextStopId = 1L
+    private var nextExpenseId = 1L
+
+    override fun observeTrips(): Flow<List<Trip>> = trips
+    override fun observeTripById(tripId: Long): Flow<Trip?> = trips.map { l -> l.firstOrNull { it.id == tripId } }
+    override fun observeStopsForTrip(tripId: Long): Flow<List<TripStop>> =
+        stops.map { l -> l.filter { it.tripId == tripId } }
+
+    override fun observeExpensesForTrip(tripId: Long): Flow<List<TripExpense>> =
+        expenses.map { l -> l.filter { it.tripId == tripId } }
+
+    override suspend fun addTrip(trip: Trip): Long {
+        val id = nextTripId++
+        trips.value = trips.value + trip.copy(id = id)
+        return id
+    }
+
+    override suspend fun updateTrip(trip: Trip) {
+        trips.value = trips.value.map { if (it.id == trip.id) trip else it }
+    }
+
+    override suspend fun deleteTrip(tripId: Long) {
+        trips.value = trips.value.filterNot { it.id == tripId }
+        stops.value = stops.value.filterNot { it.tripId == tripId }
+        expenses.value = expenses.value.filterNot { it.tripId == tripId }
+    }
+
+    override suspend fun addTripStop(stop: TripStop): Long {
+        val id = nextStopId++
+        stops.value = stops.value + stop.copy(id = id)
+        return id
+    }
+
+    override suspend fun deleteTripStop(stopId: Long) {
+        stops.value = stops.value.filterNot { it.id == stopId }
+    }
+
+    override suspend fun addTripExpense(expense: TripExpense): Long {
+        val id = nextExpenseId++
+        expenses.value = expenses.value + expense.copy(id = id)
+        return id
+    }
+
+    override suspend fun updateTripExpense(expense: TripExpense) {
+        expenses.value = expenses.value.map { if (it.id == expense.id) expense else it }
+    }
+
+    override suspend fun deleteTripExpense(expenseId: Long) {
+        expenses.value = expenses.value.filterNot { it.id == expenseId }
+    }
+}
+
+class TripAndRoutesTest {
+    @Test
+    fun tripAndStopCrudLifecycleWorks() = runTest {
+        val repo = FakeTripRepository()
+        val addTrip = AddTripUseCase(repo)
+        val deleteTrip = DeleteTripUseCase(repo)
+        val addStop = AddTripStopUseCase(repo)
+        val deleteStop = DeleteTripStopUseCase(repo)
+
+        assertTrue(addTrip("", 3).isFailure)
+        val tripId = addTrip("Siem Reap", 2).getOrThrow()
+        val stopId = addStop(tripId, placeId = 1L, dayNumber = 1).getOrThrow()
+        assertEquals(1, repo.observeStopsForTrip(tripId).first().size)
+
+        assertTrue(deleteStop(stopId).isSuccess)
+        assertTrue(repo.observeStopsForTrip(tripId).first().isEmpty())
+
+        assertTrue(deleteTrip(tripId).isSuccess)
+        assertTrue(repo.observeTrips().first().isEmpty())
+    }
+
+    @Test
+    fun routesWorkBothWaysAndRejectSameCity() {
+        val forward = CambodiaRoutesData.findRoute("Phnom Penh", "Siem Reap")
+        val reverse = CambodiaRoutesData.findRoute("Siem Reap", "Phnom Penh")
+        val same = CambodiaRoutesData.findRoute("Kampot", "Kampot")
+
+        assertNotNull(forward)
+        assertNotNull(reverse)
+        assertEquals("Siem Reap", reverse?.fromCity)
+        assertEquals("Phnom Penh", reverse?.toCity)
+        assertNull(same)
+    }
+}

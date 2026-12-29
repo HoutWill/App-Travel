@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Adaptive icon emblem: Sunset Coral disc + Electric Teal & white Cambodian mountain peaks -->
+    <path
+        android:fillColor="#FFFB923C"
+        android:pathData="M54,32a11,11 0 1,0 0.01,0z" />
+
+    <path
+        android:fillColor="#FF2DD4BF"
+        android:pathData="M24,68L42,45L53,58L66,41L84,68Z" />
+
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M24,69L39,50L49,62L63,46L84,69L84,72Q54,78 24,72Z" />
+
+    <path
+        android:fillColor="#FF0E7490"
+        android:pathData="M53,61C51,64 56,66 52,70L57,70C61,66 55,64 56,61Z" />
+</vector>
