@@ -247,6 +247,7 @@ class TripDetailViewModel @Inject constructor(
             updateTripUseCase(
                 trip.copy(
                     members = if (remaining.size <= 1) emptyList() else remaining,
+                    peopleCount = remaining.size.coerceAtLeast(1),
                     settledMembers = trip.settledMembers - name,
                 )
             )

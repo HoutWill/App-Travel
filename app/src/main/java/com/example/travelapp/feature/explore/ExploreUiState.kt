@@ -13,15 +13,14 @@ data class ExploreUiState(
     val userRole: UserRole = UserRole.USER,
     val showKhrPrimary: Boolean = false,
     val currentUserName: String? = null,
+    val savedCount: Int = 0,
     val criteria: PlaceFilterCriteria = PlaceFilterCriteria(),
     val provinces: List<Province> = emptyList(),
+    val allPlaces: List<Place> = emptyList(),
     val recommendedPlaces: List<RecommendedPlace> = emptyList(),
     val places: List<Place> = emptyList(),
     val isFilterSheetOpen: Boolean = false,
 ) {
     val showForYou: Boolean
-        get() = criteria.query.isBlank() &&
-            criteria.category == null &&
-            criteria.provinceId == null &&
-            recommendedPlaces.isNotEmpty()
+        get() = !criteria.hasAnyFilter && recommendedPlaces.isNotEmpty()
 }

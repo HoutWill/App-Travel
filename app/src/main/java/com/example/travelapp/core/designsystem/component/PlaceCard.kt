@@ -37,6 +37,10 @@ import androidx.compose.ui.unit.sp
 import com.example.travelapp.R
 import com.example.travelapp.core.common.CurrencyFormatter
 import com.example.travelapp.core.designsystem.theme.TravelAppTheme
+import com.example.travelapp.core.i18n.localizedLabel
+import com.example.travelapp.core.i18n.localizedProvince
+import com.example.travelapp.core.i18n.localizedTitle
+import com.example.travelapp.core.i18n.tr
 import com.example.travelapp.domain.model.Place
 import com.example.travelapp.domain.model.TravelerMode
 import java.util.Locale
@@ -120,7 +124,7 @@ fun PlaceCard(
                     .padding(horizontal = 12.dp, vertical = 6.dp),
             ) {
                 Text(
-                    text = place.category.label,
+                    text = place.category.localizedLabel(),
                     color = colors.onPhoto,
                     style = MaterialTheme.typography.labelMedium,
                     maxLines = 1,
@@ -134,7 +138,7 @@ fun PlaceCard(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
-                text = place.name,
+                text = place.localizedTitle(),
                 style = MaterialTheme.typography.titleMedium.copy(fontSize = 19.sp),
                 color = MaterialTheme.colorScheme.onBackground,
                 maxLines = 1,
@@ -151,7 +155,7 @@ fun PlaceCard(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
-                text = place.provinceName,
+                text = localizedProvince(place.provinceName),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
@@ -167,9 +171,9 @@ fun PlaceCard(
             ) {
                 Text(
                     text = if (isFree) {
-                        CurrencyFormatter.formatPrimary(priceUsd, showKhrPrimary)
+                        stringResource(R.string.price_free_label)
                     } else {
-                        "${CurrencyFormatter.formatPrimary(priceUsd, showKhrPrimary)} entry"
+                        "${CurrencyFormatter.formatPrimary(priceUsd, showKhrPrimary)} ${tr("entry", "ចូល", "门票")}"
                     },
                     style = MaterialTheme.typography.labelMedium,
                     color = if (isFree) colors.freeText else MaterialTheme.colorScheme.onSurface,
@@ -199,9 +203,9 @@ fun PlaceMiniCard(
     val colors = TravelAppTheme.colors
     val priceUsd = place.priceFor(travelerMode)
     val badgeText = reason?.takeIf { it.isNotBlank() } ?: if (priceUsd <= 0.0) {
-        CurrencyFormatter.formatPrimary(priceUsd, showKhrPrimary)
+        stringResource(R.string.price_free_label)
     } else {
-        place.category.label
+        place.category.localizedLabel()
     }
     Box(
         modifier = modifier
@@ -282,7 +286,7 @@ fun PlaceMiniCard(
                 .padding(16.dp),
         ) {
             Text(
-                text = place.name,
+                text = place.localizedTitle(),
                 color = colors.onPhoto,
                 style = MaterialTheme.typography.titleMedium.copy(fontSize = 19.sp),
                 maxLines = 1,
@@ -294,7 +298,7 @@ fun PlaceMiniCard(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    text = place.provinceName,
+                    text = localizedProvince(place.provinceName),
                     color = colors.onPhoto.copy(alpha = 0.84f),
                     style = MaterialTheme.typography.bodySmall,
                     maxLines = 1,

@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
@@ -34,6 +35,8 @@ import com.example.travelapp.core.designsystem.component.AppButton
 import com.example.travelapp.core.designsystem.component.SegmentedToggle
 import com.example.travelapp.core.designsystem.component.SelectableChip
 import com.example.travelapp.core.designsystem.theme.TravelAppTheme
+import com.example.travelapp.core.i18n.localizedLabel
+import com.example.travelapp.core.i18n.tr
 import com.example.travelapp.domain.model.ExpenseCurrency
 import com.example.travelapp.domain.model.PaymentMethod
 import com.example.travelapp.domain.model.TripExpense
@@ -95,21 +98,28 @@ fun TripExpenseSheet(
             modifier = Modifier
                 .fillMaxWidth()
                 .navigationBarsPadding()
+                .imePadding()
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             Text(
-                text = if (editing == null) "Add expense" else "Edit expense",
+                text = if (editing == null) {
+                    tr("Add expense", "បន្ថែមចំណាយ", "记一笔")
+                } else {
+                    tr("Edit expense", "កែសម្រួលចំណាយ", "编辑账单")
+                },
                 style = MaterialTheme.typography.headlineSmall,
                 color = MaterialTheme.colorScheme.onSurface,
             )
 
             // USD / KHR currency toggle (Tracker-App pattern)
+            val usdLabel = tr("USD ($)", "ដុល្លារ ($)", "美元 ($)")
+            val khrLabel = tr("Riel (៛)", "រៀល (៛)", "瑞尔 (៛)")
             SegmentedToggle(
                 options = ExpenseCurrency.entries,
                 selected = currency,
-                labelOf = { if (it == ExpenseCurrency.USD) "USD ($)" else "Riel (៛)" },
+                labelOf = { if (it == ExpenseCurrency.USD) usdLabel else khrLabel },
                 onSelect = { newCurr ->
                     currency = newCurr
                 },
@@ -120,8 +130,8 @@ fun TripExpenseSheet(
             OutlinedTextField(
                 value = title,
                 onValueChange = { title = it },
-                label = { Text("What did you pay for?") },
-                placeholder = { Text("Lunch, guesthouse, fuel, ferry...") },
+                label = { Text(tr("What did you pay for?", "ចំណាយលើអ្វី?", "消费项目")) },
+                placeholder = { Text(tr("Lunch, guesthouse, fuel, ferry...", "អាហារថ្ងៃត្រង់ សណ្ឋាគារ សាំង ទូក...", "午餐、酒店、加油、船票...")) },
                 singleLine = true,
                 shape = RoundedCornerShape(14.dp),
                 colors = OutlinedTextFieldDefaults.colors(
@@ -138,7 +148,7 @@ fun TripExpenseSheet(
                 onValueChange = { input ->
                     if (input.all { it.isDigit() || it == '.' }) amountText = input
                 },
-                label = { Text("Amount (${currency.symbol})") },
+                label = { Text(tr("Amount (${currency.symbol})", "ចំនួនទឹកប្រាក់ (${currency.symbol})", "金额 (${currency.symbol})")) },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                 shape = RoundedCornerShape(14.dp),
@@ -171,7 +181,7 @@ fun TripExpenseSheet(
             }
 
             Text(
-                text = "Category",
+                text = tr("Category", "ប្រភេទ", "分类"),
                 style = MaterialTheme.typography.labelLarge,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -181,7 +191,7 @@ fun TripExpenseSheet(
             ) {
                 TripExpenseCategory.entries.forEach { cat ->
                     SelectableChip(
-                        label = cat.label,
+                        label = cat.localizedLabel(),
                         selected = category == cat,
                         onClick = { category = cat },
                     )
@@ -190,7 +200,7 @@ fun TripExpenseSheet(
 
             if (members.size >= 2) {
                 Text(
-                    text = "Paid by",
+                    text = tr("Paid by", "បង់ដោយ", "付款人"),
                     style = MaterialTheme.typography.labelLarge,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -212,10 +222,12 @@ fun TripExpenseSheet(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
+                val cashLabel = PaymentMethod.CASH.localizedLabel()
+                val bankLabel = PaymentMethod.BANK.localizedLabel()
                 SegmentedToggle(
                     options = PaymentMethod.entries,
                     selected = paymentMethod,
-                    labelOf = { it.label },
+                    labelOf = { if (it == PaymentMethod.CASH) cashLabel else bankLabel },
                     onSelect = { paymentMethod = it },
                     expandOptions = true,
                     modifier = Modifier.fillMaxWidth(),
@@ -225,7 +237,7 @@ fun TripExpenseSheet(
             OutlinedTextField(
                 value = note,
                 onValueChange = { note = it },
-                label = { Text("Note (optional)") },
+                label = { Text(tr("Note (optional)", "កំណត់ចំណាំ (ជាជម្រើស)", "备注（可选）")) },
                 singleLine = true,
                 shape = RoundedCornerShape(14.dp),
                 colors = OutlinedTextFieldDefaults.colors(
@@ -246,7 +258,11 @@ fun TripExpenseSheet(
             }
 
             AppButton(
-                text = if (editing == null) "Save expense" else "Update expense",
+                text = if (editing == null) {
+                    tr("Save expense", "រក្សាទុកចំណាយ", "保存账单")
+                } else {
+                    tr("Update expense", "ធ្វើបច្ចុប្បន្នភាពចំណាយ", "更新账单")
+                },
                 onClick = {
                     val amount = amountText.toDoubleOrNull() ?: 0.0
                     onSave(

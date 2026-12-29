@@ -31,7 +31,7 @@ class AddTripExpenseUseCase @Inject constructor(
         }
         val amountUsd = when (currency) {
             ExpenseCurrency.USD -> amount
-            ExpenseCurrency.KHR -> amount / CurrencyFormatter.DEFAULT_KHR_RATE
+            ExpenseCurrency.KHR -> amount / CurrencyFormatter.activeKhrRate.coerceAtLeast(1.0)
         }
         val id = tripRepository.addTripExpense(
             TripExpense(

@@ -45,7 +45,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.painterResource
+import coil3.compose.AsyncImage
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -56,6 +56,7 @@ import com.example.travelapp.core.designsystem.component.AppTopBar
 import com.example.travelapp.core.designsystem.component.SegmentedToggle
 import com.example.travelapp.core.designsystem.component.SelectableChip
 import com.example.travelapp.core.designsystem.theme.TravelAppTheme
+import com.example.travelapp.core.i18n.tr
 import com.example.travelapp.core.util.SocialPlatform
 import com.example.travelapp.core.util.SocialSearchHelper
 import com.example.travelapp.data.local.travel.CambodiaSocialData
@@ -97,7 +98,7 @@ fun SocialScreen(
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
-        topBar = { AppTopBar(title = "Social Creators", onBack = onBack) },
+        topBar = { AppTopBar(title = tr("Social Creators", "អ្នកបង្កើតមាតិកាទេសចរណ៍", "旅行博主"), onBack = onBack) },
     ) { innerPadding ->
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
@@ -116,8 +117,8 @@ fun SocialScreen(
                         .height(188.dp)
                         .clip(RoundedCornerShape(26.dp)),
                 ) {
-                    Image(
-                        painter = painterResource(id = R.drawable.beach_koh_rong),
+                    AsyncImage(
+                        model = R.drawable.beach_koh_rong,
                         contentDescription = "Travel Creators",
                         contentScale = ContentScale.Crop,
                         modifier = Modifier.fillMaxSize(),
@@ -152,7 +153,7 @@ fun SocialScreen(
                                 modifier = Modifier.size(15.dp),
                             )
                             Text(
-                                text = "REAL CAMBODIA CREATORS",
+                                text = tr("REAL CAMBODIA CREATORS", "អ្នកបង្កើតមាតិកាពិតនៅកម្ពុជា", "柬埔寨真实旅行博主"),
                                 style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 1.1.sp),
                                 color = colors.onPhoto,
                             )
@@ -165,12 +166,16 @@ fun SocialScreen(
                         verticalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
                         Text(
-                            text = "Watch by Social Platform",
+                            text = tr("Watch by Social Platform", "មើលតាមបណ្តាញសង្គម", "按平台浏览视频"),
                             style = MaterialTheme.typography.headlineSmall,
                             color = colors.onPhoto,
                         )
                         Text(
-                            text = "Real TikTok accounts, YouTube channels & Facebook pages",
+                            text = tr(
+                                "TikTok, YouTube & Facebook travel accounts",
+                                "គណនីទេសចរណ៍លើ TikTok, YouTube និង Facebook",
+                                "TikTok、YouTube 和 Facebook 旅行账号",
+                            ),
                             style = MaterialTheme.typography.bodySmall,
                             color = colors.onPhoto.copy(alpha = 0.88f),
                         )
@@ -198,7 +203,11 @@ fun SocialScreen(
                     AppSearchBar(
                         query = query,
                         onQueryChange = { query = it },
-                        placeholder = "Search ${selectedPlatform.label} creator, Khnang Phsa, food...",
+                        placeholder = tr(
+                            "Search ${selectedPlatform.label} creators",
+                            "ស្វែងរកគណនី ${selectedPlatform.label}",
+                            "搜索 ${selectedPlatform.label} 博主",
+                        ),
                     )
                     if (query.isNotBlank()) {
                         Surface(
@@ -214,7 +223,7 @@ fun SocialScreen(
                             modifier = Modifier.fillMaxWidth(),
                         ) {
                             Row(
-                                modifier = Modifier.padding(vertical = 10.dp),
+                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
                                 horizontalArrangement = Arrangement.Center,
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
@@ -222,6 +231,9 @@ fun SocialScreen(
                                     text = "Search \"${query.trim()}\" on ${selectedPlatform.label}",
                                     style = MaterialTheme.typography.labelMedium,
                                     color = MaterialTheme.colorScheme.onPrimary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f, fill = false),
                                 )
                                 Spacer(Modifier.width(6.dp))
                                 Icon(
@@ -243,18 +255,30 @@ fun SocialScreen(
                         Column(modifier = Modifier.padding(horizontal = 20.dp)) {
                             Text(
                                 text = when (selectedPlatform) {
-                                    SocialPlatform.TIKTOK -> "Real TikTok Clips"
-                                    SocialPlatform.YOUTUBE -> "Real YouTube Vlogs"
-                                    SocialPlatform.FACEBOOK -> "Official Facebook Pages"
+                                    SocialPlatform.TIKTOK -> tr("Real TikTok Clips", "វីដេអូ TikTok ពិត", "精选 TikTok 短视频")
+                                    SocialPlatform.YOUTUBE -> tr("Real YouTube Vlogs", "វីដេអូ YouTube ពិត", "精选 YouTube 游记")
+                                    SocialPlatform.FACEBOOK -> tr("Official Facebook Pages", "ទំព័រ Facebook ផ្លូវការ", "官方 Facebook 主页")
                                 },
                                 style = MaterialTheme.typography.titleLarge,
                                 color = MaterialTheme.colorScheme.onBackground,
                             )
                             Text(
                                 text = when (selectedPlatform) {
-                                    SocialPlatform.TIKTOK -> "Tap any clip to play directly from the creator's TikTok"
-                                    SocialPlatform.YOUTUBE -> "Tap any vlog to play directly from the creator's YouTube"
-                                    SocialPlatform.FACEBOOK -> "Facebook requires login for video streams — opens official page"
+                                    SocialPlatform.TIKTOK -> tr(
+                                        "Tap any clip to play directly from the creator's TikTok",
+                                        "ចុចដើម្បីមើលវីដេអូផ្ទាល់ពីគណនី TikTok",
+                                        "点击即可播放博主原版 TikTok 视频",
+                                    )
+                                    SocialPlatform.YOUTUBE -> tr(
+                                        "Tap any vlog to play directly from the creator's YouTube",
+                                        "ចុចដើម្បីមើលវីដេអូផ្ទាល់ពីគណនី YouTube",
+                                        "点击即可播放博主原版 YouTube 游记",
+                                    )
+                                    SocialPlatform.FACEBOOK -> tr(
+                                        "Facebook requires login for video streams — opens official page",
+                                        "Facebook តម្រូវឱ្យចូលគណនី — នឹងបើកទំព័រផ្លូវការ",
+                                        "Facebook 视频需登录观看，点击将打开官方主页",
+                                    )
                                 },
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -291,9 +315,21 @@ fun SocialScreen(
                     Column(modifier = Modifier.padding(horizontal = 20.dp)) {
                         Text(
                             text = when (selectedPlatform) {
-                                SocialPlatform.TIKTOK -> "TikTok Accounts (${filteredCreators.size})"
-                                SocialPlatform.YOUTUBE -> "YouTube Channels (${filteredCreators.size})"
-                                SocialPlatform.FACEBOOK -> "Facebook Pages (${filteredCreators.size})"
+                                SocialPlatform.TIKTOK -> tr(
+                                    "TikTok Accounts (${filteredCreators.size})",
+                                    "គណនី TikTok (${filteredCreators.size})",
+                                    "TikTok 账号 (${filteredCreators.size})",
+                                )
+                                SocialPlatform.YOUTUBE -> tr(
+                                    "YouTube Channels (${filteredCreators.size})",
+                                    "ឆានែល YouTube (${filteredCreators.size})",
+                                    "YouTube 频道 (${filteredCreators.size})",
+                                )
+                                SocialPlatform.FACEBOOK -> tr(
+                                    "Facebook Pages (${filteredCreators.size})",
+                                    "ទំព័រ Facebook (${filteredCreators.size})",
+                                    "Facebook 主页 (${filteredCreators.size})",
+                                )
                             },
                             style = MaterialTheme.typography.titleLarge,
                             color = MaterialTheme.colorScheme.onBackground,
@@ -401,7 +437,7 @@ private fun resolveSpotMedia(spot: TrendingSpotVideo): ActiveMediaPayload {
             if (vid != null) {
                 ActiveMediaPayload(
                     title = spot.title,
-                    subtitle = "${spot.creatorName} (${spot.creatorHandle}) • ${spot.province}",
+                    subtitle = "${spot.creatorName}  ${spot.province}",
                     badgeLabel = "TikTok",
                     source = InAppMediaSource.TikTokEmbed(vid),
                     externalActionLabel = "Open on TikTok",
@@ -412,7 +448,7 @@ private fun resolveSpotMedia(spot: TrendingSpotVideo): ActiveMediaPayload {
             } else {
                 ActiveMediaPayload(
                     title = spot.title,
-                    subtitle = "${spot.creatorHandle} • ${spot.province}",
+                    subtitle = "${spot.creatorHandle}  ${spot.province}",
                     badgeLabel = "TikTok",
                     source = InAppMediaSource.WebPage("https://www.tiktok.com/@${spot.accountSlug}"),
                     externalActionLabel = "Open ${spot.creatorHandle}",
@@ -427,7 +463,7 @@ private fun resolveSpotMedia(spot: TrendingSpotVideo): ActiveMediaPayload {
             if (vid != null) {
                 ActiveMediaPayload(
                     title = spot.title,
-                    subtitle = "${spot.creatorName} (${spot.creatorHandle}) • ${spot.province}",
+                    subtitle = "${spot.creatorName}  ${spot.province}",
                     badgeLabel = "YouTube",
                     source = InAppMediaSource.YouTubeEmbed(vid),
                     externalActionLabel = "Open in YouTube",
@@ -438,7 +474,7 @@ private fun resolveSpotMedia(spot: TrendingSpotVideo): ActiveMediaPayload {
             } else {
                 ActiveMediaPayload(
                     title = spot.title,
-                    subtitle = "${spot.creatorHandle} • ${spot.province}",
+                    subtitle = "${spot.creatorHandle}  ${spot.province}",
                     badgeLabel = "YouTube",
                     source = InAppMediaSource.WebPage("https://m.youtube.com/@${spot.accountSlug}"),
                     externalActionLabel = "Open ${spot.creatorHandle}",
@@ -450,7 +486,7 @@ private fun resolveSpotMedia(spot: TrendingSpotVideo): ActiveMediaPayload {
         }
         SocialPlatform.FACEBOOK -> ActiveMediaPayload(
             title = spot.title,
-            subtitle = "${spot.creatorName} • ${spot.province}",
+            subtitle = "${spot.creatorName}  ${spot.province}",
             badgeLabel = "Facebook",
             source = InAppMediaSource.WebPage("https://m.facebook.com/${spot.accountSlug}"),
             externalActionLabel = "Open in Facebook",
@@ -468,7 +504,7 @@ private fun resolveCreatorVideo(
     return when (creator.platform) {
         SocialPlatform.TIKTOK -> ActiveMediaPayload(
             title = video.title,
-            subtitle = "${creator.name} (${creator.handle}) • ${video.province}",
+            subtitle = "${creator.name}  ${video.province}",
             badgeLabel = "TikTok",
             source = InAppMediaSource.TikTokEmbed(video.videoId),
             externalActionLabel = "Open on TikTok",
@@ -478,7 +514,7 @@ private fun resolveCreatorVideo(
         )
         SocialPlatform.YOUTUBE -> ActiveMediaPayload(
             title = video.title,
-            subtitle = "${creator.name} (${creator.handle}) • ${video.province}",
+            subtitle = "${creator.name}  ${video.province}",
             badgeLabel = "YouTube",
             source = InAppMediaSource.YouTubeEmbed(video.videoId),
             externalActionLabel = "Open in YouTube",
@@ -512,8 +548,8 @@ private fun TrendingVideoTile(
             .clip(RoundedCornerShape(22.dp))
             .clickable(onClick = onClick),
     ) {
-        Image(
-            painter = painterResource(id = spot.coverRes),
+        AsyncImage(
+            model = spot.coverRes,
             contentDescription = spot.title,
             contentScale = ContentScale.Crop,
             modifier = Modifier.fillMaxSize(),
@@ -615,8 +651,8 @@ private fun CreatorSpotlightCard(
                         }
                     },
             ) {
-                Image(
-                    painter = painterResource(id = creator.coverRes),
+                AsyncImage(
+                    model = creator.coverRes,
                     contentDescription = creator.name,
                     contentScale = ContentScale.Crop,
                     modifier = Modifier.fillMaxSize(),
@@ -689,7 +725,7 @@ private fun CreatorSpotlightCard(
                         color = colors.onPhoto,
                     )
                     Text(
-                        text = "${creator.handle} • ${creator.language}",
+                        text = "${creator.handle}  ${creator.language}",
                         style = MaterialTheme.typography.labelSmall,
                         color = colors.onPhoto.copy(alpha = 0.88f),
                     )
@@ -752,7 +788,7 @@ private fun CreatorSpotlightCard(
                                             overflow = TextOverflow.Ellipsis,
                                         )
                                         Text(
-                                            text = "${creator.handle} • ${video.province}",
+                                            text = "${creator.handle}  ${video.province}",
                                             style = MaterialTheme.typography.labelSmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                                             maxLines = 1,

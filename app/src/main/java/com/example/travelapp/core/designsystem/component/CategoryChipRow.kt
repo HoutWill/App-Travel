@@ -15,6 +15,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.example.travelapp.R
+import com.example.travelapp.core.i18n.localizedLabel
 import com.example.travelapp.core.designsystem.theme.TravelAppTheme
 import com.example.travelapp.domain.model.PlaceCategory
 
@@ -48,7 +49,7 @@ fun CategoryChipRow(
             contentType = { "chip" },
         ) { category ->
             SelectableChip(
-                label = category.label,
+                label = category.localizedLabel(),
                 selected = selected == category,
                 onClick = {
                     onSelect(if (includeAll && selected == category) null else category)

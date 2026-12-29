@@ -1,23 +1,54 @@
 <?xml version="1.0" encoding="utf-8"?>
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <!-- Adaptive icon emblem: Sunset Coral disc + Electric Teal & white Cambodian mountain peaks -->
-    <path
-        android:fillColor="#FFFB923C"
-        android:pathData="M54,32a11,11 0 1,0 0.01,0z" />
 
-    <path
-        android:fillColor="#FF2DD4BF"
-        android:pathData="M24,68L42,45L53,58L66,41L84,68Z" />
+    <!-- Adaptive icon safe zone (r <= 33): Emerald-to-Mint Fibonacci crescent -->
+    <path android:pathData="M48.12,82.40 A29.00,29.00 0 1,1 82.40,48.12 A25.60,25.60 0 1,0 48.12,82.40 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:endX="25"
+                android:endY="25"
+                android:startX="83"
+                android:startY="83"
+                android:type="linear">
+                <item
+                    android:color="#FF059669"
+                    android:offset="0" />
+                <item
+                    android:color="#FF2DD4A0"
+                    android:offset="1" />
+            </gradient>
+        </aapt:attr>
+    </path>
 
-    <path
-        android:fillColor="#FFFFFFFF"
-        android:pathData="M24,69L39,50L49,62L63,46L84,69L84,72Q54,78 24,72Z" />
+    <!-- Ocean-to-Sky Fibonacci crescent (exact 180-deg twin) -->
+    <path android:pathData="M59.88,25.60 A29.00,29.00 0 1,1 25.60,59.88 A25.60,25.60 0 1,0 59.88,25.60 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:endX="83"
+                android:endY="83"
+                android:startX="25"
+                android:startY="25"
+                android:type="linear">
+                <item
+                    android:color="#FF0284C7"
+                    android:offset="0" />
+                <item
+                    android:color="#FF38BDF8"
+                    android:offset="1" />
+            </gradient>
+        </aapt:attr>
+    </path>
 
+    <!-- Split-tone NE compass needle -->
+    <path
+        android:fillColor="#FF09202E"
+        android:pathData="M63.30,44.70 L51.35,56.65 L43.37,53.77 Z" />
     <path
         android:fillColor="#FF0E7490"
-        android:pathData="M53,61C51,64 56,66 52,70L57,70C61,66 55,64 56,61Z" />
+        android:pathData="M63.30,44.70 L54.23,64.63 L51.35,56.65 Z" />
 </vector>

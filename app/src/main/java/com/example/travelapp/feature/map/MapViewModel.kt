@@ -18,6 +18,8 @@ import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 private data class MapFilterSelection(
+    val query: String = "",
+    val savedOnly: Boolean = false,
     val category: PlaceCategory? = null,
     val provinceId: Long? = null,
     val selectedPlaceId: Long? = null,
@@ -39,17 +41,36 @@ class MapViewModel @Inject constructor(
         getUserPreferencesUseCase(),
         selectionFlow,
     ) { allPlaces, provinces, prefs, selection ->
+        val q = selection.query.trim().lowercase()
         val selectedProvince: Province? = selection.provinceId?.let { id ->
             provinces.firstOrNull { it.id == id }
         }
         val filtered = allPlaces.filter { place ->
             val catOk = selection.category == null || place.category == selection.category
             val provOk = selectedProvince == null || place.provinceId == selectedProvince.id
-            catOk && provOk
+            val savedOk = !selection.savedOnly || place.isFavorite
+            val queryOk = q.isBlank() ||
+                place.name.lowercase().contains(q) ||
+                (place.nameKm?.contains(q, ignoreCase = true) == true) ||
+                place.provinceName.lowercase().contains(q) ||
+                place.category.label.lowercase().contains(q)
+            catOk && provOk && savedOk && queryOk
         }
-        val selectedPlace: Place? = filtered.firstOrNull { it.id == selection.selectedPlaceId }
+        val suggestions = if (q.isNotBlank()) {
+            allPlaces.filter { place ->
+                place.name.lowercase().contains(q) ||
+                    (place.nameKm?.contains(q, ignoreCase = true) == true) ||
+                    place.provinceName.lowercase().contains(q)
+            }.take(5)
+        } else {
+            emptyList()
+        }
+        val selectedPlace: Place? = allPlaces.firstOrNull { it.id == selection.selectedPlaceId }
         MapUiState(
+            query = selection.query,
+            savedOnly = selection.savedOnly,
             places = filtered,
+            searchSuggestions = suggestions,
             provinces = provinces,
             selectedCategory = selection.category,
             selectedProvince = selectedProvince,
@@ -59,12 +80,21 @@ class MapViewModel @Inject constructor(
             themeMode = prefs.themeMode,
             userRole = prefs.userRole,
             showKhrPrimary = prefs.showKhrPrimary,
+            offlineMapCache = prefs.offlineMapCache,
         )
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5_000),
         initialValue = MapUiState(),
     )
+
+    fun onQueryChange(query: String) {
+        selectionFlow.value = selectionFlow.value.copy(query = query)
+    }
+
+    fun onToggleSavedOnly() {
+        selectionFlow.value = selectionFlow.value.copy(savedOnly = !selectionFlow.value.savedOnly)
+    }
 
     fun onCategorySelect(category: PlaceCategory?) {
         selectionFlow.value = selectionFlow.value.copy(category = category)
@@ -81,6 +111,14 @@ class MapViewModel @Inject constructor(
         selectionFlow.value = selectionFlow.value.copy(
             selectedPlaceId = placeId,
             pendingAddPoint = if (placeId != null) null else selectionFlow.value.pendingAddPoint,
+        )
+    }
+
+    fun onJumpToPlace(place: Place) {
+        selectionFlow.value = selectionFlow.value.copy(
+            query = "",
+            selectedPlaceId = place.id,
+            pendingAddPoint = null,
         )
     }
 

@@ -8,6 +8,7 @@ import com.example.travelapp.core.common.TripDateFormatter
 import com.example.travelapp.core.designsystem.component.HeroTripSlide
 import com.example.travelapp.domain.model.Trip
 import com.example.travelapp.domain.usecase.place.GetPlacesUseCase
+import com.example.travelapp.domain.usecase.preference.GetUserPreferencesUseCase
 import com.example.travelapp.domain.usecase.trip.AddTripStopUseCase
 import com.example.travelapp.domain.usecase.trip.AddTripUseCase
 import com.example.travelapp.domain.usecase.trip.DeleteTripUseCase
@@ -154,6 +155,7 @@ private data class TripsDialogState(
 @HiltViewModel
 class TripsViewModel @Inject constructor(
     getTripsUseCase: GetTripsUseCase,
+    getUserPreferencesUseCase: GetUserPreferencesUseCase,
     private val getPlacesUseCase: GetPlacesUseCase,
     private val addTripUseCase: AddTripUseCase,
     private val deleteTripUseCase: DeleteTripUseCase,
@@ -164,10 +166,12 @@ class TripsViewModel @Inject constructor(
 
     val uiState: StateFlow<TripsUiState> = combine(
         getTripsUseCase.observeAll(),
+        getUserPreferencesUseCase(),
         dialogState,
-    ) { trips, dialogs ->
+    ) { trips, prefs, dialogs ->
         TripsUiState(
             trips = trips,
+            autoSlideHero = prefs.autoSlideHero,
             showAddDialog = dialogs.showAddDialog,
             tripToDelete = dialogs.tripToDelete,
             error = dialogs.error,

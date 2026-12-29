@@ -148,7 +148,7 @@ object CambodiaAreaGuideData {
         ProvinceAreaGuide(
             provinceId = 12L,
             provinceName = "Koh Kong",
-            tagline = "Cardamom rainforest treks, Tatai river falls, and quiet mangroves",
+            tagline = "Nesat Fishing Beach, Srae Ambel, Stung Popok river camps, Tatai Falls & Koh Kong Island",
             stays = listOf(
                 AreaStayOption("Chi Phat Community Homestay", ExpenseTier.BUDGET, "$10 to $18 / night", "Supports local eco-guides and forest rangers."),
                 AreaStayOption("Tatai Riverside Bungalow", ExpenseTier.NORMAL, "$35 to $70 / night", "Kayak straight to Tatai waterfall."),

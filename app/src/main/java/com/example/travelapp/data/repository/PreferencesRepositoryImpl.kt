@@ -1,6 +1,7 @@
 package com.example.travelapp.data.repository
 
 import com.example.travelapp.data.local.prefs.UserPreferencesDataStore
+import com.example.travelapp.domain.model.AppLanguage
 import com.example.travelapp.domain.model.ThemeMode
 import com.example.travelapp.domain.model.TravelerMode
 import com.example.travelapp.domain.model.UserPreferences
@@ -23,6 +24,10 @@ class PreferencesRepositoryImpl @Inject constructor(
         dataStore.setThemeMode(mode)
     }
 
+    override suspend fun setAppLanguage(language: AppLanguage) {
+        dataStore.setAppLanguage(language)
+    }
+
     override suspend fun setUserRole(role: UserRole) {
         dataStore.setUserRole(role)
     }
@@ -35,7 +40,43 @@ class PreferencesRepositoryImpl @Inject constructor(
         dataStore.setShowKhrPrimary(showKhr)
     }
 
+    override suspend fun setKhrRate(rate: Int) {
+        dataStore.setKhrRate(rate)
+    }
+
+    override suspend fun setLargeTextEnabled(enabled: Boolean) {
+        dataStore.setLargeTextEnabled(enabled)
+    }
+
+    override suspend fun setDisplayZoom(zoom: Float) {
+        dataStore.setDisplayZoom(zoom)
+    }
+
+    override suspend fun setAutoSlideHero(enabled: Boolean) {
+        dataStore.setAutoSlideHero(enabled)
+    }
+
+    override suspend fun setShowKhmerNames(enabled: Boolean) {
+        dataStore.setShowKhmerNames(enabled)
+    }
+
+    override suspend fun setUseMiles(useMiles: Boolean) {
+        dataStore.setUseMiles(useMiles)
+    }
+
+    override suspend fun setOfflineMapCache(enabled: Boolean) {
+        dataStore.setOfflineMapCache(enabled)
+    }
+
+    override suspend fun setDefaultStartCity(city: String) {
+        dataStore.setDefaultStartCity(city)
+    }
+
     override suspend fun setDefaultAuthorName(name: String) {
         dataStore.setDefaultAuthorName(name)
+    }
+
+    override suspend fun resetSettings() {
+        dataStore.resetSettings()
     }
 }

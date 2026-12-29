@@ -2,11 +2,10 @@ package com.example.travelapp.core.designsystem.component
 
 import androidx.annotation.DrawableRes
 import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import coil3.compose.AsyncImage
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -31,7 +30,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -40,7 +38,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -48,6 +46,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.travelapp.core.designsystem.theme.TravelAppTheme
 import kotlinx.coroutines.delay
+import kotlin.math.roundToInt
 
 data class HeroTripSlide(
     val id: String,
@@ -88,8 +87,8 @@ fun LoopingTripHeroCarousel(
     )
 
     // Non-stop smooth auto-looping animation; pauses briefly while user drags.
-    LaunchedEffect(pagerState, slides.size) {
-        if (slides.size <= 1) return@LaunchedEffect
+    LaunchedEffect(pagerState, slides.size, autoAdvanceMs) {
+        if (slides.size <= 1 || autoAdvanceMs <= 0L) return@LaunchedEffect
         while (true) {
             delay(autoAdvanceMs)
             if (!pagerState.isScrollInProgress) {
@@ -114,15 +113,15 @@ fun LoopingTripHeroCarousel(
     ) {
         HorizontalPager(
             state = pagerState,
-            beyondViewportPageCount = 1,
+            beyondViewportPageCount = 0,
             modifier = Modifier.fillMaxSize(),
         ) { page ->
             val slideIndex = ((page % slides.size) + slides.size) % slides.size
             val slide = slides[slideIndex]
             val isCurrent = page == pagerState.currentPage
-            val zoom by animateFloatAsState(
-                targetValue = if (isCurrent) 1.07f else 1.0f,
-                animationSpec = tween(durationMillis = 4_000, easing = FastOutSlowInEasing),
+            val zoomState = animateFloatAsState(
+                targetValue = if (isCurrent && autoAdvanceMs > 0L) 1.05f else 1.0f,
+                animationSpec = tween(durationMillis = 3_600, easing = FastOutSlowInEasing),
                 label = "hero_zoom",
             )
 
@@ -131,15 +130,16 @@ fun LoopingTripHeroCarousel(
                     .fillMaxSize()
                     .clickable { onSlideClick(slide) },
             ) {
-                Image(
-                    painter = painterResource(id = slide.imageRes),
+                AsyncImage(
+                    model = slide.imageRes,
                     contentDescription = slide.title,
                     contentScale = ContentScale.Crop,
                     modifier = Modifier
                         .fillMaxSize()
                         .graphicsLayer {
-                            scaleX = zoom
-                            scaleY = zoom
+                            val z = zoomState.value
+                            scaleX = z
+                            scaleY = z
                         },
                 )
                 // Bottom legibility gradient in deep marine navy
@@ -274,14 +274,23 @@ fun LoopingTripHeroCarousel(
             ) {
                 slides.forEachIndexed { idx, _ ->
                     val isSelected = idx == activeIndex
-                    val pillWidth by animateDpAsState(
-                        targetValue = if (isSelected) 24.dp else 7.dp,
-                        animationSpec = tween(durationMillis = 300),
+                    val pillFractionState = animateFloatAsState(
+                        targetValue = if (isSelected) 1f else 0f,
+                        animationSpec = tween(durationMillis = 240),
                         label = "pill_w",
                     )
                     Box(
                         modifier = Modifier
-                            .width(pillWidth)
+                            .layout { measurable, constraints ->
+                                val wDp = 7.dp + (17.dp * pillFractionState.value)
+                                val wPx = wDp.toPx().roundToInt()
+                                val placeable = measurable.measure(
+                                    constraints.copy(minWidth = wPx, maxWidth = wPx),
+                                )
+                                layout(placeable.width, placeable.height) {
+                                    placeable.placeRelative(0, 0)
+                                }
+                            }
                             .height(5.dp)
                             .clip(RoundedCornerShape(50))
                             .background(

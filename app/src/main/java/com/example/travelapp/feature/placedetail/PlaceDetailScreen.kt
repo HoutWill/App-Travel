@@ -1,7 +1,10 @@
 package com.example.travelapp.feature.placedetail
 
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -20,6 +23,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -32,6 +38,8 @@ import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.Forest
+import androidx.compose.material.icons.rounded.HistoryEdu
+import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material.icons.rounded.Translate
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
@@ -49,39 +57,53 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import coil3.compose.AsyncImage
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.travelapp.R
 import com.example.travelapp.core.designsystem.component.AppButton
 import com.example.travelapp.core.designsystem.component.AppOutlinedButton
+import com.example.travelapp.core.designsystem.component.PlaceGalleryPhoto
 import com.example.travelapp.core.designsystem.component.PlaceHeroBanner
 import com.example.travelapp.core.designsystem.component.PlaceMiniCard
 import com.example.travelapp.core.designsystem.component.PriceComparisonCard
 import com.example.travelapp.core.designsystem.component.RatingInline
 import com.example.travelapp.core.designsystem.component.RatingStarsDisplay
+import com.example.travelapp.core.designsystem.component.bundledPlaceGallery
 import com.example.travelapp.core.designsystem.theme.TravelAppTheme
+import com.example.travelapp.core.i18n.localizedLabel
+import com.example.travelapp.core.i18n.localizedProvince
+import com.example.travelapp.core.i18n.localizedTitle
+import com.example.travelapp.core.i18n.tr
 import com.example.travelapp.core.util.ExternalLinkHelper
 import com.example.travelapp.core.util.MapIntentHelper
 import com.example.travelapp.core.util.SocialSearchHelper
 import com.example.travelapp.data.local.partners.CambodiaPartnersData
+import com.example.travelapp.data.local.travel.CambodiaHistoryData
+import com.example.travelapp.data.local.travel.RecentlyViewedStore
 import com.example.travelapp.domain.model.PlaceCategory
 import com.example.travelapp.domain.model.Review
+import kotlinx.coroutines.launch
 
 @Composable
 fun PlaceDetailScreen(
     onBack: () -> Unit,
     onEditPlace: (Long) -> Unit,
     onOpenPlace: (Long) -> Unit,
+    onOpenHistoryProvince: ((Long) -> Unit)? = null,
     viewModel: PlaceDetailViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -89,9 +111,15 @@ fun PlaceDetailScreen(
     val colors = TravelAppTheme.colors
     val snackbarHostState = remember { SnackbarHostState() }
     var showDriverCard by remember { mutableStateOf(false) }
+    var lightboxIndex by remember { mutableStateOf<Int?>(null) }
+    val scope = rememberCoroutineScope()
 
     LaunchedEffect(state.isDeleted) {
         if (state.isDeleted) onBack()
+    }
+
+    LaunchedEffect(state.place?.id) {
+        state.place?.id?.let { RecentlyViewedStore.record(context, it) }
     }
 
     LaunchedEffect(state.statusMessage) {
@@ -121,7 +149,7 @@ fun PlaceDetailScreen(
                             horizontalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
                             AppOutlinedButton(
-                                text = "Add to trip",
+                                text = tr("Add to trip", "បន្ថែមក្នុងដំណើរ", "加入行程"),
                                 icon = Icons.Rounded.CalendarMonth,
                                 onClick = viewModel::onOpenPickTrip,
                                 modifier = Modifier.weight(1f),
@@ -163,38 +191,80 @@ fun PlaceDetailScreen(
             }
 
             else -> {
+                val galleryPhotos: List<PlaceGalleryPhoto> = remember(place.id, place.imageUri) {
+                    if (place.imageUri.isNullOrBlank()) bundledPlaceGallery(place.id) else emptyList()
+                }
+                val hasMultiGallery = galleryPhotos.size > 1
+                val heroPagerState = rememberPagerState(
+                    initialPage = 0,
+                    pageCount = { galleryPhotos.size.coerceAtLeast(1) },
+                )
+
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(bottom = innerPadding.calculateBottomPadding() + 28.dp),
                     verticalArrangement = Arrangement.spacedBy(20.dp),
                 ) {
-                    // 360dp full-bleed hero + overlapping 30dp rounded sheet header
+                    // 380dp swipeable multi-photo hero + overlapping 30dp rounded sheet header
                     item(key = "hero_and_header", contentType = "hero") {
                         Column(modifier = Modifier.fillMaxWidth()) {
                             Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .height(360.dp),
+                                    .height(380.dp),
                             ) {
-                                PlaceHeroBanner(
-                                    placeId = place.id,
-                                    category = place.category,
-                                    imageUri = place.imageUri,
-                                    contentDescription = place.name,
-                                    iconSize = 72.dp,
-                                    modifier = Modifier.fillMaxSize(),
-                                )
+                                if (galleryPhotos.isNotEmpty()) {
+                                    HorizontalPager(
+                                        state = heroPagerState,
+                                        modifier = Modifier.fillMaxSize(),
+                                    ) { page ->
+                                        val photo = galleryPhotos[page]
+                                        AsyncImage(
+                                            model = photo.imageRes,
+                                            contentDescription = "${place.name} - ${photo.caption}",
+                                            contentScale = ContentScale.Crop,
+                                            modifier = Modifier
+                                                .fillMaxSize()
+                                                .clickable { lightboxIndex = page },
+                                        )
+                                    }
+                                } else {
+                                    PlaceHeroBanner(
+                                        placeId = place.id,
+                                        category = place.category,
+                                        imageUri = place.imageUri,
+                                        contentDescription = place.name,
+                                        iconSize = 72.dp,
+                                        modifier = Modifier.fillMaxSize(),
+                                    )
+                                }
+                                // Top bar legibility scrim
                                 Box(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .height(96.dp)
+                                        .height(104.dp)
                                         .background(
                                             Brush.verticalGradient(
-                                                0f to colors.heroScrim.copy(alpha = 0.24f),
+                                                0f to colors.heroScrim.copy(alpha = 0.42f),
                                                 1f to Color.Transparent,
                                             ),
                                         ),
                                 )
+                                // Bottom scrim so caption & counter pills read cleanly over bright photos
+                                if (galleryPhotos.isNotEmpty()) {
+                                    Box(
+                                        modifier = Modifier
+                                            .align(Alignment.BottomCenter)
+                                            .fillMaxWidth()
+                                            .height(120.dp)
+                                            .background(
+                                                Brush.verticalGradient(
+                                                    0f to Color.Transparent,
+                                                    1f to colors.heroScrim.copy(alpha = 0.72f),
+                                                ),
+                                            ),
+                                    )
+                                }
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
@@ -240,7 +310,7 @@ fun PlaceDetailScreen(
                                             onClick = viewModel::onToggleFavorite,
                                             contentDescription = stringResource(
                                                 if (place.isFavorite) R.string.action_unfavorite
-                                                else R.string.action_favorite
+                                                else R.string.action_favorite,
                                             ),
                                         ) {
                                             Icon(
@@ -251,13 +321,91 @@ fun PlaceDetailScreen(
                                                 },
                                                 contentDescription = stringResource(
                                                     if (place.isFavorite) R.string.action_unfavorite
-                                                    else R.string.action_favorite
+                                                    else R.string.action_favorite,
                                                 ),
                                                 tint = if (place.isFavorite) colors.photoGold else colors.onPhoto,
                                             )
                                         }
                                     }
                                 }
+
+                                // Caption + Animated Pill Indicators + Photo Counter above the sheet cap
+                                if (galleryPhotos.isNotEmpty()) {
+                                    val activePhoto = galleryPhotos[heroPagerState.currentPage.coerceIn(0, galleryPhotos.lastIndex)]
+                                    Row(
+                                        modifier = Modifier
+                                            .align(Alignment.BottomCenter)
+                                            .fillMaxWidth()
+                                            .padding(start = 20.dp, end = 20.dp, bottom = 42.dp),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        Column(
+                                            modifier = Modifier.weight(1f),
+                                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                                        ) {
+                                            Text(
+                                                text = activePhoto.caption,
+                                                style = MaterialTheme.typography.labelLarge,
+                                                color = colors.onPhoto,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                            if (hasMultiGallery) {
+                                                Row(
+                                                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                ) {
+                                                    galleryPhotos.forEachIndexed { idx, _ ->
+                                                        val isSelected = idx == heroPagerState.currentPage
+                                                        val pillW by animateDpAsState(
+                                                            targetValue = if (isSelected) 22.dp else 7.dp,
+                                                            animationSpec = tween(250),
+                                                            label = "detail_pill",
+                                                        )
+                                                        Box(
+                                                            modifier = Modifier
+                                                                .width(pillW)
+                                                                .height(5.dp)
+                                                                .clip(RoundedCornerShape(50))
+                                                                .background(
+                                                                    if (isSelected) colors.photoGold
+                                                                    else colors.onPhoto.copy(alpha = 0.50f),
+                                                                ),
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                        }
+                                        if (hasMultiGallery) {
+                                            Spacer(Modifier.width(10.dp))
+                                            Surface(
+                                                onClick = { lightboxIndex = heroPagerState.currentPage },
+                                                shape = RoundedCornerShape(50),
+                                                color = colors.photoTagBg,
+                                            ) {
+                                                Row(
+                                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                                                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                ) {
+                                                    Icon(
+                                                        imageVector = Icons.Rounded.PhotoLibrary,
+                                                        contentDescription = null,
+                                                        tint = colors.onPhoto,
+                                                        modifier = Modifier.size(14.dp),
+                                                    )
+                                                    Text(
+                                                        text = "${heroPagerState.currentPage + 1} / ${galleryPhotos.size}",
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        color = colors.onPhoto,
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+
                                 // 30dp overlapping top-rounded sheet cap
                                 Box(
                                     modifier = Modifier
@@ -277,11 +425,11 @@ fun PlaceDetailScreen(
                                 verticalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
                                 Text(
-                                    text = place.name,
+                                    text = place.localizedTitle(),
                                     style = MaterialTheme.typography.headlineSmall,
                                     color = MaterialTheme.colorScheme.onBackground,
                                 )
-                                if (!place.nameKm.isNullOrBlank()) {
+                                if (state.showKhmerNames && !place.nameKm.isNullOrBlank() && place.localizedTitle() != place.nameKm) {
                                     Text(
                                         text = place.nameKm,
                                         style = MaterialTheme.typography.bodyMedium,
@@ -293,12 +441,107 @@ fun PlaceDetailScreen(
                                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
-                                    SoftTag(text = place.provinceName)
-                                    SoftTag(text = place.category.label)
+                                    SoftTag(text = localizedProvince(place.provinceName))
+                                    SoftTag(text = place.category.localizedLabel())
                                     RatingInline(
                                         rating = place.averageRating,
                                         reviewCount = place.reviewCount,
                                     )
+                                }
+                            }
+                        }
+                    }
+
+                    // Visual "More photos" strip showing every distinct angle of this place
+                    if (hasMultiGallery) {
+                        item(key = "gallery_strip", contentType = "gallery_strip") {
+                            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(start = 20.dp, end = 12.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Text(
+                                        text = tr(
+                                            "Photos (${galleryPhotos.size})",
+                                            "រូបភាព (${galleryPhotos.size})",
+                                            "图集 (${galleryPhotos.size})",
+                                        ),
+                                        style = MaterialTheme.typography.titleLarge,
+                                        color = MaterialTheme.colorScheme.onBackground,
+                                    )
+                                    TextButton(onClick = { lightboxIndex = heroPagerState.currentPage }) {
+                                        Text(
+                                            text = tr("View all", "មើលទាំងអស់", "查看全部"),
+                                            style = MaterialTheme.typography.labelLarge,
+                                            color = MaterialTheme.colorScheme.primary,
+                                        )
+                                    }
+                                }
+                                LazyRow(
+                                    contentPadding = PaddingValues(horizontal = 20.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                ) {
+                                    itemsIndexed(
+                                        items = galleryPhotos,
+                                        key = { idx, photo -> "gal_${idx}_${photo.imageRes}" },
+                                        contentType = { _, _ -> "gallery_tile" },
+                                    ) { idx, photo ->
+                                        val isActive = idx == heroPagerState.currentPage
+                                        Box(
+                                            modifier = Modifier
+                                                .width(172.dp)
+                                                .height(124.dp)
+                                                .clip(RoundedCornerShape(18.dp))
+                                                .then(
+                                                    if (isActive) {
+                                                        Modifier.border(
+                                                            2.5.dp,
+                                                            MaterialTheme.colorScheme.primary,
+                                                            RoundedCornerShape(18.dp),
+                                                        )
+                                                    } else {
+                                                        Modifier
+                                                    },
+                                                )
+                                                .clickable {
+                                                    if (isActive) {
+                                                        lightboxIndex = idx
+                                                    } else {
+                                                        scope.launch { heroPagerState.animateScrollToPage(idx) }
+                                                    }
+                                                },
+                                        ) {
+                                            AsyncImage(
+                                                model = photo.imageRes,
+                                                contentDescription = photo.caption,
+                                                contentScale = ContentScale.Crop,
+                                                modifier = Modifier.fillMaxSize(),
+                                            )
+                                            Box(
+                                                modifier = Modifier
+                                                    .fillMaxSize()
+                                                    .background(
+                                                        Brush.verticalGradient(
+                                                            0.35f to Color.Transparent,
+                                                            1f to colors.heroScrim.copy(alpha = 0.84f),
+                                                        ),
+                                                    ),
+                                            )
+                                            Text(
+                                                text = photo.caption,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = colors.onPhoto,
+                                                maxLines = 2,
+                                                overflow = TextOverflow.Ellipsis,
+                                                modifier = Modifier
+                                                    .align(Alignment.BottomStart)
+                                                    .padding(10.dp),
+                                            )
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -340,7 +583,7 @@ fun PlaceDetailScreen(
                                     verticalArrangement = Arrangement.spacedBy(10.dp),
                                 ) {
                                     Text(
-                                        text = "Before you go",
+                                        text = tr("Before you go", "មុនពេលអ្នកទៅ", "行前须知"),
                                         style = MaterialTheme.typography.titleSmall,
                                         color = MaterialTheme.colorScheme.onSurface,
                                     )
@@ -355,6 +598,62 @@ fun PlaceDetailScreen(
                                     }
                                     if (place.address.isNotBlank()) {
                                         InfoLine(stringResource(R.string.info_address), place.address)
+                                    }
+                                }
+                            }
+                            val localStory = CambodiaHistoryData.storyForProvince(place.provinceId)
+                            if (localStory != null) {
+                                Surface(
+                                    onClick = { onOpenHistoryProvince?.invoke(place.provinceId) },
+                                    modifier = Modifier.fillMaxWidth(),
+                                    shape = RoundedCornerShape(20.dp),
+                                    color = colors.localBg,
+                                ) {
+                                    Column(
+                                        modifier = Modifier.padding(16.dp),
+                                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.HistoryEdu,
+                                                contentDescription = null,
+                                                tint = MaterialTheme.colorScheme.primary,
+                                                modifier = Modifier.size(20.dp),
+                                            )
+                                            Text(
+                                                text = tr(
+                                                    "Local history  ${localStory.provinceName}",
+                                                    "ប្រវត្តិមូលដ្ឋាន  ${localizedProvince(localStory.provinceName)}",
+                                                    "当地历史  ${localizedProvince(localStory.provinceName)}",
+                                                ),
+                                                style = MaterialTheme.typography.titleSmall,
+                                                color = MaterialTheme.colorScheme.onSurface,
+                                                modifier = Modifier.weight(1f),
+                                            )
+                                            Text(
+                                                text = localStory.era,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.primary,
+                                            )
+                                        }
+                                        Text(
+                                            text = localStory.shortStory,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurface,
+                                        )
+                                        Text(
+                                            text = tr(
+                                                "More local stories coming soon",
+                                                "រឿងរ៉ាវមូលដ្ឋានជាច្រើនទៀតនឹងមកដល់ឆាប់ៗ",
+                                                "更多当地故事即将上线",
+                                            ),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.primary,
+                                        )
                                     }
                                 }
                             }
@@ -378,7 +677,11 @@ fun PlaceDetailScreen(
                                         )
                                         Column(modifier = Modifier.weight(1f)) {
                                             Text(
-                                                text = "Show driver in Khmer",
+                                                text = tr(
+                                                    "Show driver in Khmer",
+                                                    "បង្ហាញអ្នកបើកបរជាខ្មែរ",
+                                                    "向司机出示高棉语地名",
+                                                ),
                                                 style = MaterialTheme.typography.titleSmall,
                                                 color = MaterialTheme.colorScheme.onSurface,
                                             )
@@ -393,7 +696,7 @@ fun PlaceDetailScreen(
                             }
                             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                 Text(
-                                    text = "Watch latest videos",
+                                    text = tr("Watch latest videos", "មើលវីដេអូថ្មីៗ", "观看最新视频"),
                                     style = MaterialTheme.typography.titleSmall,
                                     color = MaterialTheme.colorScheme.onBackground,
                                 )
@@ -601,6 +904,19 @@ fun PlaceDetailScreen(
             onDismiss = viewModel::onDismissPickTrip,
         )
     }
+
+    val openLightboxAt = lightboxIndex
+    if (openLightboxAt != null && place != null) {
+        val photos = remember(place.id) { bundledPlaceGallery(place.id) }
+        if (photos.isNotEmpty()) {
+            PlacePhotoLightbox(
+                placeName = place.name,
+                photos = photos,
+                initialIndex = openLightboxAt,
+                onDismiss = { lightboxIndex = null },
+            )
+        }
+    }
     if (showDriverCard && state.place != null && !state.place!!.nameKm.isNullOrBlank()) {
         val p = state.place!!
         androidx.compose.material3.AlertDialog(
@@ -665,6 +981,7 @@ private fun SocialChip(
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurface,
                 maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
         }
     }
@@ -678,10 +995,14 @@ private fun OverlayIconButton(
 ) {
     Box(
         modifier = Modifier
-            .size(44.dp)
+            .size(46.dp)
             .clip(CircleShape)
             .background(TravelAppTheme.colors.photoButtonBg)
-            .clickable(onClick = onClick),
+            .clickable(
+                role = androidx.compose.ui.semantics.Role.Button,
+                onClickLabel = contentDescription,
+                onClick = onClick,
+            ),
         contentAlignment = Alignment.Center,
     ) {
         content()

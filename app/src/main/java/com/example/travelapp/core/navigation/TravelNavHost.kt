@@ -32,12 +32,17 @@ import com.example.travelapp.feature.calendar.CalendarScreen
 import com.example.travelapp.feature.editplace.EditPlaceScreen
 import com.example.travelapp.feature.expense.ExpenseHubScreen
 import com.example.travelapp.feature.explore.ExploreScreen
+import com.example.travelapp.feature.food.FoodScreen
+import com.example.travelapp.feature.guide.PlatformsScreen
+import com.example.travelapp.feature.guide.TipsScreen
+import com.example.travelapp.feature.history.HistoryScreen
 import com.example.travelapp.feature.home.HomeScreen
 import com.example.travelapp.feature.map.MapScreen
 import com.example.travelapp.feature.placedetail.PlaceDetailScreen
 import com.example.travelapp.feature.rent.RentScreen
 import com.example.travelapp.feature.routes.RoutesScreen
 import com.example.travelapp.feature.saved.SavedScreen
+import com.example.travelapp.feature.settings.SettingsScreen
 import com.example.travelapp.feature.social.SocialScreen
 import com.example.travelapp.feature.sos.SosScreen
 import com.example.travelapp.feature.tripdetail.TripDetailScreen
@@ -50,6 +55,7 @@ fun TravelNavHost(
     onReplayIntro: () -> Unit,
     openAddExpenseRequested: Boolean = false,
     onConsumeShortcut: () -> Unit = {},
+    defaultStartCity: String = "Phnom Penh",
 ) {
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
@@ -70,7 +76,7 @@ fun TravelNavHost(
         dest.hasRoute<HomeRoute>() ||
             dest.hasRoute<ExploreRoute>() ||
             dest.hasRoute<MapRoute>() ||
-            dest.hasRoute<SavedRoute>()
+            dest.hasRoute<SettingsRoute>()
     } ?: true
 
     fun navigateToTopLevel(item: BottomNavItem) {
@@ -123,16 +129,26 @@ fun TravelNavHost(
                 HomeScreen(
                     contentPadding = innerPadding,
                     onOpenSearch = { navigateToSearch() },
+                    onPlanTrip = { navController.navigate(PlanTripRoute()) },
+                    onPlanTripForProvince = { provinceId ->
+                        navController.navigate(PlanTripRoute(initialProvinceId = provinceId))
+                    },
                     onOpenTrips = { navController.navigate(TripsRoute) },
+                    onOpenTrip = { tripId -> navController.navigate(TripDetailRoute(tripId)) },
                     onOpenRoutes = { navController.navigate(RoutesRoute()) },
                     onOpenExpense = { navController.navigate(ExpenseRoute()) },
+                    onOpenFood = { navController.navigate(FoodRoute) },
                     onOpenRent = { navController.navigate(RentRoute) },
                     onOpenSos = { navController.navigate(SosRoute) },
                     onOpenCalendar = { navController.navigate(CalendarRoute) },
                     onOpenSocial = { navController.navigate(SocialRoute) },
+                    onOpenHistory = { navController.navigate(HistoryRoute()) },
+                    onOpenTips = { navController.navigate(TipsRoute) },
+                    onOpenPlatforms = { navController.navigate(PlatformsRoute) },
                     onOpenCategory = { category -> navigateToSearch(category = category.name) },
                     onOpenProvince = { provinceId -> navigateToSearch(provinceId = provinceId) },
                     onOpenPlace = { placeId -> navController.navigate(PlaceDetailRoute(placeId)) },
+                    onOpenSaved = { navController.navigate(SavedRoute) },
                     onOpenProfile = { navController.navigate(ProfileRoute) },
                 )
             }
@@ -141,7 +157,9 @@ fun TravelNavHost(
                     contentPadding = innerPadding,
                     onOpenPlace = { placeId -> navController.navigate(PlaceDetailRoute(placeId)) },
                     onAddPlace = { navController.navigate(AddPlaceRoute()) },
+                    onOpenSaved = { navController.navigate(SavedRoute) },
                     onOpenProfile = { navController.navigate(ProfileRoute) },
+                    onOpenMap = { navigateToTopLevel(BottomNavItem.MAP) },
                 )
             }
             composable<MapRoute> {
@@ -149,16 +167,25 @@ fun TravelNavHost(
                     contentPadding = innerPadding,
                     onOpenPlace = { placeId -> navController.navigate(PlaceDetailRoute(placeId)) },
                     onAddPlaceAt = { lat, lng -> navController.navigate(AddPlaceRoute(lat, lng)) },
+                    onOpenRoutesToCity = { city ->
+                        navController.navigate(RoutesRoute(initialToCity = city))
+                    },
+                )
+            }
+            composable<SettingsRoute> {
+                SettingsScreen(
+                    contentPadding = innerPadding,
+                    onOpenSaved = { navController.navigate(SavedRoute) },
+                    onOpenProfile = { navController.navigate(ProfileRoute) },
+                    onReplayIntro = onReplayIntro,
                 )
             }
             composable<SavedRoute> {
                 SavedScreen(
-                    contentPadding = innerPadding,
+                    onBack = { navController.popBackStack() },
                     onOpenPlace = { placeId -> navController.navigate(PlaceDetailRoute(placeId)) },
                     onEditPlace = { placeId -> navController.navigate(EditPlaceRoute(placeId)) },
                     onAddPlace = { navController.navigate(AddPlaceRoute()) },
-                    onReplayIntro = onReplayIntro,
-                    onOpenProfile = { navController.navigate(ProfileRoute) },
                 )
             }
             composable<ProfileRoute> {
@@ -166,7 +193,7 @@ fun TravelNavHost(
                     onBack = { navController.popBackStack() },
                     onOpenTrips = { navController.navigate(TripsRoute) },
                     onOpenRoutes = { navController.navigate(RoutesRoute()) },
-                    onOpenSaved = { navigateToTopLevel(BottomNavItem.SAVED) },
+                    onOpenSaved = { navController.navigate(SavedRoute) },
                 )
             }
             composable<ExpenseRoute> { backStack ->
@@ -206,11 +233,44 @@ fun TravelNavHost(
                     onBack = { navController.popBackStack() },
                 )
             }
+            composable<HistoryRoute> { backStack ->
+                val args = runCatching { backStack.toRoute<HistoryRoute>() }.getOrNull()
+                HistoryScreen(
+                    initialProvinceId = args?.initialProvinceId,
+                    onBack = { navController.popBackStack() },
+                    onExploreProvince = { provinceId -> navigateToSearch(provinceId = provinceId) },
+                    onOpenPlace = { placeId -> navController.navigate(PlaceDetailRoute(placeId)) },
+                )
+            }
+            composable<FoodRoute> {
+                FoodScreen(
+                    onBack = { navController.popBackStack() },
+                    onOpenPlace = { placeId -> navController.navigate(PlaceDetailRoute(placeId)) },
+                )
+            }
+            composable<TipsRoute> {
+                TipsScreen(
+                    onBack = { navController.popBackStack() },
+                    onOpenExpense = { navController.navigate(ExpenseRoute()) },
+                    onOpenCalendar = { navController.navigate(CalendarRoute) },
+                    onOpenTemples = { navigateToSearch(category = "TEMPLE") },
+                    onOpenSos = { navController.navigate(SosRoute) },
+                    onOpenRoutes = { navController.navigate(RoutesRoute()) },
+                )
+            }
+            composable<PlatformsRoute> {
+                PlatformsScreen(
+                    onBack = { navController.popBackStack() },
+                )
+            }
             composable<PlaceDetailRoute> {
                 PlaceDetailScreen(
                     onBack = { navController.popBackStack() },
                     onEditPlace = { placeId -> navController.navigate(EditPlaceRoute(placeId)) },
                     onOpenPlace = { placeId -> navController.navigate(PlaceDetailRoute(placeId)) },
+                    onOpenHistoryProvince = { provinceId ->
+                        navController.navigate(HistoryRoute(initialProvinceId = provinceId))
+                    },
                 )
             }
             composable<AddPlaceRoute> {
@@ -232,8 +292,12 @@ fun TravelNavHost(
                 val routeArgs = runCatching { backStack.toRoute<RoutesRoute>() }.getOrNull()
                 RoutesScreen(
                     initialToCity = routeArgs?.initialToCity,
+                    defaultFromCity = defaultStartCity,
                     onBack = { navController.popBackStack() },
                     onOpenMotorbikeRentals = { navController.navigate(RentRoute) },
+                    onPlanTripToProvince = { provinceId ->
+                        navController.navigate(PlanTripRoute(initialProvinceId = provinceId))
+                    },
                 )
             }
             composable<TripsRoute> {
@@ -260,6 +324,12 @@ fun TravelNavHost(
             composable<TripDetailRoute> {
                 TripDetailScreen(
                     onBack = { navController.popBackStack() },
+                    onGoHome = {
+                        navController.navigate(HomeRoute) {
+                            popUpTo<HomeRoute> { inclusive = false }
+                            launchSingleTop = true
+                        }
+                    },
                     onOpenPlace = { placeId -> navController.navigate(PlaceDetailRoute(placeId)) },
                     onOpenTripMap = { tripId, day ->
                         navController.navigate(TripMapRoute(tripId = tripId, dayNumber = day))
@@ -306,6 +376,9 @@ private fun TravelBottomBar(
                         Text(
                             text = stringResource(item.labelRes),
                             style = MaterialTheme.typography.labelSmall,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                         )
                     },
                     colors = NavigationBarItemDefaults.colors(

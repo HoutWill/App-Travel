@@ -106,6 +106,7 @@ class PlaceDetailViewModel @Inject constructor(
             travelerMode = content.prefs.travelerMode,
             userRole = content.prefs.userRole,
             showKhrPrimary = content.prefs.showKhrPrimary,
+            showKhmerNames = content.prefs.showKhmerNames,
             defaultAuthorName = content.prefs.defaultAuthorName,
             showAddReviewSheet = dialogs.showAddReviewSheet,
             showPickTripSheet = dialogs.showPickTripSheet,

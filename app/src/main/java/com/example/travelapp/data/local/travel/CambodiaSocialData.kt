@@ -369,7 +369,7 @@ object CambodiaSocialData {
             provinces = "Phnom Penh, Countryside",
             bio = "Local Khmer channel exploring Koh Norea at night, countryside scenes, and provincial hangouts.",
             searchQuery = "Derleng168 Cambodia",
-            coverRes = R.drawable.beach_koh_rong,
+            coverRes = R.drawable.culture_royal_palace,
             videos = listOf(
                 CreatorVideo(
                     id = "yt_dl_1",
@@ -541,7 +541,7 @@ object CambodiaSocialData {
             creatorHandle = "@visitcambodia",
             accountSlug = "visitcambodia",
             query = "Ta Prohm Siem Reap",
-            coverRes = R.drawable.temple_angkor_wat,
+            coverRes = R.drawable.temple_ta_prohm,
             videoId = "7724306221058051335",
         ),
         TrendingSpotVideo(
@@ -577,7 +577,7 @@ object CambodiaSocialData {
             creatorHandle = "@cambodia.travel",
             accountSlug = "cambodia.travel",
             query = "Battambang Cambodia",
-            coverRes = R.drawable.mountain_bokor_park,
+            coverRes = R.drawable.culture_bamboo_train,
             videoId = "7452801168872426758",
         ),
 

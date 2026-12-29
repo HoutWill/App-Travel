@@ -129,6 +129,23 @@ private val MIGRATION_4_5 = object : Migration(4, 5) {
     }
 }
 
+private val MIGRATION_5_6 = object : Migration(5, 6) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        CambodiaSeedData.places.filter { it.id >= 27L }.forEach { p ->
+            db.execSQL(
+                "INSERT OR IGNORE INTO places (id, province_id, name, name_km, category, description, description_km, address, latitude, longitude, visitor_price_usd, local_price_usd, price_note, opening_hours, dress_code_note, visitor_tip, image_uri, is_favorite, is_user_added, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                arrayOf<Any?>(p.id, p.provinceId, p.name, p.nameKm, p.category, p.description, p.descriptionKm, p.address, p.latitude, p.longitude, p.visitorPriceUsd, p.localPriceUsd, p.priceNote, p.openingHours, p.dressCodeNote, p.visitorTip, p.imageUri, if (p.isFavorite) 1 else 0, if (p.isUserAdded) 1 else 0, p.createdAt),
+            )
+        }
+        CambodiaSeedData.reviews.filter { it.id >= 27L }.forEach { r ->
+            db.execSQL(
+                "INSERT OR IGNORE INTO reviews (id, place_id, author_name, traveler_type, rating, comment, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                arrayOf<Any?>(r.id, r.placeId, r.authorName, r.travelerType, r.rating, r.comment, r.createdAt),
+            )
+        }
+    }
+}
+
 @Module
 @InstallIn(SingletonComponent::class)
 object DatabaseModule {
@@ -145,7 +162,7 @@ object DatabaseModule {
             TravelDatabase::class.java,
             "cambodia_travel.db",
         )
-            .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
+            .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
             .addCallback(object : RoomDatabase.Callback() {
                 override fun onCreate(db: SupportSQLiteDatabase) {
                     super.onCreate(db)

@@ -1,0 +1,172 @@
+<resources>
+    <string name="app_name">Tov Na</string>
+
+    <!-- Navigation -->
+    <string name="nav_home">ទំព័រដើម</string>
+    <string name="nav_search">ស្វែងរក</string>
+    <string name="nav_map">ផែនទី</string>
+    <string name="nav_saved">បានរក្សាទុក</string>
+    <string name="nav_settings">ការកំណត់</string>
+
+    <!-- Intro -->
+    <string name="intro_skip">រំលង</string>
+    <string name="intro_next">បន្ទាប់</string>
+    <string name="intro_start">ចាប់ផ្តើម</string>
+    <string name="intro_slide1_title">ស្វែងយល់ពីកម្ពុជា</string>
+    <string name="intro_slide1_body">ប្រាសាទ កោះ ធម្មជាតិ និងម្ហូបក្នុងស្រុកក្នុងកម្មវិធីតែមួយ។</string>
+    <string name="intro_slide2_title">តម្លៃច្បាស់លាស់</string>
+    <string name="intro_slide2_body">មើលតម្លៃជាដុល្លារ និងរៀល ម៉ោងបើក និងគន្លឹះធ្វើដំណើរ។</string>
+    <string name="intro_slide3_title">ប្រើបានក្រៅបណ្តាញ</string>
+    <string name="intro_slide3_body">ស្វែងរក រក្សាទុកកន្លែងពេញចិត្ត មើលផ្លូវ និងអានមតិបានគ្រប់ទីកន្លែង។</string>
+
+    <!-- Home Guide -->
+    <string name="home_headline">កម្ពុជាដ៏ស្រស់ស្អាត និងពិតប្រាកដ</string>
+    <string name="home_tagline">ស្វែងរកភ្នំ ប្រាសាទ កោះ និងផ្លូវធម្មជាតិ។</string>
+    <string name="home_search_cta">ស្វែងរកកន្លែង</string>
+    <string name="home_browse_type">រកតាមប្រភេទ</string>
+    <string name="home_top_picks">កន្លែងពេញនិយម</string>
+    <string name="home_provinces">ខេត្ត</string>
+    <string name="home_good_to_know">គួរដឹង</string>
+    <string name="home_see_all">មើលទាំងអស់</string>
+    <string name="fact_currency_title">ប្រាក់</string>
+    <string name="fact_currency_value">$1 ប្រហែល 4,100៛</string>
+    <string name="fact_season_title">ពេលល្អបំផុត</string>
+    <string name="fact_season_value">វិច្ឆិកា ដល់ មេសា</string>
+    <string name="fact_emergency_title">លេខសង្គ្រោះបន្ទាន់</string>
+    <string name="fact_emergency_value">ប៉ូលិស 117  អគ្គិភ័យ 118  ពេទ្យ 119</string>
+    <string name="fact_dress_title">ការស្លៀកពាក់ចូលប្រាសាទ</string>
+    <string name="fact_dress_value">បិទស្មា និងជង្គង់</string>
+
+    <!-- Common Actions -->
+    <string name="action_add">បន្ថែម</string>
+    <string name="action_edit">កែសម្រួល</string>
+    <string name="action_delete">លុប</string>
+    <string name="action_save">រក្សាទុក</string>
+    <string name="action_cancel">បោះបង់</string>
+    <string name="action_apply">អនុវត្ត</string>
+    <string name="action_reset">កំណត់ឡើងវិញ</string>
+    <string name="action_clear">សម្អាត</string>
+    <string name="action_back">ត្រឡប់</string>
+    <string name="action_directions">នាំផ្លូវ</string>
+    <string name="action_details">ព័ត៌មានលម្អិត</string>
+    <string name="action_write_review">សរសេរមតិ</string>
+    <string name="action_add_photo">បន្ថែមរូប</string>
+    <string name="action_change_photo">ប្តូររូប</string>
+    <string name="action_remove_photo">ដករូបចេញ</string>
+    <string name="action_add_here">បន្ថែមនៅទីនេះ</string>
+    <string name="action_favorite">រក្សាទុកកន្លែង</string>
+    <string name="action_unfavorite">ដកចេញពីរក្សាទុក</string>
+    <string name="action_filter">តម្រង</string>
+
+    <!-- Modes & Themes -->
+    <string name="mode_visitor">ភ្ញៀវបរទេស</string>
+    <string name="mode_local">ប្រជាជនក្នុងស្រុក</string>
+    <string name="theme_label">រូបរាង</string>
+    <string name="theme_system">តាមប្រព័ន្ធ</string>
+    <string name="theme_light">ភ្លឺ</string>
+    <string name="theme_dark">ងងឹត</string>
+    <string name="currency_label">រូបិយប័ណ្ណចម្បង</string>
+    <string name="currency_usd">ដុល្លារ ($)</string>
+    <string name="currency_khr">រៀល (៛)</string>
+
+    <!-- Categories -->
+    <string name="cat_all">ទាំងអស់</string>
+    <string name="cat_temple">ប្រាសាទ</string>
+    <string name="cat_beach">ឆ្នេរ</string>
+    <string name="cat_nature">ធម្មជាតិ</string>
+    <string name="cat_culture">វប្បធម៌</string>
+    <string name="cat_food">ម្ហូប</string>
+    <string name="cat_hidden_gem">កន្លែងលាក់ខ្លួន</string>
+
+    <!-- Explore -->
+    <string name="search_hint">ស្វែងរកកន្លែង</string>
+    <string name="section_for_you">សម្រាប់អ្នក</string>
+    <string name="section_places">កន្លែង</string>
+    <string name="empty_search_title">រកមិនឃើញកន្លែង</string>
+    <string name="empty_search_body">សាកល្បងពាក្យផ្សេង ឬសម្អាតតម្រង។</string>
+
+    <!-- Filters & Sort -->
+    <string name="filter_province">ខេត្ត</string>
+    <string name="filter_price">តម្លៃ</string>
+    <string name="filter_rating">ពិន្ទុ</string>
+    <string name="filter_sort">តម្រៀប</string>
+    <string name="price_all">ទាំងអស់</string>
+    <string name="price_free">ឥតគិតថ្លៃ</string>
+    <string name="price_under_10">ក្រោម $10</string>
+    <string name="price_under_25">ក្រោម $25</string>
+    <string name="rating_any">ទាំងអស់</string>
+    <string name="rating_4_plus">4.0+</string>
+    <string name="rating_4_5_plus">4.5+</string>
+    <string name="sort_best">សមស្របបំផុត</string>
+    <string name="sort_rating">ពិន្ទុខ្ពស់</string>
+    <string name="sort_price_low">តម្លៃទាប</string>
+    <string name="sort_price_high">តម្លៃខ្ពស់</string>
+    <string name="sort_name">ឈ្មោះ A-Z</string>
+    <string name="sort_newest">ថ្មីបំផុត</string>
+
+    <!-- Pricing -->
+    <string name="price_free_label">ឥតគិតថ្លៃ</string>
+    <string name="price_local_id_note">បង្ហាញអត្តសញ្ញាណប័ណ្ណ</string>
+
+    <!-- Place Detail -->
+    <string name="info_hours">ម៉ោងបើក</string>
+    <string name="info_dress">សម្លៀកបំពាក់</string>
+    <string name="info_tip">គន្លឹះ</string>
+    <string name="info_address">អាសយដ្ឋាន</string>
+    <string name="section_about">អំពីកន្លែង</string>
+    <string name="section_reviews">មតិយោបល់</string>
+    <string name="section_similar">កន្លែងស្រដៀងគ្នា</string>
+    <string name="empty_reviews">មិនទាន់មានមតិទេ។ សរសេរមុនគេ។</string>
+    <string name="delete_place_title">លុបកន្លែងនេះ?</string>
+    <string name="delete_place_body">សកម្មភាពនេះនឹងលុបកន្លែង និងមតិយោបល់។</string>
+    <string name="delete_review_title">លុបមតិនេះ?</string>
+    <string name="delete_review_body">មិនអាចត្រឡប់វិញបានទេ។</string>
+
+    <!-- Review Form -->
+    <string name="review_add_title">សរសេរមតិ</string>
+    <string name="review_edit_title">កែមតិ</string>
+    <string name="review_name_label">ឈ្មោះរបស់អ្នក</string>
+    <string name="review_type_label">អ្នកជា</string>
+    <string name="review_rating_label">ពិន្ទុ</string>
+    <string name="review_comment_label">មតិ</string>
+    <string name="review_comment_hint">ចែករំលែកគន្លឹះខ្លីៗសម្រាប់អ្នកដំណើរ</string>
+
+    <!-- Add / Edit Place -->
+    <string name="add_place_title">បន្ថែមកន្លែង</string>
+    <string name="edit_place_title">កែសម្រួលកន្លែង</string>
+    <string name="field_name">ឈ្មោះ</string>
+    <string name="field_name_km">ឈ្មោះជាភាសាខ្មែរ (ស្រេចចិត្ត)</string>
+    <string name="field_province">ខេត្ត</string>
+    <string name="field_category">ប្រភេទ</string>
+    <string name="field_description">អំពីកន្លែង</string>
+    <string name="field_address">អាសយដ្ឋាន</string>
+    <string name="field_visitor_price">តម្លៃភ្ញៀវបរទេស ($)</string>
+    <string name="field_local_price">តម្លៃក្នុងស្រុក ($)</string>
+    <string name="field_price_note">កំណត់ចំណាំតម្លៃ</string>
+    <string name="field_hours">ម៉ោងបើក</string>
+    <string name="field_dress">ការស្លៀកពាក់</string>
+    <string name="field_tip">គន្លឹះខ្លី</string>
+    <string name="field_latitude">រយៈទទឹង</string>
+    <string name="field_longitude">រយៈបណ្តោយ</string>
+
+    <!-- Map -->
+    <string name="map_hint">ចុចឱ្យជាប់លើផែនទីដើម្បីបន្ថែមកន្លែង</string>
+
+    <!-- Saved & Roles -->
+    <string name="tab_favorites">បានរក្សាទុក</string>
+    <string name="tab_manage">គ្រប់គ្រង</string>
+    <string name="section_settings">ការកំណត់</string>
+    <string name="setting_mode">របៀបអ្នកដំណើរ</string>
+    <string name="setting_role">តួនាទី</string>
+    <string name="setting_author">ឈ្មោះលំនាំដើម</string>
+    <string name="action_replay_intro">បង្ហាញការណែនាំ</string>
+    <string name="role_admin_badge">អ្នកគ្រប់គ្រង</string>
+    <string name="empty_saved_title">មិនទាន់មានកន្លែងរក្សាទុក</string>
+    <string name="empty_saved_body">ចុចរូបបេះដូងលើកន្លែងដើម្បីរក្សាទុកនៅទីនេះ។</string>
+    <string name="empty_manage_title">មិនទាន់មានកន្លែងទេ</string>
+    <string name="empty_manage_body">ចុចបន្ថែមដើម្បីបង្កើតកន្លែងថ្មី។</string>
+
+    <!-- App Shortcuts -->
+    <string name="shortcut_add_expense_short">បន្ថែមចំណាយ</string>
+    <string name="shortcut_add_expense_long">បន្ថែមចំណាយរហ័ស</string>
+</resources>

@@ -265,7 +265,7 @@ fun BudgetEstimatorContent(
             item(key = "note", contentType = "note") {
                 Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
                     Text(
-                        text = "Tip: Rates are typical Cambodia averages in USD (at 4,100៛ = $1). Hotel rooms assume 2 people per room.",
+                        text = "Average USD rates (4,100៛ = $1), 2 people/room.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(horizontal = 4.dp),

@@ -21,11 +21,13 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -69,7 +71,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.res.painterResource
+import coil3.compose.AsyncImage
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
@@ -85,6 +87,8 @@ import com.example.travelapp.core.designsystem.component.AppTopBar
 import com.example.travelapp.core.designsystem.component.SegmentedToggle
 import com.example.travelapp.core.designsystem.component.SelectableChip
 import com.example.travelapp.core.designsystem.theme.TravelAppTheme
+import com.example.travelapp.core.i18n.localizedProvince
+import com.example.travelapp.core.i18n.tr
 import com.example.travelapp.data.local.travel.CambodiaAreaGuideData
 import com.example.travelapp.data.local.travel.CambodiaEssentialsData
 import com.example.travelapp.data.local.travel.ExpenseTier
@@ -93,9 +97,9 @@ import com.example.travelapp.feature.home.provinceCoverImage
 
 private enum class PlanStep(val stepNum: Int, val shortLabel: String, val headline: String) {
     WHERE(1, "Where", "Where do you want to go?"),
-    PEOPLE(2, "How many", "Who is coming along?"),
-    DATES(3, "From when", "When is your trip?"),
-    BUDGET(4, "Budget", "Choose your trip budget"),
+    BUDGET(2, "Budget", "Choose your trip budget"),
+    PEOPLE(3, "How many", "Who is coming along?"),
+    DATES(4, "From when", "When is your trip?"),
 }
 
 private enum class GroupMode(val label: String) {
@@ -116,7 +120,10 @@ fun PlanTripWizardScreen(
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val colors = TravelAppTheme.colors
 
-    var currentStep by rememberSaveable { mutableStateOf(PlanStep.WHERE) }
+    // If destination province is already chosen (e.g. from Routes), skip duplicate Step 1!
+    var currentStep by rememberSaveable(initialProvinceId) {
+        mutableStateOf(if (initialProvinceId != null) PlanStep.BUDGET else PlanStep.WHERE)
+    }
     var areaQuery by rememberSaveable { mutableStateOf("") }
     var selectedProvinceId by rememberSaveable { mutableStateOf<Long?>(initialProvinceId ?: 11L) }
 
@@ -196,13 +203,13 @@ fun PlanTripWizardScreen(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             AppTopBar(
-                title = "Plan a trip",
+                title = tr("Plan a trip", "រៀបចំដំណើរ", "规划行程"),
                 onBack = {
                     when (currentStep) {
                         PlanStep.WHERE -> onBack()
-                        PlanStep.PEOPLE -> currentStep = PlanStep.WHERE
+                        PlanStep.BUDGET -> currentStep = PlanStep.WHERE
+                        PlanStep.PEOPLE -> currentStep = PlanStep.BUDGET
                         PlanStep.DATES -> currentStep = PlanStep.PEOPLE
-                        PlanStep.BUDGET -> currentStep = PlanStep.DATES
                     }
                 },
             )
@@ -226,11 +233,16 @@ fun PlanTripWizardScreen(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
+                            val guestsText = if (effectivePeople == 1) {
+                                tr("1 guest", "1 នាក់", "1人")
+                            } else {
+                                tr("$effectivePeople guests", "$effectivePeople នាក់", "${effectivePeople}人")
+                            }
                             Text(
                                 text = listOfNotNull(
-                                    selectedProvince?.name,
-                                    "$effectivePeople ${if (effectivePeople == 1) "guest" else "guests"}",
-                                    "${days}d",
+                                    selectedProvince?.let { localizedProvince(it.name) },
+                                    guestsText,
+                                    tr("${days}d", "${days} ថ្ងៃ", "${days}天"),
                                 ).joinToString("   "),
                                 style = MaterialTheme.typography.labelLarge,
                                 color = MaterialTheme.colorScheme.onSurface,
@@ -245,6 +257,14 @@ fun PlanTripWizardScreen(
                             )
                         }
 
+                        state.error?.let { err ->
+                            Text(
+                                text = err,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.error,
+                            )
+                        }
+
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -253,43 +273,52 @@ fun PlanTripWizardScreen(
                                 Surface(
                                     onClick = {
                                         currentStep = when (currentStep) {
-                                            PlanStep.PEOPLE -> PlanStep.WHERE
+                                            PlanStep.BUDGET -> PlanStep.WHERE
+                                            PlanStep.PEOPLE -> PlanStep.BUDGET
                                             PlanStep.DATES -> PlanStep.PEOPLE
-                                            PlanStep.BUDGET -> PlanStep.DATES
                                             PlanStep.WHERE -> PlanStep.WHERE
                                         }
                                     },
                                     shape = RoundedCornerShape(50),
                                     color = colors.mutedSurface,
                                     modifier = Modifier
-                                        .height(54.dp)
-                                        .width(96.dp),
+                                        .heightIn(min = 52.dp)
+                                        .widthIn(min = 92.dp),
                                 ) {
-                                    Box(contentAlignment = Alignment.Center) {
+                                    Box(
+                                        modifier = Modifier.padding(horizontal = 16.dp),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
                                         Text(
-                                            text = "Back",
+                                            text = tr("Back", "ត្រឡប់", "返回"),
                                             style = MaterialTheme.typography.labelLarge,
                                             color = MaterialTheme.colorScheme.onSurface,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
                                         )
                                     }
                                 }
                             }
                             AppButton(
                                 text = when (currentStep) {
-                                    PlanStep.WHERE -> "Continue to guests"
-                                    PlanStep.PEOPLE -> "Continue to dates"
-                                    PlanStep.DATES -> "Continue to budget"
-                                    PlanStep.BUDGET -> if (state.isSaving) "Creating..." else "Create trip"
+                                    PlanStep.WHERE -> tr("Continue to budget", "បន្តទៅថវិកា", "下一步：预算")
+                                    PlanStep.BUDGET -> tr("Continue to guests", "បន្តទៅចំនួនមនុស្ស", "下一步：人数")
+                                    PlanStep.PEOPLE -> tr("Continue to dates", "បន្តទៅកាលបរិច្ឆេទ", "下一步：日期")
+                                    PlanStep.DATES -> if (state.isSaving) {
+                                        tr("Creating...", "កំពុងបង្កើត...", "创建中...")
+                                    } else {
+                                        tr("Create trip", "បង្កើតដំណើរ", "创建行程")
+                                    }
                                 },
                                 enabled = !state.isSaving,
                                 onClick = {
                                     when (currentStep) {
-                                        PlanStep.WHERE -> currentStep = PlanStep.PEOPLE
+                                        PlanStep.WHERE -> currentStep = PlanStep.BUDGET
+                                        PlanStep.BUDGET -> currentStep = PlanStep.PEOPLE
                                         PlanStep.PEOPLE -> currentStep = PlanStep.DATES
-                                        PlanStep.DATES -> currentStep = PlanStep.BUDGET
-                                        PlanStep.BUDGET -> {
+                                        PlanStep.DATES -> {
                                             val memberList = if (groupMode == GroupMode.SHARED) {
-                                                listOf(state.defaultMeName) + friends.toList()
+                                                listOf(state.defaultMeName) + friends.map { it.replace(",", "").trim() }.filter { it.isNotBlank() }
                                             } else {
                                                 emptyList()
                                             }
@@ -346,8 +375,14 @@ fun PlanTripWizardScreen(
                             },
                             modifier = Modifier.weight(1f),
                         ) {
+                            val stepShort = when (step) {
+                                PlanStep.WHERE -> tr("Where", "ទៅណា", "目的地")
+                                PlanStep.BUDGET -> tr("Budget", "ថវិកា", "预算")
+                                PlanStep.PEOPLE -> tr("Guests", "មនុស្ស", "人数")
+                                PlanStep.DATES -> tr("Dates", "ថ្ងៃ", "日期")
+                            }
                             Text(
-                                text = step.shortLabel,
+                                text = stepShort,
                                 style = MaterialTheme.typography.labelSmall.copy(
                                     fontWeight = if (active || completed) FontWeight.Bold else FontWeight.Medium,
                                 ),
@@ -396,14 +431,24 @@ fun PlanTripWizardScreen(
                     verticalArrangement = Arrangement.spacedBy(16.dp),
                 ) {
                     item(key = "headline") {
+                        val headline = when (step) {
+                            PlanStep.WHERE -> tr("Where do you want to go?", "តើអ្នកចង់ទៅណា?", "你想去哪里？")
+                            PlanStep.BUDGET -> tr("Choose your trip budget", "ជ្រើសរើសថវិកាដំណើរ", "设置行程预算")
+                            PlanStep.PEOPLE -> tr("Who is coming along?", "មានមនុស្សប៉ុន្មាននាក់?", "同行有几位？")
+                            PlanStep.DATES -> tr("When is your trip?", "តើអ្នកទៅថ្ងៃណា?", "计划何时出发？")
+                        }
                         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             Text(
-                                text = "STEP ${step.stepNum} OF 4",
+                                text = tr(
+                                    "STEP ${step.stepNum} OF 4",
+                                    "ជំហានទី ${step.stepNum} ក្នុងចំណោម 4",
+                                    "第 ${step.stepNum} 步 / 共 4 步",
+                                ),
                                 style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 1.2.sp),
                                 color = colors.coral,
                             )
                             Text(
-                                text = step.headline,
+                                text = headline,
                                 style = MaterialTheme.typography.headlineSmall,
                                 color = MaterialTheme.colorScheme.onBackground,
                             )
@@ -417,7 +462,7 @@ fun PlanTripWizardScreen(
                                 AppSearchBar(
                                     query = areaQuery,
                                     onQueryChange = { areaQuery = it },
-                                    placeholder = "Search province (Kampong Speu, Kampot...)",
+                                    placeholder = tr("Search province", "ស្វែងរកខេត្ត", "搜索省份"),
                                 )
                             }
 
@@ -512,15 +557,23 @@ fun PlanTripWizardScreen(
                             item(key = "steppers") {
                                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                                     GuestRowCard(
-                                        title = "Travelers",
-                                        subtitle = "Adults & friends joining this trip",
+                                        title = tr("Travelers", "អ្នកធ្វើដំណើរ", "同行人数"),
+                                        subtitle = tr(
+                                            "Adults & friends joining this trip",
+                                            "មនុស្សពេញវ័យ និងមិត្តភក្តិ",
+                                            "参与行程的成人和朋友",
+                                        ),
                                         value = people,
                                         onMinus = { if (people > 1) people-- },
                                         onPlus = { if (people < 15) people++ },
                                     )
                                     GuestRowCard(
-                                        title = "Rooms",
-                                        subtitle = "Hotel rooms or tents needed",
+                                        title = tr("Rooms", "បន្ទប់", "房间数"),
+                                        subtitle = tr(
+                                            "Hotel rooms or tents needed",
+                                            "បន្ទប់សណ្ឋាគារ ឬតង់",
+                                            "预计需要的酒店房间或帐篷",
+                                        ),
                                         value = rooms,
                                         onMinus = { if (rooms > 1) rooms-- },
                                         onPlus = { if (rooms < 8) rooms++ },
@@ -529,16 +582,18 @@ fun PlanTripWizardScreen(
                             }
 
                             item(key = "group_mode") {
+                                val soloLabel = tr("Solo", "តែឯង", "独自")
+                                val sharedLabel = tr("Shared group", "ក្រុមចែករំលែក", "多人AA")
                                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                                     Text(
-                                        text = "Expense mode",
+                                        text = tr("Expense mode", "របៀបចំណាយ", "费用模式"),
                                         style = MaterialTheme.typography.titleMedium,
                                         color = MaterialTheme.colorScheme.onBackground,
                                     )
                                     SegmentedToggle(
                                         options = GroupMode.entries,
                                         selected = groupMode,
-                                        labelOf = { it.label },
+                                        labelOf = { if (it == GroupMode.SOLO) soloLabel else sharedLabel },
                                         onSelect = { groupMode = it },
                                         expandOptions = true,
                                         modifier = Modifier.fillMaxWidth(),
@@ -651,12 +706,16 @@ fun PlanTripWizardScreen(
                                         }
                                         Column(modifier = Modifier.weight(1f)) {
                                             Text(
-                                                text = TripDateFormatter.formatRange(startEpochDay, days) ?: "Pick dates",
+                                                text = TripDateFormatter.formatRange(startEpochDay, days) ?: tr("Pick dates", "ជ្រើសរើសថ្ងៃ", "选择日期"),
                                                 style = MaterialTheme.typography.titleMedium,
                                                 color = MaterialTheme.colorScheme.onSurface,
                                             )
                                             Text(
-                                                text = "$days days  $nights nights  Tap to pick on calendar",
+                                                text = tr(
+                                                    "$days days  $nights nights  Tap to pick on calendar",
+                                                    "$days ថ្ងៃ  $nights យប់  ចុចដើម្បីជ្រើសលើប្រតិទិន",
+                                                    "${days}天 ${nights}晚  点击在日历中选择",
+                                                ),
                                                 style = MaterialTheme.typography.bodySmall,
                                                 color = MaterialTheme.colorScheme.primary,
                                             )
@@ -755,32 +814,8 @@ fun PlanTripWizardScreen(
                             }
                         }
 
-                        // STEP 4: Choose your budget (Visual Tier Cards + Direct USD input + Trip Name)
+                        // STEP 2: Budget (Direct USD input FIRST, then Suggested tiers underneath)
                         PlanStep.BUDGET -> {
-                            item(key = "tier_choices") {
-                                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                    ExpenseTier.entries.forEach { tier ->
-                                        val est = budgetForTier(tier)
-                                        val selected = budgetTier == tier && customBudgetInput.isBlank()
-                                        val desc = when (tier) {
-                                            ExpenseTier.BUDGET -> "Hostels, local street food, shared bus or basic scooter"
-                                            ExpenseTier.NORMAL -> "AC boutique stay, Khmer restaurants, comfortable scooter or minivan"
-                                            ExpenseTier.PREMIUM -> "Resorts, rooftop dining, private car or adventure dirt bike"
-                                        }
-                                        BudgetChoiceCard(
-                                            title = tier.subtitle,
-                                            subtitle = desc,
-                                            amountUsd = est,
-                                            selected = selected,
-                                            onClick = {
-                                                budgetTier = tier
-                                                customBudgetInput = ""
-                                            },
-                                        )
-                                    }
-                                }
-                            }
-
                             item(key = "custom_budget_card") {
                                 Surface(
                                     modifier = Modifier.fillMaxWidth(),
@@ -799,7 +834,7 @@ fun PlanTripWizardScreen(
                                         ) {
                                             Column {
                                                 Text(
-                                                    text = "Your trip budget",
+                                                    text = tr("Your trip budget", "ថវិកាដំណើររបស់អ្នក", "你的行程预算"),
                                                     style = MaterialTheme.typography.titleSmall,
                                                     color = MaterialTheme.colorScheme.onSurface,
                                                 )
@@ -822,8 +857,8 @@ fun PlanTripWizardScreen(
                                                     customBudgetInput = input
                                                 }
                                             },
-                                            label = { Text("Custom budget in USD (optional)") },
-                                            placeholder = { Text("Suggested: $${suggestedBudgetUsd.toInt()}") },
+                                            label = { Text(tr("Enter your budget (USD)", "បញ្ចូលថវិកា (USD)", "输入预算 (USD)")) },
+                                            placeholder = { Text("e.g. ${suggestedBudgetUsd.toInt()}") },
                                             singleLine = true,
                                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                                             shape = RoundedCornerShape(14.dp),
@@ -838,7 +873,7 @@ fun PlanTripWizardScreen(
                                         OutlinedTextField(
                                             value = customTitle,
                                             onValueChange = { customTitle = it },
-                                            label = { Text("Trip name") },
+                                            label = { Text(tr("Trip name", "ឈ្មោះដំណើរ", "行程名称")) },
                                             placeholder = { Text(defaultTitle) },
                                             singleLine = true,
                                             shape = RoundedCornerShape(14.dp),
@@ -849,6 +884,53 @@ fun PlanTripWizardScreen(
                                                 unfocusedBorderColor = colors.border,
                                             ),
                                             modifier = Modifier.fillMaxWidth(),
+                                        )
+                                    }
+                                }
+                            }
+
+                            item(key = "tier_choices") {
+                                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    Text(
+                                        text = tr("Suggested budgets", "ថវិកាដែលណែនាំ", "推荐预算"),
+                                        style = MaterialTheme.typography.titleMedium,
+                                        color = MaterialTheme.colorScheme.onBackground,
+                                    )
+                                    ExpenseTier.entries.forEach { tier ->
+                                        val est = budgetForTier(tier)
+                                        val selected = (customBudgetInput.isBlank() && budgetTier == tier) ||
+                                            customBudgetInput.toDoubleOrNull()?.toInt() == est.toInt()
+                                        val tierTitle = when (tier) {
+                                            ExpenseTier.BUDGET -> tr("Budget", "សន្សំសំចៃ", "经济型")
+                                            ExpenseTier.NORMAL -> tr("Standard", "ធម្មតា", "舒适型")
+                                            ExpenseTier.PREMIUM -> tr("Premium", "ប្រណីត", "高端型")
+                                        }
+                                        val desc = when (tier) {
+                                            ExpenseTier.BUDGET -> tr(
+                                                "Hostels, local street food, shared bus or basic scooter",
+                                                "ផ្ទះសំណាក់ អាហារតាមផ្លូវ ឡានក្រុង ឬម៉ូតូធម្មតា",
+                                                "青旅、街头美食、大巴或普通踏板摩托",
+                                            )
+                                            ExpenseTier.NORMAL -> tr(
+                                                "AC boutique stay, Khmer restaurants, comfortable scooter or minivan",
+                                                "សណ្ឋាគារស្អាត ភោជនីយដ្ឋានខ្មែរ ម៉ូតូល្អ ឬឡានវ៉ែន",
+                                                "精品空调酒店、高棉餐厅、舒适摩托或商务车",
+                                            )
+                                            ExpenseTier.PREMIUM -> tr(
+                                                "Resorts, rooftop dining, private car or adventure dirt bike",
+                                                "រីសត ភោជនីយដ្ឋានប្រណីត ឡានឯកជន ឬម៉ូតូធំ",
+                                                "度假村、精致餐饮、专车包车或越野摩托",
+                                            )
+                                        }
+                                        BudgetChoiceCard(
+                                            title = tierTitle,
+                                            subtitle = desc,
+                                            amountUsd = est,
+                                            selected = selected,
+                                            onClick = {
+                                                budgetTier = tier
+                                                customBudgetInput = est.toInt().toString()
+                                            },
                                         )
                                     }
                                 }
@@ -940,8 +1022,8 @@ private fun ProvinceSelectCard(
             )
             .clickable(onClick = onClick),
     ) {
-        Image(
-            painter = painterResource(id = provinceCoverImage(province.id)),
+        AsyncImage(
+            model = provinceCoverImage(province.id),
             contentDescription = province.name,
             contentScale = ContentScale.Crop,
             modifier = Modifier.fillMaxSize(),
@@ -981,15 +1063,15 @@ private fun ProvinceSelectCard(
                 .padding(12.dp),
         ) {
             Text(
-                text = province.name,
+                text = localizedProvince(province.name),
                 style = MaterialTheme.typography.titleSmall.copy(fontSize = 16.sp),
                 color = colors.onPhoto,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
+            val spotsWord = tr("$placeCount spots", "$placeCount កន្លែង", "$placeCount 个景点")
             val sub = buildList {
-                province.nameKm?.takeIf { it.isNotBlank() }?.let { add(it) }
-                if (placeCount > 0) add("$placeCount spots")
+                if (placeCount > 0) add(spotsWord)
             }.joinToString("  ")
             if (sub.isNotBlank()) {
                 Text(

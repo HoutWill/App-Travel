@@ -26,7 +26,7 @@ import com.example.travelapp.data.local.db.entity.UserAccountEntity
         UserAccountEntity::class,
         TripExpenseEntity::class,
     ],
-    version = 5,
+    version = 6,
     exportSchema = true,
 )
 abstract class TravelDatabase : RoomDatabase() {

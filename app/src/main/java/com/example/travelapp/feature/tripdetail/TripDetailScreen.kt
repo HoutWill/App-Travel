@@ -1,21 +1,28 @@
 package com.example.travelapp.feature.tripdetail
 
-import android.content.Intent
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -25,18 +32,20 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
-import androidx.compose.material.icons.automirrored.rounded.ReceiptLong
+import androidx.compose.material.icons.rounded.AccountBalanceWallet
 import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.CalendarMonth
+import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Directions
-import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.Explore
+import androidx.compose.material.icons.rounded.Group
+import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Hotel
+import androidx.compose.material.icons.rounded.LocationOn
 import androidx.compose.material.icons.rounded.Map
-import androidx.compose.material.icons.rounded.PersonAdd
 import androidx.compose.material.icons.rounded.Place
 import androidx.compose.material.icons.rounded.Restaurant
 import androidx.compose.material.icons.rounded.Route
@@ -45,6 +54,7 @@ import androidx.compose.material.icons.rounded.TwoWheeler
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -63,7 +73,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -75,26 +88,27 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.travelapp.R
 import com.example.travelapp.core.common.CurrencyFormatter
 import com.example.travelapp.core.common.TripDateFormatter
-import com.example.travelapp.core.designsystem.component.AppTopBar
 import com.example.travelapp.core.designsystem.component.EmptyStateView
 import com.example.travelapp.core.designsystem.component.PlaceHeroBanner
-import com.example.travelapp.core.designsystem.component.SegmentedToggle
-import com.example.travelapp.core.designsystem.component.SelectableChip
 import com.example.travelapp.core.designsystem.theme.TravelAppTheme
+import com.example.travelapp.core.i18n.localizedProvince
+import com.example.travelapp.core.i18n.tr
+import com.example.travelapp.core.util.AppStorageHelper
 import com.example.travelapp.core.util.ExternalLinkHelper
 import com.example.travelapp.core.util.MapIntentHelper
 import com.example.travelapp.data.local.routes.CambodiaRoutesData
 import com.example.travelapp.data.local.travel.CambodiaAreaGuideData
-import com.example.travelapp.domain.model.ExpenseCurrency
+import com.example.travelapp.data.local.travel.AreaStayOption
 import com.example.travelapp.domain.model.PlaceCategory
 import com.example.travelapp.domain.model.RecommendedPlace
 import com.example.travelapp.domain.model.Trip
-import com.example.travelapp.domain.model.TripExpense
+import com.example.travelapp.feature.home.provinceCoverImage
 import java.util.Locale
 
 @Composable
 fun TripDetailScreen(
     onBack: () -> Unit,
+    onGoHome: () -> Unit,
     onOpenPlace: (Long) -> Unit,
     onOpenTripMap: (Long, Int) -> Unit,
     onOpenRoutesToCity: (String) -> Unit,
@@ -104,54 +118,24 @@ fun TripDetailScreen(
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val trip = state.trip
-
     var showBudgetDialog by remember { mutableStateOf(false) }
-    var showAddMemberDialog by remember { mutableStateOf(false) }
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
-        topBar = {
-            AppTopBar(
-                title = trip?.title ?: "Trip",
-                onBack = onBack,
-                actions = {
-                    if (trip != null) {
-                        IconButton(
-                            onClick = {
-                                val text = viewModel.buildShareSummaryText() ?: return@IconButton
-                                val sendIntent = Intent(Intent.ACTION_SEND).apply {
-                                    type = "text/plain"
-                                    putExtra(Intent.EXTRA_TEXT, text)
-                                }
-                                context.startActivity(Intent.createChooser(sendIntent, "Share trip"))
-                            },
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Share,
-                                contentDescription = "Share trip",
-                                tint = MaterialTheme.colorScheme.onSurface,
-                            )
-                        }
-                        IconButton(onClick = { onOpenTripMap(trip.id, state.selectedDay) }) {
-                            Icon(
-                                imageVector = Icons.Rounded.Map,
-                                contentDescription = stringResource(R.string.nav_map),
-                                tint = MaterialTheme.colorScheme.primary,
-                            )
-                        }
-                    }
-                },
-            )
-        },
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
         floatingActionButton = {
-            if (trip != null && state.selectedTab != TripDetailTab.AREA) {
-                val isExpenses = state.selectedTab == TripDetailTab.EXPENSES
+            if (trip != null) {
                 ExtendedFloatingActionButton(
-                    onClick = {
-                        if (isExpenses) viewModel.onOpenAddExpense() else viewModel.onOpenAddStop()
-                    },
+                    modifier = Modifier.navigationBarsPadding(),
+                    onClick = viewModel::onOpenAddStop,
                     icon = { Icon(Icons.Rounded.Add, contentDescription = null) },
-                    text = { Text(if (isExpenses) "Add expense" else "Add stop") },
+                    text = {
+                        Text(
+                            text = tr("Add stop", "បន្ថែមកន្លែង", "添加景点"),
+                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                        )
+                    },
+                    shape = RoundedCornerShape(18.dp),
                     containerColor = MaterialTheme.colorScheme.primary,
                     contentColor = MaterialTheme.colorScheme.onPrimary,
                 )
@@ -166,90 +150,63 @@ fun TripDetailScreen(
             }
 
             trip == null -> {
-                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Text(
-                        text = "Trip not found",
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .statusBarsPadding()
+                        .padding(20.dp),
+                ) {
+                    IconButton(onClick = onBack) {
+                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
+                    }
+                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        Text(
+                            text = "Trip not found",
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                 }
             }
 
             else -> {
-                Column(
+                // Single unified scroll: edge-to-edge hero + rounded sheet with Plan & Area guide
+                Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(top = innerPadding.calculateTopPadding()),
+                        .padding(bottom = innerPadding.calculateBottomPadding()),
                 ) {
-                    // Compact Trip Meta Strip + 3-Tab Workspace Switcher
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 20.dp, vertical = 8.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        val dateText = TripDateFormatter.formatRange(trip.startDateEpochDay, trip.days)
-                        val meta = buildList {
-                            state.destinationProvince?.name?.let { add(it) }
-                            if (dateText != null) add(dateText)
-                            add("${trip.effectivePeopleCount} ${if (trip.effectivePeopleCount == 1) "person" else "people"}")
-                            if (trip.budgetUsd > 0.0) add("Budget $${trip.budgetUsd.toInt()}")
-                        }.joinToString("   ")
-                        if (meta.isNotBlank()) {
-                            Text(
-                                text = meta,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                        SegmentedToggle(
-                            options = TripDetailTab.entries,
-                            selected = state.selectedTab,
-                            labelOf = { it.label },
-                            onSelect = viewModel::onSelectTab,
-                            expandOptions = true,
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                    }
+                    TripDetailHero(
+                        trip = trip,
+                        state = state,
+                        onBack = onBack,
+                        onShare = {
+                            val text = viewModel.buildShareSummaryText() ?: return@TripDetailHero
+                            AppStorageHelper.shareText(context, "Share trip", text)
+                        },
+                        onOpenMap = { onOpenTripMap(trip.id, state.selectedDay) },
+                        onGoHome = onGoHome,
+                    )
 
-                    when (state.selectedTab) {
-                        TripDetailTab.PLAN -> TripPlanTab(
+                    Surface(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(top = 248.dp),
+                        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+                        color = MaterialTheme.colorScheme.background,
+                    ) {
+                        UnifiedTripPlanContent(
                             state = state,
                             trip = trip,
-                            bottomPadding = innerPadding.calculateBottomPadding() + 92.dp,
                             onSelectDay = viewModel::onSelectDay,
+                            onEditBudget = { showBudgetDialog = true },
                             onOpenPlace = onOpenPlace,
+                            onOpenMap = { onOpenTripMap(trip.id, state.selectedDay) },
                             onAddStop = { placeId -> viewModel.onAddStop(placeId) },
                             onOpenAddStopSheet = viewModel::onOpenAddStop,
                             onDeleteStop = viewModel::onDeleteStop,
                             onOpenRoutesToCity = onOpenRoutesToCity,
-                        )
-
-                        TripDetailTab.EXPENSES -> TripExpensesTab(
-                            state = state,
-                            trip = trip,
-                            bottomPadding = innerPadding.calculateBottomPadding() + 92.dp,
-                            onEditBudget = { showBudgetDialog = true },
-                            onAddMemberClick = { showAddMemberDialog = true },
-                            onRemoveMember = viewModel::onRemoveMember,
-                            onToggleSettled = viewModel::onToggleMemberSettled,
-                            onAddExpense = viewModel::onOpenAddExpense,
-                            onEditExpense = viewModel::onOpenEditExpense,
-                            onDeleteExpense = viewModel::onDeleteExpense,
-                        )
-
-                        TripDetailTab.AREA -> TripAreaTab(
-                            state = state,
-                            bottomPadding = innerPadding.calculateBottomPadding() + 32.dp,
-                            onOpenRoutesToCity = onOpenRoutesToCity,
                             onOpenEssentials = onOpenEssentials,
-                            onOpenPlace = onOpenPlace,
-                            onAddPlaceToDay = { placeId ->
-                                viewModel.onAddStop(placeId)
-                                viewModel.onSelectTab(TripDetailTab.PLAN)
-                            },
                         )
                     }
                 }
@@ -266,19 +223,6 @@ fun TripDetailScreen(
         )
     }
 
-    if (state.showExpenseSheet && trip != null) {
-        val defaultDate = (trip.startDateEpochDay ?: TripDateFormatter.todayEpochDay()) +
-            (state.selectedDay - 1)
-        TripExpenseSheet(
-            editing = state.editingExpense,
-            members = trip.members,
-            defaultDateEpochDay = defaultDate,
-            errorMessage = state.expenseError,
-            onSave = viewModel::onSaveExpense,
-            onDismiss = viewModel::onDismissExpenseSheet,
-        )
-    }
-
     if (showBudgetDialog && trip != null) {
         var draft by remember(trip.budgetUsd) {
             mutableStateOf(if (trip.budgetUsd > 0.0) trip.budgetUsd.toInt().toString() else "")
@@ -286,7 +230,7 @@ fun TripDetailScreen(
         AlertDialog(
             onDismissRequest = { showBudgetDialog = false },
             containerColor = MaterialTheme.colorScheme.surface,
-            title = { Text("Trip budget (USD)") },
+            title = { Text("Target trip budget (USD)") },
             text = {
                 OutlinedTextField(
                     value = draft,
@@ -311,134 +255,437 @@ fun TripDetailScreen(
             },
         )
     }
+}
 
-    if (showAddMemberDialog) {
-        var nameDraft by remember { mutableStateOf("") }
-        AlertDialog(
-            onDismissRequest = { showAddMemberDialog = false },
-            containerColor = MaterialTheme.colorScheme.surface,
-            title = { Text("Add trip member") },
-            text = {
-                OutlinedTextField(
-                    value = nameDraft,
-                    onValueChange = { nameDraft = it },
-                    label = { Text("Friend name") },
-                    placeholder = { Text("Sokha, Dara, Emma...") },
-                    singleLine = true,
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun TripDetailHero(
+    trip: Trip,
+    state: TripDetailUiState,
+    onBack: () -> Unit,
+    onShare: () -> Unit,
+    onOpenMap: () -> Unit,
+    onGoHome: () -> Unit,
+) {
+    val colors = TravelAppTheme.colors
+    val province = state.destinationProvince
+    val firstStopPlace = state.stops.firstOrNull()?.place
+
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(268.dp),
+    ) {
+        when {
+            province != null -> {
+                Image(
+                    painter = painterResource(id = provinceCoverImage(province.id)),
+                    contentDescription = province.name,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize(),
                 )
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        viewModel.onAddMember(nameDraft)
-                        showAddMemberDialog = false
-                    },
-                ) {
-                    Text("Add")
+            }
+
+            firstStopPlace != null -> {
+                PlaceHeroBanner(
+                    placeId = firstStopPlace.id,
+                    category = firstStopPlace.category,
+                    imageUri = firstStopPlace.imageUri,
+                    contentDescription = trip.title,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+
+            else -> {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(MaterialTheme.colorScheme.primary),
+                )
+            }
+        }
+
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(
+                    Brush.verticalGradient(
+                        0f to colors.heroScrim.copy(alpha = 0.56f),
+                        0.32f to colors.heroScrim.copy(alpha = 0.14f),
+                        0.58f to colors.heroScrim.copy(alpha = 0.42f),
+                        1f to colors.heroScrim.copy(alpha = 0.90f),
+                    ),
+                ),
+        )
+
+        // Floating glass toolbar over status bar
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .statusBarsPadding()
+                .padding(horizontal = 16.dp, vertical = 10.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            HeroCircleButton(
+                icon = Icons.AutoMirrored.Rounded.ArrowBack,
+                contentDescription = "Back",
+                onClick = onBack,
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                HeroCircleButton(
+                    icon = Icons.Rounded.Share,
+                    contentDescription = "Share trip",
+                    onClick = onShare,
+                )
+                HeroCircleButton(
+                    icon = Icons.Rounded.Map,
+                    contentDescription = stringResource(R.string.nav_map),
+                    onClick = onOpenMap,
+                )
+                HeroCircleButton(
+                    icon = Icons.Rounded.Home,
+                    contentDescription = stringResource(R.string.nav_home),
+                    onClick = onGoHome,
+                )
+            }
+        }
+
+        // Wrap-safe hero title + metadata pills
+        Column(
+            modifier = Modifier
+                .align(Alignment.BottomStart)
+                .fillMaxWidth()
+                .padding(start = 20.dp, end = 20.dp, bottom = 36.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(
+                text = if (trip.days == 1) "DAY TRIP ITINERARY" else "${trip.days}-DAY ITINERARY",
+                style = MaterialTheme.typography.labelSmall.copy(
+                    letterSpacing = 1.4.sp,
+                    fontWeight = FontWeight.Bold,
+                ),
+                color = colors.coral,
+            )
+            Text(
+                text = trip.title,
+                style = MaterialTheme.typography.headlineMedium.copy(
+                    fontSize = 28.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    letterSpacing = (-0.5).sp,
+                ),
+                color = colors.onPhoto,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                province?.name?.let { name ->
+                    HeroMetaPill(
+                        icon = Icons.Rounded.LocationOn,
+                        label = localizedProvince(name),
+                    )
                 }
-            },
-            dismissButton = {
-                TextButton(onClick = { showAddMemberDialog = false }) { Text("Cancel") }
-            },
+                TripDateFormatter.formatRange(trip.startDateEpochDay, trip.days)?.let { range ->
+                    HeroMetaPill(
+                        icon = Icons.Rounded.CalendarMonth,
+                        label = range,
+                    )
+                }
+                HeroMetaPill(
+                    icon = Icons.Rounded.Group,
+                    label = if (trip.effectivePeopleCount == 1) {
+                        tr("1 person", "1 នាក់", "1人")
+                    } else {
+                        tr(
+                            "${trip.effectivePeopleCount} people",
+                            "${trip.effectivePeopleCount} នាក់",
+                            "${trip.effectivePeopleCount}人",
+                        )
+                    },
+                )
+                if (trip.budgetUsd > 0.0) {
+                    HeroMetaPill(
+                        icon = Icons.Rounded.AccountBalanceWallet,
+                        label = formatUsdShort(trip.budgetUsd),
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun HeroCircleButton(
+    icon: ImageVector,
+    contentDescription: String,
+    onClick: () -> Unit,
+) {
+    val colors = TravelAppTheme.colors
+    Box(
+        modifier = Modifier
+            .size(40.dp)
+            .clip(CircleShape)
+            .background(colors.photoButtonBg)
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = contentDescription,
+            tint = colors.onPhoto,
+            modifier = Modifier.size(20.dp),
         )
     }
 }
 
 @Composable
-private fun TripPlanTab(
+private fun HeroMetaPill(
+    icon: ImageVector,
+    label: String,
+) {
+    val colors = TravelAppTheme.colors
+    Row(
+        modifier = Modifier
+            .clip(RoundedCornerShape(50))
+            .background(colors.photoTagBg)
+            .padding(horizontal = 10.dp, vertical = 5.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(5.dp),
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = colors.onPhoto.copy(alpha = 0.90f),
+            modifier = Modifier.size(13.dp),
+        )
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+            color = colors.onPhoto,
+            maxLines = 1,
+        )
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun UnifiedTripPlanContent(
     state: TripDetailUiState,
     trip: Trip,
-    bottomPadding: androidx.compose.ui.unit.Dp,
     onSelectDay: (Int) -> Unit,
+    onEditBudget: () -> Unit,
     onOpenPlace: (Long) -> Unit,
+    onOpenMap: () -> Unit,
     onAddStop: (Long) -> Unit,
     onOpenAddStopSheet: () -> Unit,
     onDeleteStop: (Long) -> Unit,
     onOpenRoutesToCity: (String) -> Unit,
+    onOpenEssentials: () -> Unit,
 ) {
     val context = LocalContext.current
     val colors = TravelAppTheme.colors
     val dayStops = state.stopsForSelectedDay
-    val destinationCity = (state.destinationProvince?.name?.let { CambodiaRoutesData.cityForProvince(it) }
+    val province = state.destinationProvince
+    val areaGuide = CambodiaAreaGuideData.forProvince(
+        provinceId = province?.id,
+        provinceName = province?.name ?: "Cambodia",
+    )
+    val routeCity = (province?.name?.let { CambodiaRoutesData.cityForProvince(it) }
         ?: state.stops.mapNotNull { it.place?.provinceName }
             .mapNotNull { CambodiaRoutesData.cityForProvince(it) }
             .firstOrNull { !it.equals("Phnom Penh", ignoreCase = true) })
+    val localPlaces = remember(state.allPlaces, province?.id) {
+        if (province == null) state.allPlaces.take(6)
+        else state.allPlaces.filter { it.provinceId == province.id }
+    }
 
     LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(top = 4.dp, bottom = bottomPadding),
+        modifier = Modifier
+            .fillMaxSize()
+            .navigationBarsPadding(),
+        contentPadding = PaddingValues(top = 16.dp, bottom = 104.dp),
     ) {
+        // 1. Compact Trip Quick Stats Strip (no Expenses tab link)
+        item(key = "quick_stats", contentType = "stats") {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                QuickStatTile(
+                    value = "${state.stops.size}",
+                    label = if (state.stops.size == 1) "Stop planned" else "Stops planned",
+                    accent = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.weight(1f),
+                )
+                QuickStatTile(
+                    value = "${trip.days}",
+                    label = if (trip.days == 1) "Day" else "Days",
+                    accent = colors.coral,
+                    modifier = Modifier.weight(0.75f),
+                )
+                QuickStatTile(
+                    value = if (trip.budgetUsd > 0.0) formatUsdShort(trip.budgetUsd) else "Set",
+                    label = "Target budget",
+                    accent = colors.freeText,
+                    onClick = onEditBudget,
+                    modifier = Modifier.weight(1f),
+                )
+            }
+        }
+
+        // 2. Calendar-style Day Selector cards with stop counts
         item(key = "days", contentType = "days") {
             LazyRow(
-                contentPadding = PaddingValues(horizontal = 20.dp, vertical = 10.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                contentPadding = PaddingValues(horizontal = 20.dp, vertical = 14.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 items(
                     count = trip.days,
                     key = { "day_${it + 1}" },
-                    contentType = { "day_chip" },
+                    contentType = { "day_card" },
                 ) { idx ->
                     val dayNum = idx + 1
-                    SelectableChip(
-                        label = TripDateFormatter.formatDayChip(trip.startDateEpochDay, dayNum),
-                        selected = state.selectedDay == dayNum,
+                    val count = state.stops.count { it.dayNumber == dayNum }
+                    val selected = state.selectedDay == dayNum
+                    val dateLabel = trip.startDateEpochDay?.let {
+                        TripDateFormatter.formatShort(it + (dayNum - 1))
+                    }
+                    Surface(
                         onClick = { onSelectDay(dayNum) },
-                    )
-                }
-            }
-        }
-
-        if (destinationCity != null && !destinationCity.equals("Phnom Penh", ignoreCase = true)) {
-            item(key = "route_link", contentType = "route_link") {
-                Surface(
-                    onClick = { onOpenRoutesToCity(destinationCity) },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(start = 20.dp, end = 20.dp, bottom = 14.dp),
-                    shape = RoundedCornerShape(18.dp),
-                    color = colors.localBg,
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        shape = RoundedCornerShape(16.dp),
+                        color = if (selected) MaterialTheme.colorScheme.primary
+                        else MaterialTheme.colorScheme.surface,
+                        border = if (selected) null else BorderStroke(1.dp, colors.border),
                     ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Route,
-                            contentDescription = null,
-                            tint = colors.localText,
-                            modifier = Modifier.size(22.dp),
-                        )
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "How to get to $destinationCity",
-                                style = MaterialTheme.typography.titleSmall,
-                                color = MaterialTheme.colorScheme.onSurface,
-                            )
-                            Text(
-                                text = "Compare bus, van, motorbike, and taxi prices",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
+                        Column(
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                            ) {
+                                Text(
+                                    text = "DAY $dayNum",
+                                    style = MaterialTheme.typography.labelSmall.copy(
+                                        fontWeight = FontWeight.Bold,
+                                        letterSpacing = 0.6.sp,
+                                    ),
+                                    color = if (selected) MaterialTheme.colorScheme.onPrimary
+                                    else MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                if (count > 0) {
+                                    Box(
+                                        modifier = Modifier
+                                            .clip(CircleShape)
+                                            .background(
+                                                if (selected) MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.22f)
+                                                else colors.localBg,
+                                            )
+                                            .padding(horizontal = 6.dp, vertical = 1.dp),
+                                    ) {
+                                        Text(
+                                            text = "$count",
+                                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                                            color = if (selected) MaterialTheme.colorScheme.onPrimary
+                                            else colors.localText,
+                                        )
+                                    }
+                                }
+                            }
+                            if (dateLabel != null) {
+                                Text(
+                                    text = dateLabel,
+                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                    color = if (selected) MaterialTheme.colorScheme.onPrimary
+                                    else MaterialTheme.colorScheme.onSurface,
+                                )
+                            }
                         }
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
-                            contentDescription = null,
-                            tint = colors.localText,
-                            modifier = Modifier.size(18.dp),
-                        )
                     }
                 }
             }
         }
 
+        // 3. Day Itinerary Header with 1-tap Map pill
+        item(key = "itinerary_header", contentType = "header") {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 20.dp, end = 20.dp, top = 2.dp, bottom = 12.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column {
+                    Text(
+                        text = tr(
+                            "Day ${state.selectedDay} itinerary",
+                            "កាលវិភាគថ្ងៃទី ${state.selectedDay}",
+                            "第 ${state.selectedDay} 天行程",
+                        ),
+                        style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                        color = MaterialTheme.colorScheme.onBackground,
+                    )
+                    Text(
+                        text = when (dayStops.size) {
+                            0 -> "Ready to plan"
+                            1 -> "1 stop scheduled"
+                            else -> "${dayStops.size} stops scheduled"
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                if (dayStops.isNotEmpty()) {
+                    Surface(
+                        onClick = onOpenMap,
+                        shape = RoundedCornerShape(50),
+                        color = colors.localBg,
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Map,
+                                contentDescription = null,
+                                tint = colors.localText,
+                                modifier = Modifier.size(15.dp),
+                            )
+                            Text(
+                                text = "Map",
+                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                                color = colors.localText,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // 4. Numbered Itinerary Timeline
         if (dayStops.isEmpty()) {
             item(key = "empty", contentType = "empty") {
                 EmptyStateView(
                     icon = Icons.Rounded.Place,
-                    title = "No stops for Day ${state.selectedDay}",
-                    body = "Pick a suggestion below or tap Add stop.",
-                    actionLabel = "Add stop",
+                    title = tr(
+                        "No stops for Day ${state.selectedDay}",
+                        "មិនទាន់មានកន្លែងសម្រាប់ថ្ងៃទី ${state.selectedDay}",
+                        "第 ${state.selectedDay} 天暂无景点",
+                    ),
+                    body = tr(
+                        "Pick a suggestion below or tap Add stop.",
+                        "ជ្រើសការណែនាំខាងក្រោម ឬចុច បន្ថែមកន្លែង។",
+                        "从下方推荐选择或点击“添加景点”。",
+                    ),
+                    actionLabel = tr("Add stop", "បន្ថែមកន្លែង", "添加景点"),
                     onAction = onOpenAddStopSheet,
                 )
             }
@@ -459,21 +706,22 @@ private fun TripPlanTab(
                 ) {
                     Column(
                         modifier = Modifier
-                            .width(30.dp)
+                            .width(28.dp)
                             .fillMaxHeight(),
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
                         Box(
                             modifier = Modifier
-                                .padding(top = 24.dp)
+                                .padding(top = 28.dp)
                                 .size(28.dp)
                                 .clip(CircleShape)
-                                .background(MaterialTheme.colorScheme.primary),
+                                .background(MaterialTheme.colorScheme.primary)
+                                .border(3.dp, colors.localBg, CircleShape),
                             contentAlignment = Alignment.Center,
                         ) {
                             Text(
                                 text = "${index + 1}",
-                                style = MaterialTheme.typography.labelMedium,
+                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
                                 color = MaterialTheme.colorScheme.onPrimary,
                             )
                         }
@@ -483,7 +731,7 @@ private fun TripPlanTab(
                                     .width(2.dp)
                                     .weight(1f)
                                     .padding(vertical = 4.dp)
-                                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.4f)),
+                                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.28f)),
                             )
                         }
                     }
@@ -491,12 +739,14 @@ private fun TripPlanTab(
                     Surface(
                         modifier = Modifier
                             .weight(1f)
-                            .padding(bottom = if (isLast) 0.dp else 14.dp)
+                            .padding(bottom = if (isLast) 0.dp else 12.dp)
                             .clickable(enabled = place != null) {
                                 if (place != null) onOpenPlace(place.id)
                             },
                         shape = RoundedCornerShape(20.dp),
-                        color = colors.mutedSurface,
+                        color = MaterialTheme.colorScheme.surface,
+                        border = BorderStroke(1.dp, colors.border),
+                        shadowElevation = 1.dp,
                     ) {
                         Row(
                             modifier = Modifier.padding(10.dp),
@@ -510,18 +760,59 @@ private fun TripPlanTab(
                                 contentDescription = place?.name ?: "Stop",
                                 iconSize = 26.dp,
                                 modifier = Modifier
-                                    .size(64.dp)
+                                    .size(74.dp)
                                     .clip(RoundedCornerShape(14.dp)),
                             )
-                            Column(modifier = Modifier.weight(1f)) {
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(4.dp),
+                            ) {
                                 Text(
                                     text = place?.name ?: "Place removed",
-                                    style = MaterialTheme.typography.titleSmall,
+                                    style = MaterialTheme.typography.titleSmall.copy(
+                                        fontSize = 16.sp,
+                                        fontWeight = FontWeight.Bold,
+                                    ),
                                     color = MaterialTheme.colorScheme.onSurface,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
                                 if (place != null) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .clip(RoundedCornerShape(6.dp))
+                                                .background(colors.mutedSurface)
+                                                .padding(horizontal = 7.dp, vertical = 2.dp),
+                                        ) {
+                                            Text(
+                                                text = place.category.label,
+                                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                maxLines = 1,
+                                            )
+                                        }
+                                        val isFree = place.visitorPriceUsd <= 0.0
+                                        Box(
+                                            modifier = Modifier
+                                                .clip(RoundedCornerShape(6.dp))
+                                                .background(if (isFree) colors.freeBg else colors.coralBg)
+                                                .padding(horizontal = 7.dp, vertical = 2.dp),
+                                        ) {
+                                            Text(
+                                                text = if (isFree) "Free" else formatUsdShort(place.visitorPriceUsd),
+                                                style = MaterialTheme.typography.labelSmall.copy(
+                                                    fontSize = 11.sp,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                ),
+                                                color = if (isFree) colors.freeText else colors.coral,
+                                                maxLines = 1,
+                                            )
+                                        }
+                                    }
                                     Text(
                                         text = place.provinceName,
                                         style = MaterialTheme.typography.bodySmall,
@@ -540,30 +831,45 @@ private fun TripPlanTab(
                                     )
                                 }
                             }
-                            if (place != null) {
-                                IconButton(
-                                    onClick = {
-                                        MapIntentHelper.openDirections(
-                                            context = context,
-                                            latitude = place.latitude,
-                                            longitude = place.longitude,
-                                            label = place.name,
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(2.dp),
+                            ) {
+                                if (place != null) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(34.dp)
+                                            .clip(CircleShape)
+                                            .background(colors.localBg)
+                                            .clickable {
+                                                MapIntentHelper.openDirections(
+                                                    context = context,
+                                                    latitude = place.latitude,
+                                                    longitude = place.longitude,
+                                                    label = place.name,
+                                                )
+                                            },
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Directions,
+                                            contentDescription = stringResource(R.string.action_directions),
+                                            tint = colors.localText,
+                                            modifier = Modifier.size(18.dp),
                                         )
-                                    },
+                                    }
+                                }
+                                IconButton(
+                                    onClick = { onDeleteStop(stop.id) },
+                                    modifier = Modifier.size(34.dp),
                                 ) {
                                     Icon(
-                                        imageVector = Icons.Rounded.Directions,
-                                        contentDescription = stringResource(R.string.action_directions),
-                                        tint = MaterialTheme.colorScheme.primary,
+                                        imageVector = Icons.Rounded.DeleteOutline,
+                                        contentDescription = stringResource(R.string.action_delete),
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(18.dp),
                                     )
                                 }
-                            }
-                            IconButton(onClick = { onDeleteStop(stop.id) }) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Delete,
-                                    contentDescription = stringResource(R.string.action_delete),
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
                             }
                         }
                     }
@@ -571,21 +877,21 @@ private fun TripPlanTab(
             }
         }
 
-        // Smart TripSuggestionEngine ("Where to go next") linked directly to this Trip
+        // 5. Smart Suggestions ("Where to go next")
         if (state.suggestions.isNotEmpty()) {
             item(key = "suggestions_section", contentType = "suggestions") {
                 Column(
-                    modifier = Modifier.padding(top = 24.dp),
+                    modifier = Modifier.padding(top = 26.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     Column(modifier = Modifier.padding(horizontal = 20.dp)) {
                         Text(
                             text = "Where to go next",
-                            style = MaterialTheme.typography.titleLarge,
+                            style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
                             color = MaterialTheme.colorScheme.onBackground,
                         )
                         Text(
-                            text = "Smart picks for Day ${state.selectedDay} based on your route and budget",
+                            text = "Smart picks for Day ${state.selectedDay}",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -609,6 +915,461 @@ private fun TripPlanTab(
                 }
             }
         }
+
+        // 6. Divider + Destination Guide (Area moved right into Plan!)
+        item(key = "area_divider", contentType = "divider") {
+            HorizontalDivider(
+                modifier = Modifier.padding(horizontal = 20.dp, vertical = 24.dp),
+                color = colors.border,
+            )
+        }
+
+        item(key = "area_header", contentType = "area_header") {
+            Column(
+                modifier = Modifier.padding(horizontal = 20.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Explore,
+                        contentDescription = null,
+                        tint = colors.coral,
+                        modifier = Modifier.size(16.dp),
+                    )
+                    Text(
+                        text = "DESTINATION GUIDE",
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            letterSpacing = 1.2.sp,
+                            fontWeight = FontWeight.Bold,
+                        ),
+                        color = colors.coral,
+                    )
+                }
+                Text(
+                    text = "Explore ${areaGuide.provinceName}",
+                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                    color = MaterialTheme.colorScheme.onBackground,
+                )
+                Text(
+                    text = areaGuide.tagline,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+
+        // 7. Side-by-side Transport & Motorbike Quick Action Cards
+        item(key = "area_transport", contentType = "transport") {
+            val showRoutes = routeCity != null && !routeCity.equals("Phnom Penh", ignoreCase = true)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp, vertical = 14.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                if (showRoutes) {
+                    AreaActionCard(
+                        icon = Icons.Rounded.Route,
+                        iconTint = colors.coral,
+                        iconBg = colors.coralBg,
+                        title = "Get to $routeCity",
+                        subtitle = "Bus, van & taxi fares",
+                        onClick = { onOpenRoutesToCity(routeCity) },
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+                AreaActionCard(
+                    icon = Icons.Rounded.TwoWheeler,
+                    iconTint = colors.localText,
+                    iconBg = colors.localBg,
+                    title = "Rent a motorbike",
+                    subtitle = areaGuide.motorbikeRateNote,
+                    onClick = onOpenEssentials,
+                    modifier = Modifier.weight(1f),
+                )
+            }
+        }
+
+        // 8. Horizontal Hotels & Stays Carousel (Airbnb/Booking style)
+        item(key = "area_stays_hdr", contentType = "header") {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 20.dp, end = 12.dp, top = 6.dp, bottom = 6.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(Icons.Rounded.Hotel, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
+                    Text(
+                        text = "Where to stay",
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                        color = MaterialTheme.colorScheme.onBackground,
+                    )
+                }
+                TextButton(
+                    onClick = {
+                        ExternalLinkHelper.openUrl(
+                            context,
+                            CambodiaAreaGuideData.agodaSearchUrl(areaGuide.provinceName),
+                        )
+                    },
+                ) {
+                    Text("Agoda")
+                    Spacer(Modifier.width(4.dp))
+                    Icon(Icons.AutoMirrored.Rounded.OpenInNew, null, modifier = Modifier.size(14.dp))
+                }
+            }
+        }
+
+        item(key = "area_stays_row", contentType = "stays_row") {
+            LazyRow(
+                contentPadding = PaddingValues(horizontal = 20.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                items(
+                    items = areaGuide.stays,
+                    key = { "stay_${it.name}" },
+                    contentType = { "stay_card" },
+                ) { stay ->
+                    StayCarouselCard(
+                        stay = stay,
+                        onClick = {
+                            ExternalLinkHelper.openUrl(
+                                context,
+                                CambodiaAreaGuideData.agodaSearchUrl("${stay.name} ${areaGuide.provinceName}"),
+                            )
+                        },
+                    )
+                }
+            }
+        }
+
+        // 9. Local Food Highlights (clean wrapped pills)
+        item(key = "area_food", contentType = "food_card") {
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp, vertical = 16.dp),
+                shape = RoundedCornerShape(20.dp),
+                color = MaterialTheme.colorScheme.surface,
+                border = BorderStroke(1.dp, colors.border),
+            ) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(34.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(colors.coralBg),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(Icons.Rounded.Restaurant, null, tint = colors.coral, modifier = Modifier.size(18.dp))
+                        }
+                        Column {
+                            Text(
+                                text = "Local food to try",
+                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                color = MaterialTheme.colorScheme.onSurface,
+                            )
+                            Text(
+                                text = "Signature flavors in ${areaGuide.provinceName}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        areaGuide.localFoodHighlights.forEach { dish ->
+                            Surface(
+                                shape = RoundedCornerShape(50),
+                                color = colors.mutedSurface,
+                            ) {
+                                Text(
+                                    text = dish,
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium),
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // 10. Top Places in this Province with 1-tap add
+        if (localPlaces.isNotEmpty()) {
+            item(key = "local_places_hdr", contentType = "header") {
+                Column(modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 10.dp)) {
+                    Text(
+                        text = "Top places in ${areaGuide.provinceName}",
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                        color = MaterialTheme.colorScheme.onBackground,
+                    )
+                    Text(
+                        text = "Tap + to add directly to Day ${state.selectedDay}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+            items(
+                items = localPlaces,
+                key = { "loc_${it.id}" },
+                contentType = { "local_place" },
+            ) { place ->
+                Surface(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 20.dp, end = 20.dp, bottom = 10.dp)
+                        .clickable { onOpenPlace(place.id) },
+                    shape = RoundedCornerShape(18.dp),
+                    color = MaterialTheme.colorScheme.surface,
+                    border = BorderStroke(1.dp, colors.border),
+                ) {
+                    Row(
+                        modifier = Modifier.padding(10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        PlaceHeroBanner(
+                            placeId = place.id,
+                            category = place.category,
+                            imageUri = place.imageUri,
+                            contentDescription = place.name,
+                            iconSize = 24.dp,
+                            modifier = Modifier
+                                .size(60.dp)
+                                .clip(RoundedCornerShape(12.dp)),
+                        )
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = place.name,
+                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Text(
+                                text = "${place.category.label}  ${CurrencyFormatter.formatUsd(place.visitorPriceUsd)}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        Surface(
+                            onClick = { onAddStop(place.id) },
+                            shape = RoundedCornerShape(50),
+                            color = colors.localBg,
+                        ) {
+                            Text(
+                                text = "+ Day ${state.selectedDay}",
+                                modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp),
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                color = colors.localText,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun QuickStatTile(
+    value: String,
+    label: String,
+    accent: Color,
+    modifier: Modifier = Modifier,
+    onClick: (() -> Unit)? = null,
+) {
+    val colors = TravelAppTheme.colors
+    val content: @Composable () -> Unit = {
+        Column(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            Text(
+                text = value,
+                style = MaterialTheme.typography.titleMedium.copy(
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = (-0.2).sp,
+                ),
+                color = accent,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+    if (onClick != null) {
+        Surface(
+            onClick = onClick,
+            modifier = modifier,
+            shape = RoundedCornerShape(16.dp),
+            color = MaterialTheme.colorScheme.surface,
+            border = BorderStroke(1.dp, colors.border),
+            content = content,
+        )
+    } else {
+        Surface(
+            modifier = modifier,
+            shape = RoundedCornerShape(16.dp),
+            color = MaterialTheme.colorScheme.surface,
+            border = BorderStroke(1.dp, colors.border),
+            content = content,
+        )
+    }
+}
+
+@Composable
+private fun AreaActionCard(
+    icon: ImageVector,
+    iconTint: Color,
+    iconBg: Color,
+    title: String,
+    subtitle: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = TravelAppTheme.colors
+    Surface(
+        onClick = onClick,
+        modifier = modifier,
+        shape = RoundedCornerShape(18.dp),
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, colors.border),
+    ) {
+        Column(
+            modifier = Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(38.dp)
+                        .clip(RoundedCornerShape(11.dp))
+                        .background(iconBg),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(icon, null, tint = iconTint, modifier = Modifier.size(20.dp))
+                }
+                Icon(
+                    imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(16.dp),
+                )
+            }
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun StayCarouselCard(
+    stay: AreaStayOption,
+    onClick: () -> Unit,
+) {
+    val colors = TravelAppTheme.colors
+    Surface(
+        onClick = onClick,
+        modifier = Modifier.width(248.dp),
+        shape = RoundedCornerShape(20.dp),
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, colors.border),
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(50),
+                    color = colors.localBg,
+                ) {
+                    Text(
+                        text = stay.tier.subtitle,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp),
+                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                        color = colors.localText,
+                    )
+                }
+                Icon(
+                    imageVector = Icons.AutoMirrored.Rounded.OpenInNew,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(15.dp),
+                )
+            }
+            Text(
+                text = stay.name,
+                style = MaterialTheme.typography.titleSmall.copy(
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.Bold,
+                ),
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = stay.priceRangeUsd,
+                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                color = colors.coral,
+            )
+            Text(
+                text = stay.note,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
     }
 }
 
@@ -621,8 +1382,8 @@ private fun TripSuggestionCard(
     val colors = TravelAppTheme.colors
     Box(
         modifier = Modifier
-            .width(196.dp)
-            .height(216.dp)
+            .width(194.dp)
+            .height(228.dp)
             .clip(RoundedCornerShape(22.dp))
             .clickable(onClick = onOpen),
     ) {
@@ -639,9 +1400,9 @@ private fun TripSuggestionCard(
                 .fillMaxSize()
                 .background(
                     Brush.verticalGradient(
-                        0f to colors.heroScrim.copy(alpha = 0.14f),
+                        0f to colors.heroScrim.copy(alpha = 0.24f),
                         0.45f to Color.Transparent,
-                        1f to colors.heroScrim.copy(alpha = 0.88f),
+                        1f to colors.heroScrim.copy(alpha = 0.90f),
                     ),
                 ),
         )
@@ -660,7 +1421,7 @@ private fun TripSuggestionCard(
             ) {
                 Text(
                     text = rec.reason,
-                    style = MaterialTheme.typography.labelSmall,
+                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
                     color = colors.onPhoto,
                     maxLines = 1,
                 )
@@ -670,6 +1431,7 @@ private fun TripSuggestionCard(
                     .size(34.dp)
                     .clip(CircleShape)
                     .background(MaterialTheme.colorScheme.primary)
+                    .border(1.5.dp, colors.onPhoto.copy(alpha = 0.7f), CircleShape)
                     .clickable(onClick = onQuickAdd),
                 contentAlignment = Alignment.Center,
             ) {
@@ -685,707 +1447,44 @@ private fun TripSuggestionCard(
             modifier = Modifier
                 .align(Alignment.BottomStart)
                 .padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             Text(
                 text = rec.place.name,
-                style = MaterialTheme.typography.titleSmall.copy(fontSize = 16.sp),
+                style = MaterialTheme.typography.titleSmall.copy(
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.Bold,
+                ),
                 color = colors.onPhoto,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            Text(
-                text = "${rec.place.provinceName}  ${CurrencyFormatter.formatUsd(rec.place.visitorPriceUsd)}",
-                style = MaterialTheme.typography.labelSmall,
-                color = colors.onPhoto.copy(alpha = 0.84f),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-    }
-}
-
-@Composable
-private fun TripExpensesTab(
-    state: TripDetailUiState,
-    trip: Trip,
-    bottomPadding: androidx.compose.ui.unit.Dp,
-    onEditBudget: () -> Unit,
-    onAddMemberClick: () -> Unit,
-    onRemoveMember: (String) -> Unit,
-    onToggleSettled: (String) -> Unit,
-    onAddExpense: () -> Unit,
-    onEditExpense: (TripExpense) -> Unit,
-    onDeleteExpense: (Long) -> Unit,
-) {
-    val colors = TravelAppTheme.colors
-    val summary = state.splitSummary
-
-    LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = bottomPadding),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
-    ) {
-        // Budget vs Spent Hero Card (Tracker-App inspired)
-        item(key = "budget_hero", contentType = "budget_hero") {
-            val containerColor = if (summary.isOverBudget) {
-                MaterialTheme.colorScheme.error
-            } else {
-                MaterialTheme.colorScheme.primary
-            }
-            val onContainer = if (summary.isOverBudget) {
-                MaterialTheme.colorScheme.onError
-            } else {
-                MaterialTheme.colorScheme.onPrimary
-            }
-            Surface(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(24.dp),
-                color = containerColor,
-            ) {
-                Column(
-                    modifier = Modifier.padding(20.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            text = if (summary.isOverBudget) "OVER BUDGET" else "TRIP SPENT",
-                            style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 1.4.sp),
-                            color = onContainer.copy(alpha = 0.80f),
-                        )
-                        Surface(
-                            onClick = onEditBudget,
-                            shape = RoundedCornerShape(50),
-                            color = onContainer.copy(alpha = 0.16f),
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                            ) {
-                                Icon(Icons.Rounded.Edit, null, tint = onContainer, modifier = Modifier.size(13.dp))
-                                Text(
-                                    text = if (summary.budgetUsd > 0.0) "Budget $${summary.budgetUsd.toInt()}" else "Set budget",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = onContainer,
-                                )
-                            }
-                        }
-                    }
-
-                    Text(
-                        text = formatUsdShort(summary.totalSpentUsd),
-                        style = MaterialTheme.typography.displaySmall.copy(fontSize = 38.sp),
-                        color = onContainer,
-                    )
-
-                    val subLine = buildList {
-                        if (summary.totalSpentUsd > 0.0) add(CurrencyFormatter.formatKhr(summary.totalSpentUsd))
-                        add("${formatUsdShort(summary.perPersonShareUsd)} / person")
-                    }.joinToString("   ")
-                    Text(
-                        text = subLine,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = onContainer.copy(alpha = 0.88f),
-                    )
-
-                    if (summary.budgetUsd > 0.0) {
-                        Spacer(Modifier.height(4.dp))
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(8.dp)
-                                .clip(RoundedCornerShape(50))
-                                .background(onContainer.copy(alpha = 0.22f)),
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth(summary.progress.coerceIn(0f, 1f))
-                                    .fillMaxHeight()
-                                    .clip(RoundedCornerShape(50))
-                                    .background(if (summary.isOverBudget) onContainer else colors.photoGold),
-                            )
-                        }
-                        val statusText = if (summary.isOverBudget) {
-                            "${formatUsdShort(-summary.remainingUsd)} over target"
-                        } else {
-                            "${formatUsdShort(summary.remainingUsd)} left of ${formatUsdShort(summary.budgetUsd)}"
-                        }
-                        Text(
-                            text = statusText,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = onContainer.copy(alpha = 0.86f),
-                        )
-                    }
-                }
-            }
-        }
-
-        // Solo vs Shared Group Split Card
-        item(key = "group_split", contentType = "group_split") {
-            Surface(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(22.dp),
-                color = colors.mutedSurface,
-            ) {
-                Column(
-                    modifier = Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Column {
-                            Text(
-                                text = if (trip.isSharedGroup) "Shared split (${trip.members.size})" else "Solo trip expenses",
-                                style = MaterialTheme.typography.titleSmall,
-                                color = MaterialTheme.colorScheme.onSurface,
-                            )
-                            Text(
-                                text = if (trip.isSharedGroup) {
-                                    "Equal split: ${formatUsdShort(summary.perPersonShareUsd)} each"
-                                } else {
-                                    "Add friends anytime to split bills together"
-                                },
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                        IconButton(
-                            onClick = onAddMemberClick,
-                            modifier = Modifier
-                                .size(38.dp)
-                                .clip(CircleShape)
-                                .background(MaterialTheme.colorScheme.surface),
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.PersonAdd,
-                                contentDescription = "Add member",
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(19.dp),
-                            )
-                        }
-                    }
-
-                    if (trip.isSharedGroup) {
-                        summary.memberBalances.forEach { bal ->
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = bal.name,
-                                        style = MaterialTheme.typography.titleSmall,
-                                        color = MaterialTheme.colorScheme.onSurface,
-                                    )
-                                    Text(
-                                        text = "Paid ${formatUsdShort(bal.paidUsd)}",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                }
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                ) {
-                                    val netLabel = when {
-                                        bal.isSettled -> "Settled"
-                                        bal.netBalanceUsd > 0.01 -> "+${formatUsdShort(bal.netBalanceUsd)}"
-                                        else -> "-${formatUsdShort(-bal.netBalanceUsd)}"
-                                    }
-                                    Surface(
-                                        onClick = { onToggleSettled(bal.name) },
-                                        shape = RoundedCornerShape(50),
-                                        color = if (bal.isSettled) colors.freeBg else MaterialTheme.colorScheme.surface,
-                                    ) {
-                                        Row(
-                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(4.dp),
-                                        ) {
-                                            if (bal.isSettled) {
-                                                Icon(
-                                                    imageVector = Icons.Rounded.CheckCircle,
-                                                    contentDescription = null,
-                                                    tint = colors.freeText,
-                                                    modifier = Modifier.size(14.dp),
-                                                )
-                                            }
-                                            Text(
-                                                text = netLabel,
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = when {
-                                                    bal.isSettled -> colors.freeText
-                                                    bal.netBalanceUsd > 0.01 -> MaterialTheme.colorScheme.primary
-                                                    else -> MaterialTheme.colorScheme.error
-                                                },
-                                            )
-                                        }
-                                    }
-                                    if (bal.name != state.defaultMeName) {
-                                        IconButton(
-                                            onClick = { onRemoveMember(bal.name) },
-                                            modifier = Modifier.size(28.dp),
-                                        ) {
-                                            Icon(
-                                                imageVector = Icons.Rounded.Close,
-                                                contentDescription = "Remove ${bal.name}",
-                                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                modifier = Modifier.size(16.dp),
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-                        }
-
-                        if (summary.settlements.isNotEmpty()) {
-                            Surface(
-                                shape = RoundedCornerShape(14.dp),
-                                color = MaterialTheme.colorScheme.surface,
-                                modifier = Modifier.fillMaxWidth(),
-                            ) {
-                                Column(
-                                    modifier = Modifier.padding(12.dp),
-                                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                                ) {
-                                    Text(
-                                        text = "Who owes whom",
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = MaterialTheme.colorScheme.primary,
-                                    )
-                                    summary.settlements.forEach { s ->
-                                        Text(
-                                            text = "${s.fromMember} pays ${s.toMember} ${formatUsdShort(s.amountUsd)}",
-                                            style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
-                                            color = MaterialTheme.colorScheme.onSurface,
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        // Category breakdown pills
-        if (summary.categoryTotalsUsd.isNotEmpty()) {
-            item(key = "cat_totals", contentType = "cat_totals") {
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(
-                        items = summary.categoryTotalsUsd.entries.sortedByDescending { it.value },
-                        key = { "ct_${it.key.name}" },
-                        contentType = { "cat_pill" },
-                    ) { (cat, total) ->
-                        Surface(
-                            shape = RoundedCornerShape(50),
-                            color = colors.mutedSurface,
-                        ) {
-                            Text(
-                                text = "${cat.label}  ${formatUsdShort(total)}",
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onSurface,
-                            )
-                        }
-                    }
-                }
-            }
-        }
-
-        // Expense list header
-        item(key = "exp_header", contentType = "header") {
-            Text(
-                text = "Expenses (${state.expenses.size})",
-                style = MaterialTheme.typography.titleLarge,
-                color = MaterialTheme.colorScheme.onBackground,
-            )
-        }
-
-        if (state.expenses.isEmpty()) {
-            item(key = "exp_empty", contentType = "empty") {
-                EmptyStateView(
-                    icon = Icons.AutoMirrored.Rounded.ReceiptLong,
-                    title = "No expenses logged yet",
-                    body = "Log food, hotel, motorbike, or tickets in USD or Riel.",
-                    actionLabel = "Add expense",
-                    onAction = onAddExpense,
-                )
-            }
-        } else {
-            items(
-                items = state.expenses,
-                key = { "exp_${it.id}" },
-                contentType = { "expense_row" },
-            ) { expense ->
-                Surface(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable { onEditExpense(expense) },
-                    shape = RoundedCornerShape(18.dp),
-                    color = colors.mutedSurface,
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(40.dp)
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(MaterialTheme.colorScheme.surface),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Text(
-                                text = expense.category.label.take(2).uppercase(),
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.primary,
-                            )
-                        }
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = expense.title,
-                                style = MaterialTheme.typography.titleSmall,
-                                color = MaterialTheme.colorScheme.onSurface,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            val sub = buildList {
-                                add(expense.category.label)
-                                add(expense.paymentMethod.label)
-                                expense.paidBy?.let { add("by $it") }
-                                add(TripDateFormatter.formatShort(expense.expenseDateEpochDay))
-                            }.joinToString("  ")
-                            Text(
-                                text = sub,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                        Column(horizontalAlignment = Alignment.End) {
-                            Text(
-                                text = formatUsdShort(expense.amountUsd),
-                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                                color = MaterialTheme.colorScheme.onSurface,
-                            )
-                            if (expense.currency == ExpenseCurrency.KHR) {
-                                Text(
-                                    text = "${expense.originalAmount.toLong()}៛",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                        }
-                        IconButton(
-                            onClick = { onDeleteExpense(expense.id) },
-                            modifier = Modifier.size(32.dp),
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Delete,
-                                contentDescription = stringResource(R.string.action_delete),
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(18.dp),
-                            )
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun TripAreaTab(
-    state: TripDetailUiState,
-    bottomPadding: androidx.compose.ui.unit.Dp,
-    onOpenRoutesToCity: (String) -> Unit,
-    onOpenEssentials: () -> Unit,
-    onOpenPlace: (Long) -> Unit,
-    onAddPlaceToDay: (Long) -> Unit,
-) {
-    val context = LocalContext.current
-    val colors = TravelAppTheme.colors
-    val province = state.destinationProvince
-    val areaGuide = CambodiaAreaGuideData.forProvince(
-        provinceId = province?.id,
-        provinceName = province?.name ?: "Cambodia",
-    )
-    val routeCity = province?.name?.let { CambodiaRoutesData.cityForProvince(it) }
-    val localPlaces = remember(state.allPlaces, province?.id) {
-        if (province == null) state.allPlaces.take(6)
-        else state.allPlaces.filter { it.provinceId == province.id }
-    }
-
-    LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = bottomPadding),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
-    ) {
-        item(key = "area_intro", contentType = "intro") {
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(
-                    text = areaGuide.provinceName,
-                    style = MaterialTheme.typography.headlineSmall,
-                    color = MaterialTheme.colorScheme.onBackground,
-                )
-                Text(
-                    text = areaGuide.tagline,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        }
-
-        // Booking.com-style Hotels / Stays (Low -> Normal -> High)
-        item(key = "stays_header", contentType = "header") {
             Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Icon(Icons.Rounded.Hotel, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
-                    Text(
-                        text = "Hotels & stays",
-                        style = MaterialTheme.typography.titleLarge,
-                        color = MaterialTheme.colorScheme.onBackground,
-                    )
-                }
-                TextButton(
-                    onClick = {
-                        ExternalLinkHelper.openUrl(
-                            context,
-                            CambodiaAreaGuideData.agodaSearchUrl(areaGuide.provinceName),
-                        )
-                    },
-                ) {
-                    Text("Agoda")
-                    Spacer(Modifier.width(4.dp))
-                    Icon(Icons.AutoMirrored.Rounded.OpenInNew, null, modifier = Modifier.size(15.dp))
-                }
-            }
-        }
-
-        items(
-            items = areaGuide.stays,
-            key = { "stay_${it.name}" },
-            contentType = { "stay_card" },
-        ) { stay ->
-            Surface(
-                onClick = {
-                    ExternalLinkHelper.openUrl(
-                        context,
-                        CambodiaAreaGuideData.agodaSearchUrl("${stay.name} ${areaGuide.provinceName}"),
-                    )
-                },
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(18.dp),
-                color = colors.mutedSurface,
-            ) {
-                Column(
-                    modifier = Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(5.dp),
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            text = stay.name,
-                            style = MaterialTheme.typography.titleSmall,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            modifier = Modifier.weight(1f),
-                        )
-                        Surface(
-                            shape = RoundedCornerShape(50),
-                            color = MaterialTheme.colorScheme.surface,
-                        ) {
-                            Text(
-                                text = stay.tier.subtitle,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.primary,
-                            )
-                        }
-                    }
-                    Text(
-                        text = stay.priceRangeUsd,
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.primary,
-                    )
-                    Text(
-                        text = stay.note,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
-        }
-
-        // Local Food Highlights
-        item(key = "food_card", contentType = "food_card") {
-            Surface(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(20.dp),
-                color = colors.mutedSurface,
-            ) {
-                Column(
-                    modifier = Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Icon(Icons.Rounded.Restaurant, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
-                        Text(
-                            text = "Local food to try",
-                            style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.onSurface,
-                        )
-                    }
-                    areaGuide.localFoodHighlights.forEach { dish ->
-                        Text(
-                            text = dish,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                }
-            }
-        }
-
-        // Motorbike Rental & Transport links
-        item(key = "transport_card", contentType = "transport_card") {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Surface(
-                    onClick = onOpenEssentials,
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(18.dp),
-                    color = colors.localBg,
-                ) {
-                    Row(
-                        modifier = Modifier.padding(16.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        Icon(Icons.Rounded.TwoWheeler, null, tint = colors.localText, modifier = Modifier.size(22.dp))
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "Rent a motorbike",
-                                style = MaterialTheme.typography.titleSmall,
-                                color = MaterialTheme.colorScheme.onSurface,
-                            )
-                            Text(
-                                text = areaGuide.motorbikeRateNote,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                        Icon(Icons.AutoMirrored.Rounded.ArrowForward, null, tint = colors.localText, modifier = Modifier.size(18.dp))
-                    }
-                }
-                if (routeCity != null && !routeCity.equals("Phnom Penh", ignoreCase = true)) {
-                    Surface(
-                        onClick = { onOpenRoutesToCity(routeCity) },
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(18.dp),
-                        color = colors.mutedSurface,
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(16.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        ) {
-                            Icon(Icons.Rounded.Route, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(22.dp))
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = "Routes to $routeCity",
-                                    style = MaterialTheme.typography.titleSmall,
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                )
-                                Text(
-                                    text = "Bus, minivan, motorbike, and taxi options",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                            Icon(Icons.AutoMirrored.Rounded.ArrowForward, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
-                        }
-                    }
-                }
-            }
-        }
-
-        // Local places in this province with 1-tap add
-        if (localPlaces.isNotEmpty()) {
-            item(key = "local_places_hdr", contentType = "header") {
                 Text(
-                    text = "Top places in ${areaGuide.provinceName}",
-                    style = MaterialTheme.typography.titleLarge,
-                    color = MaterialTheme.colorScheme.onBackground,
+                    text = rec.place.provinceName,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = colors.onPhoto.copy(alpha = 0.86f),
+                    maxLines = 1,
                 )
-            }
-            items(
-                items = localPlaces,
-                key = { "loc_${it.id}" },
-                contentType = { "local_place" },
-            ) { place ->
-                Surface(
+                val isFree = rec.place.visitorPriceUsd <= 0.0
+                Box(
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable { onOpenPlace(place.id) },
-                    shape = RoundedCornerShape(18.dp),
-                    color = colors.mutedSurface,
+                        .clip(RoundedCornerShape(50))
+                        .background(if (isFree) colors.freeText.copy(alpha = 0.85f) else colors.coral.copy(alpha = 0.90f))
+                        .padding(horizontal = 7.dp, vertical = 2.dp),
                 ) {
-                    Row(
-                        modifier = Modifier.padding(10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        PlaceHeroBanner(
-                            placeId = place.id,
-                            category = place.category,
-                            imageUri = place.imageUri,
-                            contentDescription = place.name,
-                            iconSize = 24.dp,
-                            modifier = Modifier
-                                .size(56.dp)
-                                .clip(RoundedCornerShape(12.dp)),
-                        )
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = place.name,
-                                style = MaterialTheme.typography.titleSmall,
-                                color = MaterialTheme.colorScheme.onSurface,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            Text(
-                                text = "${place.category.label}   ${CurrencyFormatter.formatUsd(place.visitorPriceUsd)}",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                        TextButton(onClick = { onAddPlaceToDay(place.id) }) {
-                            Text("+ Day ${state.selectedDay}")
-                        }
-                    }
+                    Text(
+                        text = if (isFree) "Free" else formatUsdShort(rec.place.visitorPriceUsd),
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
+                        ),
+                        color = colors.onPhoto,
+                        maxLines = 1,
+                    )
                 }
             }
         }

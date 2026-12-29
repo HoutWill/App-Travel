@@ -7,6 +7,8 @@ import androidx.navigation.toRoute
 import com.example.travelapp.core.navigation.ExploreRoute
 import com.example.travelapp.domain.model.PlaceCategory
 import com.example.travelapp.domain.model.PlaceFilterCriteria
+import com.example.travelapp.domain.model.PlaceSortOption
+import com.example.travelapp.domain.model.PriceFilter
 import com.example.travelapp.domain.model.TravelerMode
 import com.example.travelapp.domain.usecase.place.GetPlacesUseCase
 import com.example.travelapp.domain.usecase.place.GetRecommendedPlacesUseCase
@@ -59,8 +61,10 @@ class ExploreViewModel @Inject constructor(
             userRole = prefs.userRole,
             showKhrPrimary = prefs.showKhrPrimary,
             currentUserName = prefs.currentUserName.takeIf { prefs.isSignedIn },
+            savedCount = allPlaces.count { it.isFavorite },
             criteria = criteria,
             provinces = provinces,
+            allPlaces = allPlaces,
             recommendedPlaces = recommended,
             places = filtered,
             isFilterSheetOpen = sheetOpen,
@@ -77,6 +81,27 @@ class ExploreViewModel @Inject constructor(
 
     fun onCategorySelect(category: PlaceCategory?) {
         criteriaFlow.update { it.copy(category = category) }
+    }
+
+    fun onSortSelect(sort: PlaceSortOption) {
+        criteriaFlow.update { it.copy(sortBy = sort) }
+    }
+
+    fun onPriceFilterSelect(priceFilter: PriceFilter) {
+        criteriaFlow.update { it.copy(priceFilter = priceFilter) }
+    }
+
+    fun onProvinceSelect(provinceId: Long?) {
+        criteriaFlow.update { it.copy(provinceId = provinceId) }
+    }
+
+    fun onMinRatingSelect(minRating: Double?) {
+        criteriaFlow.update { it.copy(minRating = minRating) }
+    }
+
+    fun countMatching(draft: PlaceFilterCriteria): Int {
+        val current = uiState.value
+        return getPlacesUseCase.filter(current.allPlaces, draft, current.travelerMode).size
     }
 
     fun onApplyFilters(criteria: PlaceFilterCriteria) {

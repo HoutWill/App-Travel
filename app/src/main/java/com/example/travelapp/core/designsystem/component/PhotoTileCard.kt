@@ -1,10 +1,10 @@
 package com.example.travelapp.core.designsystem.component
 
 import androidx.annotation.DrawableRes
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import coil3.compose.AsyncImage
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -50,16 +50,17 @@ fun PhotoActionCard(
     subtitle: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    height: Dp = 118.dp,
 ) {
     val colors = TravelAppTheme.colors
     Box(
         modifier = modifier
-            .height(118.dp)
+            .height(height)
             .clip(RoundedCornerShape(22.dp))
             .clickable(onClick = onClick),
     ) {
-        Image(
-            painter = painterResource(id = imageRes),
+        AsyncImage(
+            model = imageRes,
             contentDescription = title,
             contentScale = ContentScale.Crop,
             modifier = Modifier.fillMaxSize(),
@@ -132,6 +133,7 @@ fun ShortcutIconTile(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     highlighted: Boolean = false,
+    tileSize: Dp = 56.dp,
 ) {
     val colors = TravelAppTheme.colors
     val containerColor = if (highlighted) {
@@ -157,26 +159,27 @@ fun ShortcutIconTile(
     ) {
         Box(
             modifier = Modifier
-                .size(56.dp)
-                .clip(RoundedCornerShape(18.dp))
+                .size(tileSize)
+                .clip(RoundedCornerShape(16.dp))
                 .background(containerColor)
-                .border(1.dp, borderColor, RoundedCornerShape(18.dp)),
+                .border(1.dp, borderColor, RoundedCornerShape(16.dp)),
             contentAlignment = Alignment.Center,
         ) {
             Icon(
                 imageVector = icon,
                 contentDescription = label,
                 tint = tint,
-                modifier = Modifier.size(23.dp),
+                modifier = Modifier.size(22.dp),
             )
         }
-        Spacer(Modifier.height(7.dp))
+        Spacer(Modifier.height(6.dp))
         Text(
             text = label,
             style = MaterialTheme.typography.labelSmall,
             color = if (highlighted) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = 1,
             softWrap = false,
+            overflow = TextOverflow.Ellipsis,
         )
     }
 }
@@ -203,8 +206,8 @@ fun PhotoTileCard(
             .clip(RoundedCornerShape(cornerRadius))
             .clickable(onClick = onClick),
     ) {
-        Image(
-            painter = painterResource(id = imageRes),
+        AsyncImage(
+            model = imageRes,
             contentDescription = title,
             contentScale = ContentScale.Crop,
             modifier = Modifier.fillMaxSize(),
@@ -265,8 +268,8 @@ fun FeaturedSpotlightCard(
             .clip(RoundedCornerShape(24.dp))
             .clickable(onClick = onClick),
     ) {
-        Image(
-            painter = painterResource(id = imageRes),
+        AsyncImage(
+            model = imageRes,
             contentDescription = title,
             contentScale = ContentScale.Crop,
             modifier = Modifier.fillMaxSize(),

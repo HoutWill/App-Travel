@@ -21,6 +21,9 @@ data object MapRoute
 data object SavedRoute
 
 @Serializable
+data object SettingsRoute
+
+@Serializable
 data class RoutesRoute(
     val initialToCity: String? = null,
 )
@@ -75,3 +78,17 @@ data object CalendarRoute
 
 @Serializable
 data object SocialRoute
+
+@Serializable
+data class HistoryRoute(
+    val initialProvinceId: Long? = null,
+)
+
+@Serializable
+data object FoodRoute
+
+@Serializable
+data object TipsRoute
+
+@Serializable
+data object PlatformsRoute

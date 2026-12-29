@@ -2,14 +2,14 @@ package com.example.travelapp.core.navigation
 
 import androidx.annotation.StringRes
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Map
 import androidx.compose.material.icons.outlined.Search
-import androidx.compose.material.icons.rounded.Bookmark
+import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Map
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.ui.graphics.vector.ImageVector
 import com.example.travelapp.R
 
@@ -37,10 +37,10 @@ enum class BottomNavItem(
         unselectedIcon = Icons.Outlined.Map,
         route = MapRoute,
     ),
-    SAVED(
-        labelRes = R.string.nav_saved,
-        selectedIcon = Icons.Rounded.Bookmark,
-        unselectedIcon = Icons.Outlined.BookmarkBorder,
-        route = SavedRoute,
+    SETTINGS(
+        labelRes = R.string.nav_settings,
+        selectedIcon = Icons.Rounded.Settings,
+        unselectedIcon = Icons.Outlined.Settings,
+        route = SettingsRoute,
     ),
 }

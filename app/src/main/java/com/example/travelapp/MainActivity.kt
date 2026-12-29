@@ -9,12 +9,21 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.unit.Density
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.travelapp.core.common.CurrencyFormatter
+import com.example.travelapp.core.common.DistanceFormatter
+import com.example.travelapp.core.i18n.LocalAppLanguage
+import com.example.travelapp.core.i18n.createLocalizedResources
 import com.example.travelapp.core.designsystem.theme.TravelAppTheme
 import com.example.travelapp.core.navigation.TravelNavHost
 import com.example.travelapp.domain.model.ThemeMode
@@ -51,6 +60,9 @@ class MainActivity : ComponentActivity() {
                 .collectAsStateWithLifecycle(initialValue = null)
             val prefs = prefsOrNull ?: UserPreferences()
 
+            CurrencyFormatter.activeKhrRate = prefs.khrRate.toDouble()
+            DistanceFormatter.useMiles = prefs.useMiles
+
             val darkTheme = when (prefs.themeMode) {
                 ThemeMode.SYSTEM -> isSystemInDarkTheme()
                 ThemeMode.LIGHT -> false
@@ -70,20 +82,41 @@ class MainActivity : ComponentActivity() {
             }
 
             var isReplayingIntro by rememberSaveable { mutableStateOf(false) }
+            val baseDensity = LocalDensity.current
+            val zoomFactor = prefs.displayZoom.coerceIn(0.85f, 1.25f)
+            val fontMultiplier = if (prefs.largeTextEnabled) 1.15f else 1f
+            val appDensity = if (zoomFactor != 1f || fontMultiplier != 1f) {
+                Density(
+                    density = baseDensity.density * zoomFactor,
+                    fontScale = baseDensity.fontScale * fontMultiplier,
+                )
+            } else {
+                baseDensity
+            }
+            val localizedResources = remember(prefs.appLanguage) {
+                createLocalizedResources(this@MainActivity, prefs.appLanguage)
+            }
 
-            TravelAppTheme(darkTheme = darkTheme) {
-                val loadedPrefs = prefsOrNull
-                if (loadedPrefs != null) {
-                    if (!loadedPrefs.hasSeenIntro || isReplayingIntro) {
-                        IntroScreen(
-                            onFinish = { isReplayingIntro = false },
-                        )
-                    } else {
-                        TravelNavHost(
-                            onReplayIntro = { isReplayingIntro = true },
-                            openAddExpenseRequested = pendingShortcutAction == ACTION_ADD_EXPENSE,
-                            onConsumeShortcut = { pendingShortcutAction = null },
-                        )
+            CompositionLocalProvider(
+                LocalDensity provides appDensity,
+                LocalResources provides localizedResources,
+                LocalAppLanguage provides prefs.appLanguage,
+            ) {
+                TravelAppTheme(darkTheme = darkTheme) {
+                    val loadedPrefs = prefsOrNull
+                    if (loadedPrefs != null) {
+                        if (!loadedPrefs.hasSeenIntro || isReplayingIntro) {
+                            IntroScreen(
+                                onFinish = { isReplayingIntro = false },
+                            )
+                        } else {
+                            TravelNavHost(
+                                onReplayIntro = { isReplayingIntro = true },
+                                openAddExpenseRequested = pendingShortcutAction == ACTION_ADD_EXPENSE,
+                                onConsumeShortcut = { pendingShortcutAction = null },
+                                defaultStartCity = prefs.defaultStartCity,
+                            )
+                        }
                     }
                 }
             }

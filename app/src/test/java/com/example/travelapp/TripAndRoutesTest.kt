@@ -110,4 +110,31 @@ class TripAndRoutesTest {
         assertEquals("Phnom Penh", reverse?.toCity)
         assertNull(same)
     }
+
+    @Test
+    fun transferRouteAndBudgetEstimatorWork() {
+        val transfer = CambodiaRoutesData.findRoute("Siem Reap", "Kampot")
+        assertNotNull(transfer)
+        assertTrue(transfer!!.isTransfer)
+        assertEquals("Phnom Penh", transfer.viaCity)
+        assertEquals(2, transfer.legSummaries.size)
+        assertEquals(470, transfer.distanceKm)
+
+        val direct = CambodiaRoutesData.findRoute("Phnom Penh", "Siem Reap")!!
+        val bus = direct.options.first { it.mode.label == "Normal Bus" }
+        val sleeper = direct.options.first { it.mode.label == "Sleeper Bus" }
+        val van = direct.options.first { it.mode.label == "Express Van" }
+        val taxi = direct.options.first { it.mode.label == "Private Taxi" }
+
+        assertTrue(sleeper.minPriceUsd > bus.minPriceUsd)
+        assertTrue(van.durationMinutes < bus.durationMinutes)
+
+        // Bus is per-person; Low tier uses minPrice ($11)
+        assertEquals(22.0, CambodiaRoutesData.estimateTotalCostUsd(bus, people = 2, roundTrip = false, budgetTierIndex = 0), 0.01)
+        assertEquals(44.0, CambodiaRoutesData.estimateTotalCostUsd(bus, people = 2, roundTrip = true, budgetTierIndex = 0), 0.01)
+
+        // Taxi is up to 4 people per car; 4 people = 1 car ($75), 5 people = 2 cars ($150)
+        assertEquals(75.0, CambodiaRoutesData.estimateTotalCostUsd(taxi, people = 4, roundTrip = false, budgetTierIndex = 0), 0.01)
+        assertEquals(150.0, CambodiaRoutesData.estimateTotalCostUsd(taxi, people = 5, roundTrip = false, budgetTierIndex = 0), 0.01)
+    }
 }

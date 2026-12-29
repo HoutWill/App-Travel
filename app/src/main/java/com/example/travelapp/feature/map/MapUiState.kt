@@ -13,7 +13,10 @@ data class MapPinPoint(
 )
 
 data class MapUiState(
+    val query: String = "",
+    val savedOnly: Boolean = false,
     val places: List<Place> = emptyList(),
+    val searchSuggestions: List<Place> = emptyList(),
     val provinces: List<Province> = emptyList(),
     val selectedCategory: PlaceCategory? = null,
     val selectedProvince: Province? = null,
@@ -23,4 +26,5 @@ data class MapUiState(
     val themeMode: ThemeMode = ThemeMode.DARK,
     val userRole: UserRole = UserRole.USER,
     val showKhrPrimary: Boolean = false,
+    val offlineMapCache: Boolean = true,
 )

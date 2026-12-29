@@ -65,6 +65,7 @@ import com.example.travelapp.core.designsystem.component.AppOutlinedButton
 import com.example.travelapp.core.designsystem.component.AppTopBar
 import com.example.travelapp.core.designsystem.component.SegmentedToggle
 import com.example.travelapp.core.designsystem.theme.TravelAppTheme
+import com.example.travelapp.core.i18n.tr
 import com.example.travelapp.domain.model.UserAccount
 import com.example.travelapp.domain.model.UserRole
 
@@ -82,7 +83,11 @@ fun ProfileScreen(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             AppTopBar(
-                title = if (state.currentUser != null) "Profile" else "Account",
+                title = if (state.currentUser != null) {
+                    tr("Profile", "ប្រវត្តិរូប", "个人主页")
+                } else {
+                    tr("Account", "គណនី", "账号")
+                },
                 onBack = onBack,
             )
         },
@@ -175,22 +180,32 @@ private fun AuthFormContent(
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             Text(
-                text = if (mode == AuthMode.SIGN_IN) "Welcome back" else "Create account",
+                text = if (mode == AuthMode.SIGN_IN) {
+                    tr("Welcome back", "សូមស្វាគមន៍ត្រឡប់មកវិញ", "欢迎回来")
+                } else {
+                    tr("Create account", "បង្កើតគណនី", "创建账号")
+                },
                 style = MaterialTheme.typography.headlineSmall,
                 color = MaterialTheme.colorScheme.onBackground,
             )
             Text(
-                text = "Saved offline on this device. No internet needed.",
+                text = tr(
+                    "Saved offline on this device. No internet needed.",
+                    "រក្សាទុកក្នុងឧបករណ៍នេះ។ មិនត្រូវការអ៊ីនធឺណិតទេ។",
+                    "离线保存在本机，无需联网即可使用。",
+                ),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center,
             )
         }
 
+        val signInLabel = tr("Sign in", "ចូលគណនី", "登录")
+        val signUpLabel = tr("Create account", "បង្កើតគណនី", "注册")
         SegmentedToggle(
             options = AuthMode.entries,
             selected = mode,
-            labelOf = { it.label },
+            labelOf = { if (it == AuthMode.SIGN_IN) signInLabel else signUpLabel },
             onSelect = onModeChange,
             expandOptions = true,
             modifier = Modifier.fillMaxWidth(),
@@ -212,7 +227,7 @@ private fun AuthFormContent(
                             name = it
                             onClearError()
                         },
-                        label = "Full name",
+                        label = tr("Full name", "ឈ្មោះពេញ", "姓名"),
                         keyboardOptions = KeyboardOptions(
                             keyboardType = KeyboardType.Text,
                             imeAction = ImeAction.Next,
@@ -226,7 +241,7 @@ private fun AuthFormContent(
                         email = it
                         onClearError()
                     },
-                    label = "Email",
+                    label = tr("Email", "អ៊ីមែល", "邮箱"),
                     keyboardOptions = KeyboardOptions(
                         keyboardType = KeyboardType.Email,
                         imeAction = ImeAction.Next,
@@ -239,7 +254,7 @@ private fun AuthFormContent(
                         password = it
                         onClearError()
                     },
-                    label = { Text("Password") },
+                    label = { Text(tr("Password", "ពាក្យសម្ងាត់", "密码")) },
                     singleLine = true,
                     visualTransformation = if (passwordVisible) {
                         VisualTransformation.None
@@ -282,7 +297,13 @@ private fun AuthFormContent(
 
                 Spacer(Modifier.height(4.dp))
                 AppButton(
-                    text = if (isSubmitting) "Please wait..." else mode.label,
+                    text = if (isSubmitting) {
+                        tr("Please wait...", "សូមរង់ចាំ...", "请稍候...")
+                    } else if (mode == AuthMode.SIGN_IN) {
+                        signInLabel
+                    } else {
+                        signUpLabel
+                    },
                     enabled = !isSubmitting,
                     onClick = {
                         if (mode == AuthMode.SIGN_IN) {
@@ -297,7 +318,7 @@ private fun AuthFormContent(
 
         TextButton(onClick = onContinueAsGuest) {
             Text(
-                text = "Continue as guest",
+                text = tr("Continue as guest", "បន្តជាភ្ញៀវ", "以游客身份继续"),
                 style = MaterialTheme.typography.labelLarge,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -404,20 +425,20 @@ private fun SignedInProfileContent(
             ) {
                 ProfileShortcutRow(
                     icon = Icons.Rounded.CalendarMonth,
-                    title = "Trips",
-                    subtitle = "View your day plans",
+                    title = tr("Trips", "ដំណើរកម្សាន្ត", "行程"),
+                    subtitle = tr("View your day plans", "មើលផែនការប្រចាំថ្ងៃរបស់អ្នក", "查看你的每日行程"),
                     onClick = onOpenTrips,
                 )
                 ProfileShortcutRow(
                     icon = Icons.Rounded.Route,
-                    title = "Routes",
-                    subtitle = "Bus and taxi guide",
+                    title = tr("Routes", "ផ្លូវធ្វើដំណើរ", "交通路线"),
+                    subtitle = tr("Bus and taxi guide", "មគ្គុទ្ទេសក៍ឡានក្រុង និងតាក់ស៊ី", "巴士与包车出行指南"),
                     onClick = onOpenRoutes,
                 )
                 ProfileShortcutRow(
                     icon = Icons.Rounded.BookmarkBorder,
-                    title = "Saved",
-                    subtitle = "Favorites and settings",
+                    title = stringResource(R.string.nav_saved),
+                    subtitle = tr("Saved places", "ទីកន្លែងដែលបានរក្សាទុក", "我收藏的地点"),
                     onClick = onOpenSaved,
                 )
             }
@@ -425,7 +446,7 @@ private fun SignedInProfileContent(
 
         Spacer(Modifier.height(4.dp))
         AppOutlinedButton(
-            text = "Sign out",
+            text = tr("Sign out", "ចាកចេញ", "退出登录"),
             icon = Icons.AutoMirrored.Rounded.Logout,
             onClick = onSignOut,
             isDanger = true,

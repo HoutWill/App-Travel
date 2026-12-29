@@ -54,6 +54,7 @@ import com.example.travelapp.core.common.TripDateFormatter
 import com.example.travelapp.core.designsystem.component.AppButton
 import com.example.travelapp.core.designsystem.component.AppTopBar
 import com.example.travelapp.core.designsystem.theme.TravelAppTheme
+import com.example.travelapp.core.i18n.tr
 import com.example.travelapp.domain.model.Trip
 
 private data class CambodiaFestival(
@@ -73,10 +74,23 @@ private val CAMBODIA_FESTIVALS = listOf(
     CambodiaFestival(10, 23, 25, "Water Festival (Bon Om Touk)", "Boat races on Tonle Sap river & evening fireworks."),
 )
 
+@Composable
 private fun seasonForMonth(monthZeroBased: Int): Pair<String, String> = when (monthZeroBased) {
-    10, 11, 0, 1 -> "Cool & Dry Season" to "Best all-round weather for Khnang Phsa, Angkor & islands"
-    2, 3, 4 -> "Warm & Sunny Season" to "Clear coastal water; hike early morning or visit beaches"
-    else -> "Green & Lush Season" to "Misty mountain clouds, full waterfalls & fewer crowds"
+    10, 11, 0, 1 -> tr("Cool & Dry Season", "រដូវប្រាំងត្រជាក់", "凉爽旱季") to tr(
+        "Best all-round weather for Khnang Phsa, Angkor & islands",
+        "អាកាសធាតុល្អបំផុតសម្រាប់ខ្នងផ្សារ អង្គរ និងកោះ",
+        "游览克农萨山、吴哥和海岛的最佳天气",
+    )
+    2, 3, 4 -> tr("Warm & Sunny Season", "រដូវក្តៅមានពន្លឺថ្ងៃ", "晴热季节") to tr(
+        "Clear coastal water; hike early morning or visit beaches",
+        "ទឹកសមុទ្រថ្លា ល្អសម្រាប់ឡើងភ្នំពេលព្រឹក ឬលេងឆ្នេរ",
+        "海水清澈，适合清晨徒步或海滩度假",
+    )
+    else -> tr("Green & Lush Season", "រដូវវស្សាខៀវស្រងាត់", "翠绿雨季") to tr(
+        "Misty mountain clouds, full waterfalls & fewer crowds",
+        "ពពកលើភ្នំ ទឹកជ្រោះពេញទឹក និងមិនសូវមានមនុស្សច្រើន",
+        "山间云雾缭绕、瀑布丰沛且游人更少",
+    )
 }
 
 @Composable
@@ -105,7 +119,7 @@ fun CalendarScreen(
     val monthLabel = remember(displayYear, displayMonth) {
         TripDateFormatter.monthTitle(displayYear, displayMonth)
     }
-    val (seasonTitle, seasonNote) = remember(displayMonth) { seasonForMonth(displayMonth) }
+    val (seasonTitle, seasonNote) = seasonForMonth(displayMonth)
 
     val tripsOnSelectedDay = remember(state.trips, selectedEpochDay) {
         state.trips.filter { trip ->
@@ -125,7 +139,7 @@ fun CalendarScreen(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             AppTopBar(
-                title = "Calendar",
+                title = tr("Calendar", "ប្រតិទិន", "日历"),
                 onBack = onBack,
                 actions = {
                     TextButton(
@@ -136,7 +150,7 @@ fun CalendarScreen(
                         },
                     ) {
                         Text(
-                            text = "Today",
+                            text = tr("Today", "ថ្ងៃនេះ", "今天"),
                             style = MaterialTheme.typography.labelLarge,
                             color = MaterialTheme.colorScheme.primary,
                         )
@@ -255,8 +269,17 @@ fun CalendarScreen(
                         }
 
                         // Weekday headers
+                        val weekDays = listOf(
+                            tr("Sun", "អា", "日"),
+                            tr("Mon", "ច", "一"),
+                            tr("Tue", "អ", "二"),
+                            tr("Wed", "ព", "三"),
+                            tr("Thu", "ព្រ", "四"),
+                            tr("Fri", "សុ", "五"),
+                            tr("Sat", "ស", "六"),
+                        )
                         Row(modifier = Modifier.fillMaxWidth()) {
-                            listOf("Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat").forEach { dayName ->
+                            weekDays.forEach { dayName ->
                                 Text(
                                     text = dayName,
                                     style = MaterialTheme.typography.labelSmall,

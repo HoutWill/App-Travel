@@ -3,44 +3,65 @@
     xmlns:aapt="http://schemas.android.com/aapt"
     android:width="48dp"
     android:height="48dp"
-    android:viewportWidth="48"
-    android:viewportHeight="48">
-    <!-- Ocean & Coral rounded badge -->
-    <path android:pathData="M12,0L36,0A12,12 0 0,1 48,12L48,36A12,12 0 0,1 36,48L12,48A12,12 0 0,1 0,36L0,12A12,12 0 0,1 12,0Z">
-        <aapt:attr name="android:fillColor">
-            <gradient
-                android:endX="24"
-                android:endY="48"
-                android:startX="24"
-                android:startY="0"
-                android:type="linear">
-                <item
-                    android:color="#FF09111C"
-                    android:offset="0" />
-                <item
-                    android:color="#FF0E7490"
-                    android:offset="1" />
-            </gradient>
-        </aapt:attr>
-    </path>
+    android:viewportWidth="108"
+    android:viewportHeight="108">
 
-    <!-- Sunset Coral sunrise disc -->
+    <!-- Crisp light rounded squircle background -->
     <path
-        android:fillColor="#FFFB923C"
-        android:pathData="M24,11a6,6 0 1,0 0.01,0z" />
+        android:fillColor="#FFF8FAFC"
+        android:pathData="M26,0L82,0A26,26 0 0,1 108,26L108,82A26,26 0 0,1 82,108L26,108A26,26 0 0,1 0,82L0,26A26,26 0 0,1 26,0Z" />
 
-    <!-- Electric Teal distant ridge -->
-    <path
-        android:fillColor="#FF2DD4BF"
-        android:pathData="M7,33L17,20L24,28L31,18L41,33Z" />
+    <!-- Slightly enlarged Fibonacci emblem (1.12x) for crisp top-bar readability -->
+    <group
+        android:pivotX="54"
+        android:pivotY="54"
+        android:scaleX="1.12"
+        android:scaleY="1.12">
 
-    <!-- Crisp white foreground peak -->
-    <path
-        android:fillColor="#FFFFFFFF"
-        android:pathData="M7,34L16,23L22,30L30,21L41,34L41,36Q24,40 7,36Z" />
+        <!-- Emerald-to-Mint Fibonacci crescent (R_out=34, R_in=30, d=9, max thick=13) -->
+        <path android:pathData="M47.17,87.31 A34.00,34.00 0 1,1 87.31,47.17 A30.00,30.00 0 1,0 47.17,87.31 Z">
+            <aapt:attr name="android:fillColor">
+                <gradient
+                    android:endX="20"
+                    android:endY="20"
+                    android:startX="88"
+                    android:startY="88"
+                    android:type="linear">
+                    <item
+                        android:color="#FF059669"
+                        android:offset="0" />
+                    <item
+                        android:color="#FF2DD4A0"
+                        android:offset="1" />
+                </gradient>
+            </aapt:attr>
+        </path>
 
-    <!-- Deep Ocean trail curve -->
-    <path
-        android:fillColor="#FF0E7490"
-        android:pathData="M23.5,29.5C22.5,31.5 25,32.5 23,35L26,35C28,32.5 24.8,31.5 25.4,29.5Z" />
+        <!-- Ocean-to-Sky Fibonacci crescent (exact 180-deg twin) -->
+        <path android:pathData="M60.83,20.69 A34.00,34.00 0 1,1 20.69,60.83 A30.00,30.00 0 1,0 60.83,20.69 Z">
+            <aapt:attr name="android:fillColor">
+                <gradient
+                    android:endX="88"
+                    android:endY="88"
+                    android:startX="20"
+                    android:startY="20"
+                    android:type="linear">
+                    <item
+                        android:color="#FF0284C7"
+                        android:offset="0" />
+                    <item
+                        android:color="#FF38BDF8"
+                        android:offset="1" />
+                </gradient>
+            </aapt:attr>
+        </path>
+
+        <!-- Split-tone NE compass needle (Tov Na = where to go) -->
+        <path
+            android:fillColor="#FF09202E"
+            android:pathData="M64.78,43.22 L50.78,57.22 L41.45,53.82 Z" />
+        <path
+            android:fillColor="#FF0E7490"
+            android:pathData="M64.78,43.22 L54.18,66.55 L50.78,57.22 Z" />
+    </group>
 </vector>

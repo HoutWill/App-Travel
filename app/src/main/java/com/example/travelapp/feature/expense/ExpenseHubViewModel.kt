@@ -34,14 +34,22 @@ import javax.inject.Inject
 
 enum class ExpenseHubTab(val label: String) {
     TRACKER("Tracker"),
+    HISTORY("History"),
     ESTIMATOR("Estimator"),
 }
+
+data class ExpenseHistoryEntry(
+    val expense: TripExpense,
+    val tripTitle: String,
+    val tripId: Long,
+)
 
 data class ExpenseHubUiState(
     val selectedTab: ExpenseHubTab = ExpenseHubTab.TRACKER,
     val trips: List<Trip> = emptyList(),
     val selectedTrip: Trip? = null,
     val expenses: List<TripExpense> = emptyList(),
+    val allHistory: List<ExpenseHistoryEntry> = emptyList(),
     val splitSummary: TripSplitSummary? = null,
     val defaultMeName: String = "Me",
     val showExpenseSheet: Boolean = false,
@@ -89,12 +97,40 @@ class ExpenseHubViewModel @Inject constructor(
         if (activeTrip == null) flowOf(emptyList()) else getTripExpensesUseCase(activeTrip.id)
     }
 
+    private val allHistoryFlow = getTripsUseCase.observeAll().flatMapLatest { trips ->
+        if (trips.isEmpty()) {
+            flowOf(emptyList())
+        } else {
+            val tripFlows = trips.map { trip ->
+                getTripExpensesUseCase(trip.id).let { flow ->
+                    combine(flowOf(trip), flow) { t, list ->
+                        list.map { exp ->
+                            ExpenseHistoryEntry(
+                                expense = exp,
+                                tripTitle = t.title,
+                                tripId = t.id,
+                            )
+                        }
+                    }
+                }
+            }
+            combine(tripFlows) { arrays ->
+                arrays.flatMap { it }
+                    .sortedWith(
+                        compareByDescending<ExpenseHistoryEntry> { it.expense.expenseDateEpochDay }
+                            .thenByDescending { it.expense.id },
+                    )
+            }
+        }
+    }
+
     val uiState: StateFlow<ExpenseHubUiState> = combine(
         selectedTripFlow,
         expensesFlow,
+        allHistoryFlow,
         getUserPreferencesUseCase(),
         local,
-    ) { (trips, activeTrip), expenses, prefs, st ->
+    ) { (trips, activeTrip), expenses, history, prefs, st ->
         val summary = activeTrip?.let { tripSplitCalculator.calculate(it, expenses) }
         val meName = prefs.currentUserName.ifBlank { prefs.defaultAuthorName }.ifBlank { "Me" }
         ExpenseHubUiState(
@@ -102,6 +138,7 @@ class ExpenseHubViewModel @Inject constructor(
             trips = trips,
             selectedTrip = activeTrip,
             expenses = expenses,
+            allHistory = history,
             splitSummary = summary,
             defaultMeName = meName,
             showExpenseSheet = st.showExpenseSheet,
@@ -124,7 +161,10 @@ class ExpenseHubViewModel @Inject constructor(
         local.update { it.copy(selectedTripId = tripId) }
     }
 
-    fun onCreateQuickWallet() {
+    fun onCreateQuickWallet(
+        initialTitle: String = "",
+        initialCategory: TripExpenseCategory = TripExpenseCategory.FOOD,
+    ) {
         viewModelScope.launch {
             val me = uiState.value.defaultMeName
             addTripUseCase(
@@ -137,7 +177,16 @@ class ExpenseHubViewModel @Inject constructor(
                 budgetUsd = 200.0,
                 members = listOf(me),
             ).onSuccess { newId ->
-                local.update { it.copy(selectedTripId = newId, showExpenseSheet = true, editingExpense = null, expenseError = null) }
+                local.update {
+                    it.copy(
+                        selectedTripId = newId,
+                        showExpenseSheet = true,
+                        editingExpense = null,
+                        expenseError = null,
+                        quickAddTitle = initialTitle,
+                        quickAddCategory = initialCategory,
+                    )
+                }
             }
         }
     }
@@ -160,7 +209,7 @@ class ExpenseHubViewModel @Inject constructor(
 
     fun onOpenAddExpenseWithShortcut(label: String, category: TripExpenseCategory) {
         if (uiState.value.selectedTrip == null) {
-            onCreateQuickWallet()
+            onCreateQuickWallet(initialTitle = label, initialCategory = category)
             return
         }
         local.update {

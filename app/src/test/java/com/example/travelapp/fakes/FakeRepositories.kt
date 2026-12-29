@@ -1,5 +1,6 @@
 package com.example.travelapp.fakes
 
+import com.example.travelapp.domain.model.AppLanguage
 import com.example.travelapp.domain.model.Place
 import com.example.travelapp.domain.model.Province
 import com.example.travelapp.domain.model.Review
@@ -89,6 +90,10 @@ class FakePreferencesRepository(
         prefsFlow.value = prefsFlow.value.copy(themeMode = mode)
     }
 
+    override suspend fun setAppLanguage(language: AppLanguage) {
+        prefsFlow.value = prefsFlow.value.copy(appLanguage = language)
+    }
+
     override suspend fun setUserRole(role: UserRole) {
         prefsFlow.value = prefsFlow.value.copy(userRole = role)
     }
@@ -101,7 +106,47 @@ class FakePreferencesRepository(
         prefsFlow.value = prefsFlow.value.copy(showKhrPrimary = showKhr)
     }
 
+    override suspend fun setKhrRate(rate: Int) {
+        prefsFlow.value = prefsFlow.value.copy(khrRate = rate)
+    }
+
+    override suspend fun setLargeTextEnabled(enabled: Boolean) {
+        prefsFlow.value = prefsFlow.value.copy(largeTextEnabled = enabled)
+    }
+
+    override suspend fun setDisplayZoom(zoom: Float) {
+        prefsFlow.value = prefsFlow.value.copy(displayZoom = zoom.coerceIn(0.85f, 1.25f))
+    }
+
+    override suspend fun setAutoSlideHero(enabled: Boolean) {
+        prefsFlow.value = prefsFlow.value.copy(autoSlideHero = enabled)
+    }
+
+    override suspend fun setShowKhmerNames(enabled: Boolean) {
+        prefsFlow.value = prefsFlow.value.copy(showKhmerNames = enabled)
+    }
+
+    override suspend fun setUseMiles(useMiles: Boolean) {
+        prefsFlow.value = prefsFlow.value.copy(useMiles = useMiles)
+    }
+
+    override suspend fun setOfflineMapCache(enabled: Boolean) {
+        prefsFlow.value = prefsFlow.value.copy(offlineMapCache = enabled)
+    }
+
+    override suspend fun setDefaultStartCity(city: String) {
+        prefsFlow.value = prefsFlow.value.copy(defaultStartCity = city)
+    }
+
     override suspend fun setDefaultAuthorName(name: String) {
         prefsFlow.value = prefsFlow.value.copy(defaultAuthorName = name)
+    }
+
+    override suspend fun resetSettings() {
+        prefsFlow.value = UserPreferences(
+            hasSeenIntro = prefsFlow.value.hasSeenIntro,
+            currentUserId = prefsFlow.value.currentUserId,
+            currentUserName = prefsFlow.value.currentUserName,
+        )
     }
 }

@@ -21,11 +21,9 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.Delete
-import androidx.compose.material.icons.rounded.Explore
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -46,8 +44,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import coil3.compose.AsyncImage
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -62,6 +60,8 @@ import com.example.travelapp.core.designsystem.component.EmptyStateView
 import com.example.travelapp.core.designsystem.component.LoopingTripHeroCarousel
 import com.example.travelapp.core.designsystem.component.SelectableChip
 import com.example.travelapp.core.designsystem.theme.TravelAppTheme
+import com.example.travelapp.core.i18n.localizedProvince
+import com.example.travelapp.core.i18n.tr
 import com.example.travelapp.feature.home.provinceCoverImage
 
 @Composable
@@ -92,12 +92,12 @@ fun TripsScreen(
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
-        topBar = { AppTopBar(title = "Trips", onBack = onBack) },
+        topBar = { AppTopBar(title = tr("Trips", "ដំណើរកម្សាន្ត", "行程"), onBack = onBack) },
         floatingActionButton = {
             ExtendedFloatingActionButton(
                 onClick = onPlanNewTrip,
                 icon = { Icon(Icons.Rounded.Add, contentDescription = null) },
-                text = { Text("Plan a trip") },
+                text = { Text(tr("Plan a trip", "រៀបចំដំណើរ", "规划行程")) },
                 containerColor = MaterialTheme.colorScheme.primary,
                 contentColor = MaterialTheme.colorScheme.onPrimary,
             )
@@ -123,63 +123,13 @@ fun TripsScreen(
                     height = 290.dp,
                     bottomContentPadding = 38.dp,
                     cornerRadius = 26.dp,
-                    actionLabel = "Use trip",
-                    autoAdvanceMs = 4_000L,
+                    actionLabel = tr("Use trip", "ប្រើដំណើរ", "使用行程"),
+                    autoAdvanceMs = if (state.autoSlideHero) 4_000L else 0L,
                     modifier = Modifier.padding(horizontal = 20.dp),
                 )
             }
 
-            // 2. Quick Custom Trip Builder Banner
-            item(key = "plan_banner", contentType = "plan_banner") {
-                Surface(
-                    onClick = onPlanNewTrip,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 20.dp),
-                    shape = RoundedCornerShape(22.dp),
-                    color = colors.localBg,
-                ) {
-                    Row(
-                        modifier = Modifier.padding(16.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(14.dp),
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(46.dp)
-                                .clip(RoundedCornerShape(15.dp))
-                                .background(MaterialTheme.colorScheme.primary),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Explore,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onPrimary,
-                                modifier = Modifier.size(24.dp),
-                            )
-                        }
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "Build your own trip",
-                                style = MaterialTheme.typography.titleMedium,
-                                color = MaterialTheme.colorScheme.onSurface,
-                            )
-                            Text(
-                                text = "Pick province, people, dates & budget in 4 easy steps",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
-                            contentDescription = "Plan a trip",
-                            tint = MaterialTheme.colorScheme.primary,
-                        )
-                    }
-                }
-            }
-
-            // 3. Starter Trips — Displayed as Hero Display Cards with Category Filters
+            // 2. Starter Trips — Displayed as Hero Display Cards with Category Filters
             item(key = "starters_header", contentType = "starters_header") {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Column(
@@ -187,12 +137,20 @@ fun TripsScreen(
                         verticalArrangement = Arrangement.spacedBy(2.dp),
                     ) {
                         Text(
-                            text = "Starter trips (${CAMBODIA_STARTER_TRIPS.size})",
+                            text = tr(
+                                "Starter trips (${CAMBODIA_STARTER_TRIPS.size})",
+                                "គំរូដំណើរ (${CAMBODIA_STARTER_TRIPS.size})",
+                                "精选行程 (${CAMBODIA_STARTER_TRIPS.size})",
+                            ),
                             style = MaterialTheme.typography.titleLarge,
                             color = MaterialTheme.colorScheme.onBackground,
                         )
                         Text(
-                            text = "Ready-made Cambodia routes — tap any hero card to customize",
+                            text = tr(
+                                "Tap a trip to customize",
+                                "ចុចលើដំណើរណាមួយដើម្បីកែសម្រួល",
+                                "点击任意行程即可自定义",
+                            ),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -206,8 +164,21 @@ fun TripsScreen(
                             key = { "tag_$it" },
                             contentType = { "tag_chip" },
                         ) { tag ->
+                            val tagLabel = when (tag) {
+                                "All" -> tr("All", "ទាំងអស់", "全部")
+                                "Highland" -> tr("Highland", "តំបន់ភ្នំ", "高原")
+                                "Heritage" -> tr("Heritage", "បេតិកភណ្ឌ", "古迹")
+                                "Beach" -> tr("Beach", "ឆ្នេរ", "海滩")
+                                "Coast" -> tr("Coast", "ឆ្នេរសមុទ្រ", "海岸")
+                                "Nature" -> tr("Nature", "ធម្មជាតិ", "自然")
+                                "Culture" -> tr("Culture", "វប្បធម៌", "文化")
+                                "Adventure" -> tr("Adventure", "ផ្សងព្រេង", "探险")
+                                "City" -> tr("City", "ទីក្រុង", "城市")
+                                "Island" -> tr("Island", "កោះ", "海岛")
+                                else -> tag
+                            }
                             SelectableChip(
-                                label = tag,
+                                label = tagLabel,
                                 selected = selectedTag == tag,
                                 onClick = { selectedTag = tag },
                             )
@@ -234,7 +205,11 @@ fun TripsScreen(
             // 4. Saved User Trips
             item(key = "your_trips_header", contentType = "header") {
                 Text(
-                    text = "Your trips (${state.trips.size})",
+                    text = tr(
+                        "Your trips (${state.trips.size})",
+                        "ដំណើររបស់អ្នក (${state.trips.size})",
+                        "我的行程 (${state.trips.size})",
+                    ),
                     style = MaterialTheme.typography.titleLarge,
                     color = MaterialTheme.colorScheme.onBackground,
                     modifier = Modifier.padding(horizontal = 20.dp),
@@ -246,9 +221,13 @@ fun TripsScreen(
                     Box(modifier = Modifier.padding(horizontal = 20.dp)) {
                         EmptyStateView(
                             icon = Icons.Rounded.CalendarMonth,
-                            title = "No saved trips yet",
-                            body = "Tap any starter trip hero above or plan a custom trip.",
-                            actionLabel = "Add Khnang Phsa trip",
+                            title = tr("No saved trips yet", "មិនទាន់មានដំណើរដែលបានរក្សាទុកទេ", "暂无已保存的行程"),
+                            body = tr(
+                                "Tap any starter trip hero above or plan a custom trip.",
+                                "ចុចលើគំរូដំណើរខាងលើ ឬបង្កើតដំណើរផ្ទាល់ខ្លួនរបស់អ្នក។",
+                                "点击上方精选行程或创建专属行程。",
+                            ),
+                            actionLabel = tr("Add Khnang Phsa trip", "បន្ថែមដំណើរខ្នងផ្សារ", "添加克农萨山行程"),
                             onAction = { viewModel.onCreateStarterTrip() },
                         )
                     }
@@ -273,10 +252,8 @@ fun TripsScreen(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(14.dp),
                         ) {
-                            Image(
-                                painter = painterResource(
-                                    id = provinceCoverImage(trip.provinceId ?: 11L),
-                                ),
+                            AsyncImage(
+                                model = provinceCoverImage(trip.provinceId ?: 11L),
                                 contentDescription = trip.title,
                                 contentScale = ContentScale.Crop,
                                 modifier = Modifier
@@ -295,10 +272,16 @@ fun TripsScreen(
                                     overflow = TextOverflow.Ellipsis,
                                 )
                                 val datePart = TripDateFormatter.formatRange(trip.startDateEpochDay, trip.days)
+                                val daysLabel = tr("${trip.days}d", "${trip.days} ថ្ងៃ", "${trip.days}天")
+                                val peopleLabel = if (trip.effectivePeopleCount == 1) {
+                                    tr("1 person", "1 នាក់", "1人")
+                                } else {
+                                    tr("${trip.effectivePeopleCount} people", "${trip.effectivePeopleCount} នាក់", "${trip.effectivePeopleCount}人")
+                                }
                                 val metaLine = buildList {
                                     if (datePart != null) add(datePart)
-                                    add("${trip.days}d")
-                                    add("${trip.effectivePeopleCount} ${if (trip.effectivePeopleCount == 1) "person" else "people"}")
+                                    add(daysLabel)
+                                    add(peopleLabel)
                                     if (trip.budgetUsd > 0.0) add("$${trip.budgetUsd.toInt()}")
                                 }.joinToString("  ")
                                 Text(
@@ -310,9 +293,17 @@ fun TripsScreen(
                                 )
                                 Text(
                                     text = if (trip.isSharedGroup) {
-                                        "${trip.stopCount} stops  Shared (${trip.members.size})"
+                                        tr(
+                                            "${trip.stopCount} stops  Shared (${trip.members.size})",
+                                            "${trip.stopCount} កន្លែង  ចែករំលែក (${trip.members.size})",
+                                            "${trip.stopCount} 站  多人共享 (${trip.members.size})",
+                                        )
                                     } else {
-                                        "${trip.stopCount} stops  Solo"
+                                        tr(
+                                            "${trip.stopCount} stops  Solo",
+                                            "${trip.stopCount} កន្លែង  តែឯង",
+                                            "${trip.stopCount} 站  单人",
+                                        )
                                     },
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.primary,
@@ -342,8 +333,12 @@ fun TripsScreen(
 
     if (state.tripToDelete != null) {
         ConfirmDialog(
-            title = "Delete trip?",
-            body = "This removes the trip and its saved stops.",
+            title = tr("Delete trip?", "លុបដំណើរនេះ?", "删除行程？"),
+            body = tr(
+                "This removes the trip and its saved stops.",
+                "សកម្មភាពនេះនឹងលុបដំណើរ និងកន្លែងដែលបានរក្សាទុក។",
+                "这将删除该行程及已保存的景点。",
+            ),
             confirmLabel = stringResource(R.string.action_delete),
             onConfirm = viewModel::onConfirmDelete,
             onDismiss = viewModel::onDismissDelete,
@@ -365,8 +360,8 @@ private fun StarterHeroCard(
             .clip(RoundedCornerShape(24.dp))
             .clickable(onClick = onClick),
     ) {
-        Image(
-            painter = painterResource(id = template.coverRes),
+        AsyncImage(
+            model = template.coverRes,
             contentDescription = template.title,
             contentScale = ContentScale.Crop,
             modifier = Modifier.fillMaxSize(),
@@ -395,7 +390,7 @@ private fun StarterHeroCard(
                 color = colors.photoTagBg,
             ) {
                 Text(
-                    text = template.provinceName.uppercase(),
+                    text = localizedProvince(template.provinceName).uppercase(),
                     style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 1.0.sp),
                     color = colors.photoGold,
                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
@@ -406,7 +401,11 @@ private fun StarterHeroCard(
                 color = colors.photoTagBg,
             ) {
                 Text(
-                    text = "${template.days}d  $${template.budgetUsd.toInt()}",
+                    text = tr(
+                        "${template.days}d  $${template.budgetUsd.toInt()}",
+                        "${template.days} ថ្ងៃ  $${template.budgetUsd.toInt()}",
+                        "${template.days}天  $${template.budgetUsd.toInt()}",
+                    ),
                     style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
                     color = colors.onPhoto,
                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
@@ -446,7 +445,7 @@ private fun StarterHeroCard(
                     color = MaterialTheme.colorScheme.primary,
                 ) {
                     Text(
-                        text = "Start",
+                        text = tr("Start", "ចាប់ផ្តើម", "开始"),
                         style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
                         color = MaterialTheme.colorScheme.onPrimary,
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),

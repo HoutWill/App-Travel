@@ -278,6 +278,22 @@ private fun NativeMp4Player(
     var isPlaying by remember { mutableStateOf(false) }
     var hasError by remember { mutableStateOf(false) }
     var playerRef by remember { mutableStateOf<MediaPlayer?>(null) }
+    var surfaceRef by remember { mutableStateOf<Surface?>(null) }
+
+    fun releasePlayer() {
+        val mp = playerRef
+        playerRef = null
+        if (mp != null) {
+            try {
+                runCatching { mp.stop() }
+            } finally {
+                runCatching { mp.release() }
+            }
+        }
+        val surf = surfaceRef
+        surfaceRef = null
+        runCatching { surf?.release() }
+    }
 
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
@@ -295,11 +311,7 @@ private fun NativeMp4Player(
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose {
             lifecycleOwner.lifecycle.removeObserver(observer)
-            runCatching {
-                playerRef?.stop()
-                playerRef?.release()
-            }
-            playerRef = null
+            releasePlayer()
         }
     }
 
@@ -334,7 +346,9 @@ private fun NativeMp4Player(
                                 width: Int,
                                 height: Int,
                             ) {
+                                releasePlayer()
                                 val surface = Surface(surfaceTexture)
+                                surfaceRef = surface
                                 val mp = MediaPlayer().apply {
                                     setAudioAttributes(
                                         AudioAttributes.Builder()
@@ -372,11 +386,7 @@ private fun NativeMp4Player(
                             ) = Unit
 
                             override fun onSurfaceTextureDestroyed(surface: SurfaceTexture): Boolean {
-                                runCatching {
-                                    playerRef?.stop()
-                                    playerRef?.release()
-                                }
-                                playerRef = null
+                                releasePlayer()
                                 return true
                             }
 
@@ -477,12 +487,14 @@ private fun EmbeddedWebPlayer(
                         settings.apply {
                             javaScriptEnabled = true
                             domStorageEnabled = true
+                            allowFileAccess = false
+                            allowContentAccess = false
                             loadsImagesAutomatically = true
                             useWideViewPort = true
                             loadWithOverviewMode = true
                             mediaPlaybackRequiresUserGesture = false
-                            javaScriptCanOpenWindowsAutomatically = true
-                            mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
+                            javaScriptCanOpenWindowsAutomatically = false
+                            mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
                             // Strip "; wv" token so YouTube & TikTok serve full mobile HTML5 video players
                             userAgentString = userAgentString.replace("; wv", "")
                         }

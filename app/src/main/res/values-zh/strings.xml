@@ -1,0 +1,172 @@
+<resources>
+    <string name="app_name">Tov Na</string>
+
+    <!-- Navigation -->
+    <string name="nav_home">首页</string>
+    <string name="nav_search">搜索</string>
+    <string name="nav_map">地图</string>
+    <string name="nav_saved">收藏</string>
+    <string name="nav_settings">设置</string>
+
+    <!-- Intro -->
+    <string name="intro_skip">跳过</string>
+    <string name="intro_next">下一步</string>
+    <string name="intro_start">开始</string>
+    <string name="intro_slide1_title">探索柬埔寨</string>
+    <string name="intro_slide1_body">寺庙、海岛、自然风光与当地美食，尽在一本实用指南。</string>
+    <string name="intro_slide2_title">价格清晰</string>
+    <string name="intro_slide2_body">查看美元与瑞尔价格、开放时间及旅行贴士。</string>
+    <string name="intro_slide3_title">离线可用</string>
+    <string name="intro_slide3_body">随时随地搜索、收藏景点、查看路线和阅读评价。</string>
+
+    <!-- Home Guide -->
+    <string name="home_headline">纯粹、宁静、真实的柬埔寨</string>
+    <string name="home_tagline">探索高山、古寺、海岛与当地秘境。</string>
+    <string name="home_search_cta">搜索景点</string>
+    <string name="home_browse_type">按分类浏览</string>
+    <string name="home_top_picks">精选推荐</string>
+    <string name="home_provinces">省份</string>
+    <string name="home_good_to_know">行前须知</string>
+    <string name="home_see_all">查看全部</string>
+    <string name="fact_currency_title">货币</string>
+    <string name="fact_currency_value">$1 约等于 4,100៛</string>
+    <string name="fact_season_title">最佳季节</string>
+    <string name="fact_season_value">11月至次年4月</string>
+    <string name="fact_emergency_title">急救电话</string>
+    <string name="fact_emergency_value">报警 117  火警 118  急救 119</string>
+    <string name="fact_dress_title">寺庙着装</string>
+    <string name="fact_dress_value">遮盖肩膀和膝盖</string>
+
+    <!-- Common Actions -->
+    <string name="action_add">添加</string>
+    <string name="action_edit">编辑</string>
+    <string name="action_delete">删除</string>
+    <string name="action_save">保存</string>
+    <string name="action_cancel">取消</string>
+    <string name="action_apply">应用</string>
+    <string name="action_reset">重置</string>
+    <string name="action_clear">清除</string>
+    <string name="action_back">返回</string>
+    <string name="action_directions">导航</string>
+    <string name="action_details">详情</string>
+    <string name="action_write_review">写评价</string>
+    <string name="action_add_photo">添加照片</string>
+    <string name="action_change_photo">更换照片</string>
+    <string name="action_remove_photo">移除照片</string>
+    <string name="action_add_here">在此添加</string>
+    <string name="action_favorite">收藏景点</string>
+    <string name="action_unfavorite">取消收藏</string>
+    <string name="action_filter">筛选</string>
+
+    <!-- Modes & Themes -->
+    <string name="mode_visitor">游客</string>
+    <string name="mode_local">本地人</string>
+    <string name="theme_label">主题</string>
+    <string name="theme_system">跟随系统</string>
+    <string name="theme_light">浅色</string>
+    <string name="theme_dark">深色</string>
+    <string name="currency_label">主要货币</string>
+    <string name="currency_usd">美元 ($)</string>
+    <string name="currency_khr">瑞尔 (៛)</string>
+
+    <!-- Categories -->
+    <string name="cat_all">全部</string>
+    <string name="cat_temple">寺庙</string>
+    <string name="cat_beach">海滩</string>
+    <string name="cat_nature">自然</string>
+    <string name="cat_culture">文化</string>
+    <string name="cat_food">美食</string>
+    <string name="cat_hidden_gem">秘境</string>
+
+    <!-- Explore -->
+    <string name="search_hint">搜索景点</string>
+    <string name="section_for_you">为你推荐</string>
+    <string name="section_places">景点</string>
+    <string name="empty_search_title">未找到景点</string>
+    <string name="empty_search_body">换个关键词或清除筛选条件试试。</string>
+
+    <!-- Filters & Sort -->
+    <string name="filter_province">省份</string>
+    <string name="filter_price">价格</string>
+    <string name="filter_rating">评分</string>
+    <string name="filter_sort">排序</string>
+    <string name="price_all">不限</string>
+    <string name="price_free">免费</string>
+    <string name="price_under_10">$10 以下</string>
+    <string name="price_under_25">$25 以下</string>
+    <string name="rating_any">不限</string>
+    <string name="rating_4_plus">4.0+</string>
+    <string name="rating_4_5_plus">4.5+</string>
+    <string name="sort_best">最佳匹配</string>
+    <string name="sort_rating">评分最高</string>
+    <string name="sort_price_low">价格最低</string>
+    <string name="sort_price_high">价格最高</string>
+    <string name="sort_name">名称 A-Z</string>
+    <string name="sort_newest">最新</string>
+
+    <!-- Pricing -->
+    <string name="price_free_label">免费</string>
+    <string name="price_local_id_note">请出示身份证</string>
+
+    <!-- Place Detail -->
+    <string name="info_hours">开放时间</string>
+    <string name="info_dress">着装要求</string>
+    <string name="info_tip">贴士</string>
+    <string name="info_address">地址</string>
+    <string name="section_about">简介</string>
+    <string name="section_reviews">评价</string>
+    <string name="section_similar">相似景点</string>
+    <string name="empty_reviews">暂无评价，来写第一条吧。</string>
+    <string name="delete_place_title">删除景点？</string>
+    <string name="delete_place_body">将同时删除该景点及其评价。</string>
+    <string name="delete_review_title">删除评价？</string>
+    <string name="delete_review_body">删除后无法恢复。</string>
+
+    <!-- Review Form -->
+    <string name="review_add_title">写评价</string>
+    <string name="review_edit_title">编辑评价</string>
+    <string name="review_name_label">你的名字</string>
+    <string name="review_type_label">身份</string>
+    <string name="review_rating_label">评分</string>
+    <string name="review_comment_label">评论</string>
+    <string name="review_comment_hint">分享一条实用旅行建议</string>
+
+    <!-- Add / Edit Place -->
+    <string name="add_place_title">添加景点</string>
+    <string name="edit_place_title">编辑景点</string>
+    <string name="field_name">名称</string>
+    <string name="field_name_km">高棉语名称（可选）</string>
+    <string name="field_province">省份</string>
+    <string name="field_category">分类</string>
+    <string name="field_description">简介</string>
+    <string name="field_address">地址</string>
+    <string name="field_visitor_price">游客票价 ($)</string>
+    <string name="field_local_price">本地票价 ($)</string>
+    <string name="field_price_note">价格备注（可选）</string>
+    <string name="field_hours">开放时间</string>
+    <string name="field_dress">着装要求（可选）</string>
+    <string name="field_tip">简短贴士（可选）</string>
+    <string name="field_latitude">纬度</string>
+    <string name="field_longitude">经度</string>
+
+    <!-- Map -->
+    <string name="map_hint">长按地图添加新景点</string>
+
+    <!-- Saved & Roles -->
+    <string name="tab_favorites">已收藏</string>
+    <string name="tab_manage">管理</string>
+    <string name="section_settings">设置</string>
+    <string name="setting_mode">旅行者模式</string>
+    <string name="setting_role">角色</string>
+    <string name="setting_author">默认名字</string>
+    <string name="action_replay_intro">查看引导</string>
+    <string name="role_admin_badge">管理员</string>
+    <string name="empty_saved_title">暂无收藏景点</string>
+    <string name="empty_saved_body">点击景点上的红心即可收藏到这里。</string>
+    <string name="empty_manage_title">暂无景点</string>
+    <string name="empty_manage_body">点击添加来创建柬埔寨景点。</string>
+
+    <!-- App Shortcuts -->
+    <string name="shortcut_add_expense_short">记一笔</string>
+    <string name="shortcut_add_expense_long">快速记账</string>
+</resources>

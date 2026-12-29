@@ -30,6 +30,9 @@ import androidx.compose.ui.unit.dp
 import com.example.travelapp.R
 import com.example.travelapp.core.designsystem.component.AppButton
 import com.example.travelapp.core.designsystem.component.SelectableChip
+import com.example.travelapp.core.i18n.localizedLabel
+import com.example.travelapp.core.i18n.localizedProvince
+import com.example.travelapp.core.i18n.tr
 import com.example.travelapp.domain.model.PlaceFilterCriteria
 import com.example.travelapp.domain.model.PlaceSortOption
 import com.example.travelapp.domain.model.PriceFilter
@@ -42,9 +45,13 @@ fun FilterSheet(
     provinces: List<Province>,
     onApply: (PlaceFilterCriteria) -> Unit,
     onDismiss: () -> Unit,
+    matchCountProvider: ((PlaceFilterCriteria) -> Int)? = null,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var draft by remember(current) { mutableStateOf(current) }
+    val matchCount = remember(draft, matchCountProvider) {
+        matchCountProvider?.invoke(draft)
+    }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -86,7 +93,7 @@ fun FilterSheet(
             ) {
                 PlaceSortOption.entries.forEach { option ->
                     SelectableChip(
-                        label = option.label,
+                        label = option.localizedLabel(),
                         selected = draft.sortBy == option,
                         onClick = { draft = draft.copy(sortBy = option) },
                     )
@@ -101,7 +108,7 @@ fun FilterSheet(
             ) {
                 PriceFilter.entries.forEach { price ->
                     SelectableChip(
-                        label = price.label,
+                        label = price.localizedLabel(),
                         selected = draft.priceFilter == price,
                         onClick = { draft = draft.copy(priceFilter = price) },
                     )
@@ -142,7 +149,7 @@ fun FilterSheet(
                     )
                     provinces.forEach { province ->
                         SelectableChip(
-                            label = province.name,
+                            label = localizedProvince(province.name),
                             selected = draft.provinceId == province.id,
                             onClick = {
                                 draft = draft.copy(
@@ -155,8 +162,14 @@ fun FilterSheet(
             }
 
             Spacer(modifier = Modifier.height(4.dp))
+            val applyLabel = when (matchCount) {
+                null -> stringResource(R.string.action_apply)
+                0 -> tr("No matching places", "គ្មានកន្លែងត្រូវគ្នា", "没有匹配的景点")
+                1 -> tr("Show 1 place", "បង្ហាញ 1 កន្លែង", "显示 1 个景点")
+                else -> tr("Show $matchCount places", "បង្ហាញ $matchCount កន្លែង", "显示 $matchCount 个景点")
+            }
             AppButton(
-                text = stringResource(R.string.action_apply),
+                text = applyLabel,
                 onClick = { onApply(draft) },
             )
             Spacer(modifier = Modifier.height(16.dp))

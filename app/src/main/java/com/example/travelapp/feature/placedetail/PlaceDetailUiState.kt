@@ -16,6 +16,7 @@ data class PlaceDetailUiState(
     val travelerMode: TravelerMode = TravelerMode.VISITOR,
     val userRole: UserRole = UserRole.USER,
     val showKhrPrimary: Boolean = false,
+    val showKhmerNames: Boolean = true,
     val defaultAuthorName: String = "",
     val showAddReviewSheet: Boolean = false,
     val showPickTripSheet: Boolean = false,

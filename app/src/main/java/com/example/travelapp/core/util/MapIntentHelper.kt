@@ -32,4 +32,24 @@ object MapIntentHelper {
             Toast.makeText(context, "Could not open maps", Toast.LENGTH_SHORT).show()
         }
     }
+
+    fun searchNearby(context: Context, query: String) {
+        val encoded = Uri.encode(query)
+        val geoIntent = Intent(Intent.ACTION_VIEW, Uri.parse("geo:0,0?q=$encoded")).apply {
+            setPackage("com.google.android.apps.maps")
+        }
+        val fallbackIntent = Intent(
+            Intent.ACTION_VIEW,
+            Uri.parse("https://www.google.com/maps/search/?api=1&query=$encoded"),
+        )
+        try {
+            if (geoIntent.resolveActivity(context.packageManager) != null) {
+                context.startActivity(geoIntent)
+            } else {
+                context.startActivity(fallbackIntent)
+            }
+        } catch (_: Exception) {
+            Toast.makeText(context, "Could not open maps", Toast.LENGTH_SHORT).show()
+        }
+    }
 }

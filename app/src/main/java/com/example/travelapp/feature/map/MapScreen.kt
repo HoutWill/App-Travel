@@ -1,14 +1,10 @@
 package com.example.travelapp.feature.map
 
-import android.content.Context
-import android.graphics.Bitmap
-import android.graphics.Canvas
-import android.graphics.Paint
-import android.graphics.Path
-import android.graphics.RectF
-import android.graphics.Typeface
-import android.graphics.drawable.BitmapDrawable
-import android.graphics.drawable.Drawable
+import android.Manifest
+import androidx.core.os.CancellationSignal
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -18,27 +14,33 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.FormatListBulleted
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AddLocationAlt
+import androidx.compose.material.icons.rounded.Bookmark
+import androidx.compose.material.icons.rounded.BookmarkBorder
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.Directions
-import androidx.compose.material.icons.rounded.Favorite
-import androidx.compose.material.icons.rounded.FavoriteBorder
+import androidx.compose.material.icons.rounded.CropFree
+import androidx.compose.material.icons.rounded.Layers
+import androidx.compose.material.icons.rounded.LocationOn
 import androidx.compose.material.icons.rounded.MyLocation
 import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -46,12 +48,15 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableDoubleStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
@@ -61,31 +66,31 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
-import androidx.core.graphics.createBitmap
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.travelapp.R
+import com.example.travelapp.core.designsystem.component.AppSearchBar
 import com.example.travelapp.core.designsystem.component.CategoryChipRow
-import com.example.travelapp.core.designsystem.component.PlaceHeroBanner
-import com.example.travelapp.core.designsystem.component.PriceTag
-import com.example.travelapp.core.designsystem.component.RatingInline
 import com.example.travelapp.core.designsystem.theme.TravelAppTheme
-import com.example.travelapp.core.designsystem.theme.TravelColors
+import com.example.travelapp.core.i18n.localizedLabel
+import com.example.travelapp.core.i18n.localizedProvince
+import com.example.travelapp.core.i18n.localizedTitle
+import com.example.travelapp.core.i18n.tr
 import com.example.travelapp.core.util.MapIntentHelper
 import com.example.travelapp.domain.model.Place
-import com.example.travelapp.domain.model.PlaceCategory
 import com.example.travelapp.domain.model.ThemeMode
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import org.osmdroid.config.Configuration
 import org.osmdroid.events.MapEventsReceiver
 import org.osmdroid.events.MapListener
 import org.osmdroid.events.ScrollEvent
 import org.osmdroid.events.ZoomEvent
-import org.osmdroid.tileprovider.tilesource.OnlineTileSourceBase
 import org.osmdroid.util.BoundingBox
 import org.osmdroid.util.GeoPoint
-import org.osmdroid.util.MapTileIndex
 import org.osmdroid.views.CustomZoomButtonsController
 import org.osmdroid.views.MapView
 import org.osmdroid.views.overlay.MapEventsOverlay
@@ -94,141 +99,12 @@ import org.osmdroid.views.overlay.Polygon
 import org.osmdroid.views.overlay.Polyline
 import java.util.Locale
 
-private const val LABEL_ZOOM_THRESHOLD = 9.3
-
-private fun cambodiaTileSource(): OnlineTileSourceBase = object : OnlineTileSourceBase(
-    "EsriWorldTopo",
-    0,
-    18,
-    256,
-    "",
-    arrayOf("https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/"),
-    "Tiles © Esri — Esri, HERE, Garmin, OpenStreetMap contributors",
-) {
-    override fun getTileURLString(pMapTileIndex: Long): String {
-        val z = MapTileIndex.getZoom(pMapTileIndex)
-        val x = MapTileIndex.getX(pMapTileIndex)
-        val y = MapTileIndex.getY(pMapTileIndex)
-        return "$baseUrl$z/$y/$x"
-    }
-}
-
-private fun darkMapColorFilter(): android.graphics.ColorMatrixColorFilter {
-    val grayscale = android.graphics.ColorMatrix().apply { setSaturation(0f) }
-    val warmInvert = android.graphics.ColorMatrix(
-        floatArrayOf(
-            -0.78f, 0f, 0f, 0f, 224f,
-            0f, -0.78f, 0f, 0f, 218f,
-            0f, 0f, -0.78f, 0f, 210f,
-            0f, 0f, 0f, 1f, 0f,
-        )
-    )
-    grayscale.postConcat(warmInvert)
-    return android.graphics.ColorMatrixColorFilter(grayscale)
-}
-
-private fun pinColorForCategory(category: PlaceCategory, colors: TravelColors): Color = when (category) {
-    PlaceCategory.TEMPLE -> colors.pinTemple
-    PlaceCategory.BEACH -> colors.pinBeach
-    PlaceCategory.NATURE -> colors.pinNature
-    PlaceCategory.CULTURE -> colors.pinCulture
-    PlaceCategory.FOOD -> colors.pinFood
-    PlaceCategory.HIDDEN_GEM -> colors.pinHiddenGem
-}
-
-private fun createPinDrawable(
-    context: Context,
-    fillColor: Int,
-    strokeColor: Int,
-    dotColor: Int,
-    sizeDp: Float = 30f,
-    label: String? = null,
-    labelBgColor: Int = strokeColor,
-    labelTextColor: Int = fillColor,
-): Drawable {
-    val density = context.resources.displayMetrics.density
-    val pinW = sizeDp * density
-    val pinH = sizeDp * 1.25f * density
-
-    val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = labelTextColor
-        textSize = 11.5f * density
-        typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-    }
-
-    val hasLabel = !label.isNullOrBlank()
-    val shortLabel = if (hasLabel) {
-        if (label.length > 16) label.take(15) + "…" else label
-    } else ""
-
-    val hPad = 7f * density
-    val pillH = 20f * density
-    val pillW = if (hasLabel) textPaint.measureText(shortLabel) + (hPad * 2f) else 0f
-    val gap = if (hasLabel) 3f * density else 0f
-
-    val totalW = maxOf(pinW, pillW).toInt()
-    val totalH = (pinH + gap + if (hasLabel) pillH else 0f).toInt()
-    val bitmap: Bitmap = createBitmap(totalW, totalH)
-    val canvas = Canvas(bitmap)
-
-    val cx = totalW / 2f
-    val r = pinW * 0.40f
-    val cy = r + (2f * density)
-    val pinBottom = pinH - (2f * density)
-
-    val pinPath = Path().apply {
-        moveTo(cx, pinBottom)
-        cubicTo(cx - r * 0.35f, pinH * 0.68f, cx - r, cy + r * 0.65f, cx - r, cy)
-        arcTo(cx - r, cy - r, cx + r, cy + r, 180f, 180f, false)
-        cubicTo(cx + r, cy + r * 0.65f, cx + r * 0.35f, pinH * 0.68f, cx, pinBottom)
-        close()
-    }
-
-    val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = fillColor
-        style = Paint.Style.FILL
-    }
-    val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = strokeColor
-        style = Paint.Style.STROKE
-        strokeWidth = 2f * density
-    }
-    val innerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = dotColor
-        style = Paint.Style.FILL
-    }
-
-    canvas.drawPath(pinPath, fillPaint)
-    canvas.drawPath(pinPath, strokePaint)
-    canvas.drawCircle(cx, cy, r * 0.36f, innerPaint)
-
-    if (hasLabel) {
-        val left = cx - pillW / 2f
-        val top = pinH + gap
-        val rect = RectF(left, top, left + pillW, top + pillH)
-        val pillBg = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = labelBgColor
-            style = Paint.Style.FILL
-        }
-        val pillBorder = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = strokeColor
-            style = Paint.Style.STROKE
-            strokeWidth = 1f * density
-        }
-        canvas.drawRoundRect(rect, 6f * density, 6f * density, pillBg)
-        canvas.drawRoundRect(rect, 6f * density, 6f * density, pillBorder)
-        val textY = top + (pillH / 2f) - ((textPaint.descent() + textPaint.ascent()) / 2f)
-        canvas.drawText(shortLabel, left + hPad, textY, textPaint)
-    }
-
-    return BitmapDrawable(context.resources, bitmap)
-}
-
 @Composable
 fun MapScreen(
     contentPadding: PaddingValues,
     onOpenPlace: (Long) -> Unit,
     onAddPlaceAt: (Double, Double) -> Unit,
+    onOpenRoutesToCity: (String) -> Unit = {},
     viewModel: MapViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -249,13 +125,22 @@ fun MapScreen(
         ThemeMode.DARK -> true
     }
 
+    var mapLayer by rememberSaveable { mutableStateOf(MapLayerType.TERRAIN) }
+    var showLayerSheet by remember { mutableStateOf(false) }
+    var showPlacesSheet by remember { mutableStateOf(false) }
+    var isLocating by remember { mutableStateOf(false) }
+    var userLocation by remember {
+        mutableStateOf(readLastKnownLocation(context)?.let { GeoPoint(it.latitude, it.longitude) })
+    }
+    var activeLocationCancel by remember { mutableStateOf<CancellationSignal?>(null) }
+
     val currentIsAdmin by rememberUpdatedState(state.userRole.isAdmin)
     var currentZoom by remember { mutableDoubleStateOf(CambodiaBorderMask.DEFAULT_ZOOM) }
     val showLabels = currentZoom >= LABEL_ZOOM_THRESHOLD || state.selectedProvince != null
 
     val mapView = remember {
         MapView(context).apply {
-            setTileSource(cambodiaTileSource())
+            setTileSource(tileSourceFor(MapLayerType.TERRAIN))
             setMultiTouchControls(true)
             setTilesScaledToDpi(true)
             zoomController.setVisibility(CustomZoomButtonsController.Visibility.NEVER)
@@ -266,6 +151,67 @@ fun MapScreen(
             controller.setCenter(CambodiaBorderMask.DEFAULT_CENTER)
             onResume()
         }
+    }
+
+    fun locateUserNow() {
+        activeLocationCancel?.cancel()
+        val signal = CancellationSignal()
+        activeLocationCancel = signal
+        isLocating = true
+        fetchFreshLocation(context, signal) { loc ->
+            isLocating = false
+            userLocation = loc
+            if (loc == null) {
+                Toast.makeText(context, "Turn on GPS to find your location", Toast.LENGTH_SHORT).show()
+                return@fetchFreshLocation
+            }
+            val bounds = CambodiaBorderMask.SCROLL_BOUNDS
+            val insideCambodia = loc.latitude in bounds.latSouth..bounds.latNorth &&
+                loc.longitude in bounds.lonWest..bounds.lonEast
+            if (insideCambodia) {
+                mapView.controller.setZoom(13.5)
+                mapView.controller.animateTo(loc)
+            } else {
+                Toast.makeText(context, "You are outside Cambodia — showing full map", Toast.LENGTH_SHORT).show()
+                mapView.controller.setZoom(CambodiaBorderMask.DEFAULT_ZOOM)
+                mapView.controller.animateTo(CambodiaBorderMask.DEFAULT_CENTER)
+            }
+        }
+    }
+
+    val locationPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestMultiplePermissions(),
+    ) { grants ->
+        val granted = grants[Manifest.permission.ACCESS_FINE_LOCATION] == true ||
+            grants[Manifest.permission.ACCESS_COARSE_LOCATION] == true
+        if (granted) {
+            locateUserNow()
+        } else {
+            Toast.makeText(context, "Location permission denied", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    fun requestMyLocation() {
+        if (hasLocationPermission(context)) {
+            locateUserNow()
+        } else {
+            locationPermissionLauncher.launch(
+                arrayOf(
+                    Manifest.permission.ACCESS_FINE_LOCATION,
+                    Manifest.permission.ACCESS_COARSE_LOCATION,
+                ),
+            )
+        }
+    }
+
+    fun flyToPlace(place: Place) {
+        viewModel.onJumpToPlace(place)
+        mapView.controller.setZoom(13.0)
+        mapView.controller.animateTo(GeoPoint(place.latitude, place.longitude))
+    }
+
+    DisposableEffect(Unit) {
+        onDispose { activeLocationCancel?.cancel() }
     }
 
     DisposableEffect(mapView) {
@@ -283,24 +229,38 @@ fun MapScreen(
         onDispose { mapView.removeMapListener(listener) }
     }
 
-    LaunchedEffect(isDarkMap, mapView) {
+    LaunchedEffect(mapLayer, mapView) {
+        mapView.setTileSource(tileSourceFor(mapLayer))
+        mapView.invalidate()
+    }
+
+    LaunchedEffect(isDarkMap, mapLayer, mapView) {
         mapView.overlayManager.tilesOverlay.setColorFilter(
-            if (isDarkMap) darkMapColorFilter() else null
+            if (isDarkMap && mapLayer != MapLayerType.SATELLITE) darkMapColorFilter() else null,
         )
         mapView.invalidate()
     }
 
-    val borderRings = remember(context) { CambodiaBorderMask.loadRings(context) }
-    val provinceBoundaries = remember(context) { CambodiaBorderMask.loadProvinces(context) }
+    LaunchedEffect(state.offlineMapCache) {
+        Configuration.getInstance().tileFileSystemCacheMaxBytes =
+            if (state.offlineMapCache) 100L * 1024L * 1024L else 8L * 1024L * 1024L
+    }
+
+    val borderRings by produceState(initialValue = emptyList<List<GeoPoint>>(), context) {
+        value = withContext(Dispatchers.IO) { CambodiaBorderMask.loadRings(context) }
+    }
+    val provinceBoundaries by produceState(initialValue = emptyMap<String, ProvinceBoundary>(), context) {
+        value = withContext(Dispatchers.IO) { CambodiaBorderMask.loadProvinces(context) }
+    }
     val highlightedBoundary = state.selectedProvince?.let { provinceBoundaries[it.name] }
 
-    // Render either national Cambodia mask OR crisp single-province spotlight highlight.
     LaunchedEffect(
         borderRings,
         highlightedBoundary,
         backgroundColor,
         primaryColor,
         isDarkMap,
+        mapLayer,
         mapView,
     ) {
         mapView.overlays.removeAll { it is Polygon || it is Polyline }
@@ -316,7 +276,7 @@ fun MapScreen(
                 provinceStrokeColor = primaryColor.copy(alpha = 0.96f).toArgb(),
             )
         } else {
-            val maskAlpha = if (isDarkMap) 0.50f else 0.34f
+            val maskAlpha = if (mapLayer == MapLayerType.SATELLITE) 0.44f else if (isDarkMap) 0.50f else 0.34f
             CambodiaBorderMask.createOverlays(
                 context = context,
                 rings = borderRings,
@@ -324,13 +284,11 @@ fun MapScreen(
                 borderStrokeColor = primaryColor.copy(alpha = 0.85f).toArgb(),
             )
         }
-        // Keep MapEventsOverlay at index 0 if present, add borders right above it
         val insertIndex = if (mapView.overlays.firstOrNull() is MapEventsOverlay) 1 else 0
         mapView.overlays.addAll(insertIndex, overlays)
         mapView.invalidate()
     }
 
-    // Smoothly zoom camera to frame the highlighted province (or return to Cambodia view).
     LaunchedEffect(highlightedBoundary, state.selectedProvince?.id, mapView) {
         val boundary = highlightedBoundary
         val province = state.selectedProvince
@@ -370,16 +328,14 @@ fun MapScreen(
             }
         })
         mapView.overlays.add(0, eventsOverlay)
-        onDispose {
-            mapView.overlays.remove(eventsOverlay)
-        }
+        onDispose { mapView.overlays.remove(eventsOverlay) }
     }
 
-    // Update category-colored markers (and labels when zoomed in or province is spotlighted).
     LaunchedEffect(
         state.places,
         state.selectedPlace?.id,
         state.pendingAddPoint,
+        userLocation,
         showLabels,
         colors,
         surfaceColor,
@@ -419,6 +375,20 @@ fun MapScreen(
                 }
             }
             mapView.overlays.add(marker)
+        }
+
+        userLocation?.let { loc ->
+            val b = CambodiaBorderMask.SCROLL_BOUNDS
+            if (loc.latitude in b.latSouth..b.latNorth && loc.longitude in b.lonWest..b.lonEast) {
+                val userMarker = Marker(mapView).apply {
+                    position = loc
+                    title = "You"
+                    icon = createUserDotDrawable(context, primaryColor.toArgb())
+                    setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_CENTER)
+                    setOnMarkerClickListener { _, _ -> true }
+                }
+                mapView.overlays.add(userMarker)
+            }
         }
 
         state.pendingAddPoint?.let { pin ->
@@ -465,23 +435,19 @@ fun MapScreen(
             modifier = Modifier.fillMaxSize(),
         )
 
-        // Subtle top fade so status bar icons remain legible over real map tiles
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .align(Alignment.TopCenter)
                 .background(
                     Brush.verticalGradient(
-                        colors = listOf(
-                            backgroundColor.copy(alpha = 0.85f),
-                            Color.Transparent,
-                        )
-                    )
+                        colors = listOf(backgroundColor.copy(alpha = 0.85f), Color.Transparent),
+                    ),
                 )
-                .padding(top = contentPadding.calculateTopPadding() + 48.dp),
+                .padding(top = contentPadding.calculateTopPadding() + 52.dp),
         )
 
-        // Category chips + Province spotlight filter chips
+        // Floating Google Maps Top Controls
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -489,11 +455,103 @@ fun MapScreen(
                 .padding(top = contentPadding.calculateTopPadding() + 10.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            CategoryChipRow(
-                selected = state.selectedCategory,
-                onSelect = viewModel::onCategorySelect,
-                contentPadding = PaddingValues(horizontal = 16.dp),
+            AppSearchBar(
+                query = state.query,
+                onQueryChange = viewModel::onQueryChange,
+                placeholder = tr("Search Cambodia map", "ស្វែងរកលើផែនទីកម្ពុជា", "搜索柬埔寨地图"),
+                onSearchSubmit = { state.searchSuggestions.firstOrNull()?.let { flyToPlace(it) } },
+                modifier = Modifier.padding(horizontal = 16.dp),
             )
+
+            if (state.query.isNotBlank() && state.searchSuggestions.isNotEmpty()) {
+                Surface(
+                    shape = RoundedCornerShape(20.dp),
+                    color = MaterialTheme.colorScheme.surface,
+                    border = BorderStroke(1.dp, colors.border),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp)
+                        .shadow(10.dp, RoundedCornerShape(20.dp)),
+                ) {
+                    Column {
+                        state.searchSuggestions.forEachIndexed { idx, place ->
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable { flyToPlace(place) }
+                                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.LocationOn,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = place.localizedTitle(),
+                                        style = MaterialTheme.typography.titleSmall,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    Text(
+                                        text = "${localizedProvince(place.provinceName)}   ${place.category.localizedLabel()}",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                            }
+                            if (idx < state.searchSuggestions.lastIndex) {
+                                HorizontalDivider(
+                                    color = colors.border.copy(alpha = 0.6f),
+                                    modifier = Modifier.padding(horizontal = 14.dp),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Surface(
+                    onClick = viewModel::onToggleSavedOnly,
+                    shape = RoundedCornerShape(50),
+                    color = if (state.savedOnly) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface.copy(alpha = 0.94f),
+                    border = if (state.savedOnly) null else BorderStroke(1.dp, colors.border),
+                    modifier = Modifier.padding(start = 16.dp, end = 6.dp),
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(
+                            imageVector = if (state.savedOnly) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkBorder,
+                            contentDescription = "Saved only",
+                            tint = if (state.savedOnly) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(15.dp),
+                        )
+                        Text(
+                            text = stringResource(R.string.nav_saved),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = if (state.savedOnly) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
+                        )
+                    }
+                }
+                CategoryChipRow(
+                    selected = state.selectedCategory,
+                    onSelect = viewModel::onCategorySelect,
+                    contentPadding = PaddingValues(end = 16.dp),
+                    modifier = Modifier.weight(1f),
+                )
+            }
+
             LazyRow(
                 contentPadding = PaddingValues(horizontal = 16.dp),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -507,30 +565,18 @@ fun MapScreen(
                             mapView.controller.animateTo(CambodiaBorderMask.DEFAULT_CENTER)
                         },
                         shape = RoundedCornerShape(50),
-                        color = if (isAll) {
-                            MaterialTheme.colorScheme.secondary
-                        } else {
-                            MaterialTheme.colorScheme.surface.copy(alpha = 0.92f)
-                        },
+                        color = if (isAll) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.surface.copy(alpha = 0.92f),
                         border = if (isAll) null else BorderStroke(1.dp, colors.border),
                     ) {
                         Text(
-                            text = "All Cambodia",
+                            text = tr("All Cambodia", "ទូទាំងកម្ពុជា", "全柬埔寨"),
                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
                             style = MaterialTheme.typography.labelSmall,
-                            color = if (isAll) {
-                                MaterialTheme.colorScheme.onSecondary
-                            } else {
-                                MaterialTheme.colorScheme.onSurface
-                            },
+                            color = if (isAll) MaterialTheme.colorScheme.onSecondary else MaterialTheme.colorScheme.onSurface,
                         )
                     }
                 }
-                items(
-                    items = state.provinces,
-                    key = { "prov_${it.id}" },
-                    contentType = { "province_chip" },
-                ) { province ->
+                items(items = state.provinces, key = { "prov_${it.id}" }, contentType = { "province_chip" }) { province ->
                     val selected = state.selectedProvince?.id == province.id
                     Surface(
                         modifier = Modifier.clickable {
@@ -543,82 +589,81 @@ fun MapScreen(
                             }
                         },
                         shape = RoundedCornerShape(50),
-                        color = if (selected) {
-                            MaterialTheme.colorScheme.primary
-                        } else {
-                            MaterialTheme.colorScheme.surface.copy(alpha = 0.92f)
-                        },
+                        color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface.copy(alpha = 0.92f),
                         border = if (selected) null else BorderStroke(1.dp, colors.border),
                     ) {
                         Text(
-                            text = province.name,
+                            text = localizedProvince(province.name),
                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
                             style = MaterialTheme.typography.labelSmall,
-                            color = if (selected) {
-                                MaterialTheme.colorScheme.onPrimary
-                            } else {
-                                MaterialTheme.colorScheme.onSurface
-                            },
+                            color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
                         )
                     }
                 }
             }
 
-            // Active province highlight pill with place count + quick clear
-            val activeProvince = state.selectedProvince
-            if (activeProvince != null) {
-                Surface(
-                    modifier = Modifier.padding(horizontal = 16.dp),
-                    shape = RoundedCornerShape(50),
-                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.94f),
-                    border = BorderStroke(1.dp, primaryColor.copy(alpha = 0.45f)),
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .clickable {
-                                viewModel.onProvinceSelect(null)
-                                mapView.controller.setZoom(CambodiaBorderMask.DEFAULT_ZOOM)
-                                mapView.controller.animateTo(CambodiaBorderMask.DEFAULT_CENTER)
-                            }
-                            .padding(start = 12.dp, end = 8.dp, top = 5.dp, bottom = 5.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                val activeProvince = state.selectedProvince
+                if (activeProvince != null) {
+                    Surface(
+                        shape = RoundedCornerShape(50),
+                        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.94f),
+                        border = BorderStroke(1.dp, primaryColor.copy(alpha = 0.45f)),
                     ) {
-                        Text(
-                            text = "${activeProvince.name}  ${state.places.size} places",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = primaryColor,
-                        )
-                        Icon(
-                            imageVector = Icons.Rounded.Close,
-                            contentDescription = "Clear province",
-                            tint = primaryColor,
-                            modifier = Modifier.size(14.dp),
-                        )
+                        Row(
+                            modifier = Modifier
+                                .clickable {
+                                    viewModel.onProvinceSelect(null)
+                                    mapView.controller.setZoom(CambodiaBorderMask.DEFAULT_ZOOM)
+                                    mapView.controller.animateTo(CambodiaBorderMask.DEFAULT_CENTER)
+                                }
+                                .padding(start = 12.dp, end = 8.dp, top = 5.dp, bottom = 5.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Text(
+                                text = tr(
+                                    "${activeProvince.name}  ${state.places.size} places",
+                                    "${localizedProvince(activeProvince.name)}  ${state.places.size} កន្លែង",
+                                    "${localizedProvince(activeProvince.name)}  ${state.places.size} 个地点",
+                                ),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = primaryColor,
+                            )
+                            Icon(
+                                imageVector = Icons.Rounded.Close,
+                                contentDescription = "Clear province",
+                                tint = primaryColor,
+                                modifier = Modifier.size(14.dp),
+                            )
+                        }
                     }
+                } else {
+                    Spacer(Modifier.width(1.dp))
                 }
-            } else if (state.userRole.isAdmin && state.selectedPlace == null && state.pendingAddPoint == null) {
-                Surface(
-                    modifier = Modifier.padding(horizontal = 16.dp),
-                    shape = RoundedCornerShape(8.dp),
-                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.92f),
-                    border = BorderStroke(1.dp, colors.border),
-                ) {
-                    Text(
-                        text = stringResource(R.string.map_hint),
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+
+                MapControlButton(onClick = { showLayerSheet = true }) {
+                    Icon(
+                        imageVector = Icons.Rounded.Layers,
+                        contentDescription = "Map layers",
+                        tint = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.size(21.dp),
                     )
                 }
             }
         }
 
-        // Clean zoom & center controls
+        // Right-side Zoom, Fit Cambodia & Fresh GPS My Location buttons
         val bottomOffset = if (state.selectedPlace != null || state.pendingAddPoint != null) {
-            contentPadding.calculateBottomPadding() + 172.dp
+            contentPadding.calculateBottomPadding() + 204.dp
         } else {
-            contentPadding.calculateBottomPadding() + 20.dp
+            contentPadding.calculateBottomPadding() + 74.dp
         }
         Column(
             modifier = Modifier
@@ -639,7 +684,18 @@ fun MapScreen(
                     mapView.controller.animateTo(CambodiaBorderMask.DEFAULT_CENTER)
                 },
             ) {
-                Icon(Icons.Rounded.MyLocation, contentDescription = "Center Cambodia", tint = MaterialTheme.colorScheme.primary)
+                Icon(Icons.Rounded.CropFree, contentDescription = "Fit Cambodia", tint = MaterialTheme.colorScheme.onSurface)
+            }
+            MapControlButton(onClick = { requestMyLocation() }) {
+                if (isLocating) {
+                    CircularProgressIndicator(
+                        strokeWidth = 2.dp,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(18.dp),
+                    )
+                } else {
+                    Icon(Icons.Rounded.MyLocation, contentDescription = "My location", tint = MaterialTheme.colorScheme.primary)
+                }
             }
         }
 
@@ -647,13 +703,14 @@ fun MapScreen(
         val pendingPoint = state.pendingAddPoint
         when {
             selectedPlace != null -> {
+                val distKm = userLocation?.let { haversineKm(it, selectedPlace.latitude, selectedPlace.longitude) }
                 MapPlacePreviewCard(
                     place = selectedPlace,
                     showKhrPrimary = state.showKhrPrimary,
+                    distanceKm = distKm,
                     onDetails = { onOpenPlace(selectedPlace.id) },
-                    onToggleFavorite = {
-                        viewModel.onToggleFavorite(selectedPlace.id, selectedPlace.isFavorite)
-                    },
+                    onRoutes = { onOpenRoutesToCity(selectedPlace.provinceName) },
+                    onToggleFavorite = { viewModel.onToggleFavorite(selectedPlace.id, selectedPlace.isFavorite) },
                     onDirections = {
                         MapIntentHelper.openDirections(
                             context = context,
@@ -683,7 +740,7 @@ fun MapScreen(
                             end = 16.dp,
                             bottom = contentPadding.calculateBottomPadding() + 16.dp,
                         ),
-                    shape = RoundedCornerShape(16.dp),
+                    shape = RoundedCornerShape(18.dp),
                     color = MaterialTheme.colorScheme.surface,
                     border = BorderStroke(1.dp, colors.border),
                 ) {
@@ -711,7 +768,7 @@ fun MapScreen(
                                 viewModel.onDismissPendingPoint()
                                 onAddPlaceAt(lat, lng)
                             },
-                            shape = RoundedCornerShape(10.dp),
+                            shape = RoundedCornerShape(12.dp),
                         ) {
                             Icon(
                                 imageVector = Icons.Rounded.AddLocationAlt,
@@ -726,134 +783,75 @@ fun MapScreen(
                     }
                 }
             }
-        }
-    }
-}
 
-@Composable
-private fun MapControlButton(
-    onClick: () -> Unit,
-    content: @Composable () -> Unit,
-) {
-    Surface(
-        onClick = onClick,
-        shape = RoundedCornerShape(12.dp),
-        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.96f),
-        border = BorderStroke(1.dp, TravelAppTheme.colors.border),
-        modifier = Modifier.size(44.dp),
-    ) {
-        Box(contentAlignment = Alignment.Center) {
-            content()
-        }
-    }
-}
-
-@Composable
-private fun MapPlacePreviewCard(
-    place: Place,
-    showKhrPrimary: Boolean,
-    onDetails: () -> Unit,
-    onToggleFavorite: () -> Unit,
-    onDirections: () -> Unit,
-    onDismiss: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    Surface(
-        modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, TravelAppTheme.colors.border),
-    ) {
-        Column(
-            modifier = Modifier.padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                PlaceHeroBanner(
-                    placeId = place.id,
-                    category = place.category,
-                    imageUri = place.imageUri,
-                    contentDescription = place.name,
-                    iconSize = 28.dp,
+            else -> {
+                Surface(
+                    onClick = { showPlacesSheet = true },
+                    shape = RoundedCornerShape(50),
+                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.96f),
+                    border = BorderStroke(1.dp, colors.border),
                     modifier = Modifier
-                        .size(60.dp)
-                        .clip(RoundedCornerShape(10.dp)),
-                )
-                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(
-                        text = place.name,
-                        style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Text(
-                        text = place.provinceName,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+                        .align(Alignment.BottomCenter)
+                        .padding(bottom = contentPadding.calculateBottomPadding() + 18.dp)
+                        .shadow(8.dp, RoundedCornerShape(50)),
+                ) {
                     Row(
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier.padding(horizontal = 18.dp, vertical = 11.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        RatingInline(rating = place.averageRating, reviewCount = place.reviewCount)
-                        PriceTag(priceUsd = place.visitorPriceUsd, showKhrPrimary = showKhrPrimary)
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Rounded.FormatListBulleted,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Text(
+                            text = tr(
+                                when (state.places.size) {
+                                    0 -> "No places here"
+                                    1 -> "1 place on map"
+                                    else -> "${state.places.size} places on map"
+                                },
+                                "${state.places.size} កន្លែងលើផែនទី",
+                                "地图上有 ${state.places.size} 个景点",
+                            ),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
                     }
-                }
-                IconButton(onClick = onToggleFavorite, modifier = Modifier.size(36.dp)) {
-                    Icon(
-                        imageVector = if (place.isFavorite) {
-                            Icons.Rounded.Favorite
-                        } else {
-                            Icons.Rounded.FavoriteBorder
-                        },
-                        contentDescription = stringResource(
-                            if (place.isFavorite) R.string.action_unfavorite
-                            else R.string.action_favorite
-                        ),
-                        tint = if (place.isFavorite) {
-                            MaterialTheme.colorScheme.primary
-                        } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant
-                        },
-                    )
-                }
-                IconButton(onClick = onDismiss, modifier = Modifier.size(36.dp)) {
-                    Icon(
-                        imageVector = Icons.Rounded.Close,
-                        contentDescription = stringResource(R.string.action_clear),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                OutlinedButton(
-                    onClick = onDetails,
-                    shape = RoundedCornerShape(10.dp),
-                    border = BorderStroke(1.dp, TravelAppTheme.colors.border),
-                    modifier = Modifier.weight(1f),
-                ) {
-                    Text(stringResource(R.string.action_details))
-                }
-                Button(
-                    onClick = onDirections,
-                    shape = RoundedCornerShape(10.dp),
-                    modifier = Modifier.weight(1f),
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Directions,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp),
-                    )
-                    Text(
-                        text = stringResource(R.string.action_directions),
-                        modifier = Modifier.padding(start = 6.dp),
-                    )
                 }
             }
         }
+    }
+
+    if (showLayerSheet) {
+        MapLayerPickerSheet(
+            currentLayer = mapLayer,
+            onSelect = {
+                mapLayer = it
+                showLayerSheet = false
+            },
+            onDismiss = { showLayerSheet = false },
+        )
+    }
+
+    if (showPlacesSheet) {
+        MapPlacesListSheet(
+            places = state.places,
+            showKhrPrimary = state.showKhrPrimary,
+            userLocation = userLocation,
+            hasFilters = state.savedOnly || state.selectedCategory != null || state.selectedProvince != null,
+            onResetFilters = {
+                if (state.savedOnly) viewModel.onToggleSavedOnly()
+                viewModel.onCategorySelect(null)
+                viewModel.onProvinceSelect(null)
+            },
+            onSelectPlace = { place ->
+                showPlacesSheet = false
+                flyToPlace(place)
+            },
+            onDismiss = { showPlacesSheet = false },
+        )
     }
 }
