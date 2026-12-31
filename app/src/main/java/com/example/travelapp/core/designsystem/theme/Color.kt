@@ -17,7 +17,7 @@ val CoralSoft = Color(0xFFFFEDD5)
 val OnCoralSoft = Color(0xFF9A3412)
 
 val AmberStar = Color(0xFFF59E0B)
-val FreeEmerald = Color(0xFF059669)
+val FreeEmerald = Color(0xFF047857)
 val FreeEmeraldSoft = Color(0xFFD1FAE5)
 
 val DangerRed = Color(0xFFDC2626)

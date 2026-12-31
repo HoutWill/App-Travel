@@ -26,7 +26,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -35,6 +34,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.travelapp.R
 import com.example.travelapp.core.designsystem.theme.TravelAppTheme
+import com.example.travelapp.core.i18n.tr
 
 /**
  * Minimal top bar containing Logo + Title on the left and Saved + Profile actions on the right.
@@ -63,6 +63,12 @@ fun BrandTopBar(
         else -> MaterialTheme.colorScheme.onSurface
     }
     val initial = profileName?.trim()?.firstOrNull()?.uppercaseChar()?.toString()
+    val savedLabel = tr("Saved places", "កន្លែងដែលបានរក្សាទុក", "已收藏地点")
+    val profileLabel = if (initial != null) {
+        tr("Profile: $profileName", "ប្រវត្តិរូប៖ $profileName", "个人资料：$profileName")
+    } else {
+        tr("Profile", "ប្រវត្តិរូប", "个人资料")
+    }
 
     Row(
         modifier = modifier
@@ -79,7 +85,7 @@ fun BrandTopBar(
         ) {
             Image(
                 painter = painterResource(id = R.drawable.ic_brand_logo),
-                contentDescription = title,
+                contentDescription = null,
                 modifier = Modifier
                     .size(34.dp)
                     .clip(RoundedCornerShape(10.dp)),
@@ -94,7 +100,7 @@ fun BrandTopBar(
         }
 
         Row(
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (onSavedClick != null) {
@@ -106,47 +112,58 @@ fun BrandTopBar(
                 }
                 Box(
                     modifier = Modifier
-                        .size(44.dp)
+                        .size(48.dp)
                         .clip(CircleShape)
-                        .background(savedBg)
                         .clickable(role = Role.Button, onClick = onSavedClick)
-                        .semantics { contentDescription = "Saved places" },
+                        .semantics { contentDescription = savedLabel },
                     contentAlignment = Alignment.Center,
                 ) {
-                    Icon(
-                        imageVector = if (savedCount > 0) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkBorder,
-                        contentDescription = null,
-                        tint = savedTint,
-                        modifier = Modifier.size(21.dp),
-                    )
+                    Box(
+                        modifier = Modifier
+                            .size(44.dp)
+                            .clip(CircleShape)
+                            .background(savedBg),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = if (savedCount > 0) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkBorder,
+                            contentDescription = null,
+                            tint = savedTint,
+                            modifier = Modifier.size(21.dp),
+                        )
+                    }
                 }
             }
 
             Box(
                 modifier = Modifier
-                    .size(44.dp)
+                    .size(48.dp)
                     .clip(CircleShape)
-                    .background(avatarBg)
                     .clickable(role = Role.Button, onClick = onProfileClick)
-                    .semantics {
-                        contentDescription = if (initial != null) "Profile: $profileName" else "Profile"
-                        role = Role.Button
-                    },
+                    .semantics { contentDescription = profileLabel },
                 contentAlignment = Alignment.Center,
             ) {
-                if (initial != null) {
-                    Text(
-                        text = initial,
-                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                        color = avatarTint,
-                    )
-                } else {
-                    Icon(
-                        imageVector = Icons.Rounded.PersonOutline,
-                        contentDescription = null,
-                        tint = avatarTint,
-                        modifier = Modifier.size(22.dp),
-                    )
+                Box(
+                    modifier = Modifier
+                        .size(44.dp)
+                        .clip(CircleShape)
+                        .background(avatarBg),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    if (initial != null) {
+                        Text(
+                            text = initial,
+                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                            color = avatarTint,
+                        )
+                    } else {
+                        Icon(
+                            imageVector = Icons.Rounded.PersonOutline,
+                            contentDescription = null,
+                            tint = avatarTint,
+                            modifier = Modifier.size(22.dp),
+                        )
+                    }
                 }
             }
         }

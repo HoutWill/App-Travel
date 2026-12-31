@@ -25,6 +25,7 @@ import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.Route
 import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.material.icons.rounded.ViewInAr
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -54,6 +55,7 @@ import com.example.travelapp.core.i18n.localizedProvince
 import com.example.travelapp.core.i18n.localizedTitle
 import com.example.travelapp.core.i18n.tr
 import com.example.travelapp.domain.model.Place
+import com.example.travelapp.feature.featuredmap.FeaturedAreaRegistry
 import org.osmdroid.util.GeoPoint
 
 @Composable
@@ -85,6 +87,7 @@ internal fun MapPlacePreviewCard(
     onRoutes: () -> Unit,
     onToggleFavorite: () -> Unit,
     onDirections: () -> Unit,
+    onOpen3D: (() -> Unit)? = null,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -196,6 +199,36 @@ internal fun MapPlacePreviewCard(
                                 MaterialTheme.colorScheme.onSurfaceVariant
                             },
                             modifier = Modifier.size(19.dp),
+                        )
+                    }
+                }
+            }
+
+            if (onOpen3D != null && FeaturedAreaRegistry.supports3D(place.latitude, place.longitude)) {
+                Surface(
+                    onClick = onOpen3D,
+                    shape = RoundedCornerShape(12.dp),
+                    color = MaterialTheme.colorScheme.primaryContainer,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.ViewInAr,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                            modifier = Modifier.size(17.dp),
+                        )
+                        Text(
+                            text = tr("Explore in 3D", "មើលទីក្រុង 3D", "3D 实景探索"),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(start = 6.dp),
                         )
                     }
                 }

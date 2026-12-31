@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -69,6 +70,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import coil3.compose.AsyncImage
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -221,14 +223,19 @@ fun RoutesScreen(
                                     shape = RoundedCornerShape(50),
                                     color = colors.mutedSurface,
                                     modifier = Modifier
-                                        .height(54.dp)
-                                        .width(92.dp),
+                                        .heightIn(min = 52.dp)
+                                        .widthIn(min = 88.dp),
                                 ) {
-                                    Box(contentAlignment = Alignment.Center) {
+                                    Box(
+                                        modifier = Modifier.padding(horizontal = 16.dp),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
                                         Text(
                                             text = tr("Back", "ត្រឡប់", "返回"),
                                             style = MaterialTheme.typography.labelLarge,
                                             color = MaterialTheme.colorScheme.onSurface,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
                                         )
                                     }
                                 }
@@ -315,9 +322,12 @@ fun RoutesScreen(
                                     done -> MaterialTheme.colorScheme.primary
                                     else -> MaterialTheme.colorScheme.onSurfaceVariant
                                 },
+                                textAlign = TextAlign.Center,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 9.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 6.dp, vertical = 9.dp),
                             )
                         }
                     }
@@ -339,6 +349,19 @@ fun RoutesScreen(
                 }
             }
 
+            val routeOptions = selectedRoute?.options.orEmpty()
+            val cheapestMode = remember(routeOptions) {
+                routeOptions.minByOrNull { it.minPriceUsd }?.mode
+            }
+            val fastestMode = remember(routeOptions) {
+                routeOptions.minByOrNull { it.durationMinutes.takeIf { m -> m > 0 } ?: 9999 }?.mode
+            }
+            val localRidePartners = remember {
+                CambodiaPartnersData.all.filter {
+                    it.id == "passapp" || it.id == "grab"
+                }
+            }
+
             AnimatedContent(
                 targetState = currentStep,
                 label = "route_step_anim",
@@ -354,7 +377,7 @@ fun RoutesScreen(
                     ),
                     verticalArrangement = Arrangement.spacedBy(18.dp),
                 ) {
-                    item(key = "headline") {
+                    item(key = "headline", contentType = "headline") {
                         val headline = when (step) {
                             RouteStep.WHERE -> tr("Where are you going?", "តើអ្នកទៅណា?", "你要去哪里？")
                             RouteStep.TRANSPORT -> tr("Choose your transport", "ជ្រើសមធ្យោបាយធ្វើដំណើរ", "选择交通方式")
@@ -403,7 +426,7 @@ fun RoutesScreen(
                     when (step) {
                         // STEP 1: Best-practice stacked From -> To Route Card + Popular Routes
                         RouteStep.WHERE -> {
-                            item(key = "from_to_card") {
+                            item(key = "from_to_card", contentType = "from_to_card") {
                                 Surface(
                                     modifier = Modifier.fillMaxWidth(),
                                     shape = RoundedCornerShape(24.dp),
@@ -469,13 +492,13 @@ fun RoutesScreen(
                                                 toCity = old
                                             },
                                             modifier = Modifier
-                                                .size(46.dp)
+                                                .size(48.dp)
                                                 .clip(CircleShape)
                                                 .background(colors.localBg),
                                         ) {
                                             Icon(
                                                 imageVector = Icons.Rounded.SwapVert,
-                                                contentDescription = "Swap start and destination",
+                                                contentDescription = tr("Swap start and destination", "ប្តូរទីតាំងចេញ និងគោលដៅ", "切换出发地和目的地"),
                                                 tint = MaterialTheme.colorScheme.primary,
                                             )
                                         }
@@ -484,8 +507,10 @@ fun RoutesScreen(
                             }
 
                             // Selected Destination Visual Preview Card
-                            item(key = "dest_preview") {
+                            item(key = "dest_preview", contentType = "dest_preview") {
                                 val dest = CambodiaRoutesData.metaFor(toCity)
+                                val fromLabel = localizedProvince(fromCity)
+                                val toLabel = localizedProvince(toCity)
                                 Box(
                                     modifier = Modifier
                                         .fillMaxWidth()
@@ -495,7 +520,7 @@ fun RoutesScreen(
                                 ) {
                                     AsyncImage(
                                         model = provinceCoverImage(dest.provinceId),
-                                        contentDescription = dest.name,
+                                        contentDescription = toLabel,
                                         contentScale = ContentScale.Crop,
                                         modifier = Modifier.fillMaxSize(),
                                     )
@@ -516,11 +541,13 @@ fun RoutesScreen(
                                         shape = RoundedCornerShape(50),
                                         color = colors.photoTagBg,
                                     ) {
+                                        val distLabel = DistanceFormatter.formatKm(selectedRoute?.distanceKm ?: 0)
                                         Text(
                                             text = if (selectedRoute?.isTransfer == true) {
-                                                "${DistanceFormatter.formatKm(selectedRoute.distanceKm)} via ${selectedRoute.viaCity}"
+                                                val viaLabel = localizedProvince(selectedRoute.viaCity ?: "")
+                                                tr("$distLabel via $viaLabel", "$distLabel កាត់តាម $viaLabel", "$distLabel 经停$viaLabel")
                                             } else {
-                                                "${DistanceFormatter.formatKm(selectedRoute?.distanceKm ?: 0)} direct"
+                                                tr("$distLabel direct", "$distLabel ត្រង់", "$distLabel 直达")
                                             },
                                             style = MaterialTheme.typography.labelSmall,
                                             color = colors.photoGold,
@@ -534,14 +561,20 @@ fun RoutesScreen(
                                         verticalArrangement = Arrangement.spacedBy(2.dp),
                                     ) {
                                         Text(
-                                            text = "$fromCity to $toCity",
+                                            text = tr("$fromLabel to $toLabel", "$fromLabel ទៅ $toLabel", "$fromLabel 至 $toLabel"),
                                             style = MaterialTheme.typography.titleLarge,
                                             color = colors.onPhoto,
                                         )
                                         val cheapest = selectedRoute?.options?.minByOrNull { it.minPriceUsd }
                                         Text(
                                             text = if (cheapest != null) {
-                                                "From $${cheapest.minPriceUsd.toInt()}   ${selectedRoute.options.size} transport options"
+                                                val count = selectedRoute.options.size
+                                                val lowUsd = cheapest.minPriceUsd.toInt()
+                                                tr(
+                                                    "From $$lowUsd   $count transport options",
+                                                    "ចាប់ពី $$lowUsd   $count ជម្រើសដឹកជញ្ជូន",
+                                                    "$$lowUsd 起   共 $count 种交通方式",
+                                                )
                                             } else {
                                                 dest.tagline
                                             },
@@ -553,7 +586,7 @@ fun RoutesScreen(
                             }
 
                             // Popular Cambodia Routes (1-tap quick fill)
-                            item(key = "popular_routes") {
+                            item(key = "popular_routes", contentType = "popular_routes") {
                                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                     Text(
                                         text = tr("Popular routes", "ផ្លូវពេញនិយម", "热门路线"),
@@ -565,9 +598,12 @@ fun RoutesScreen(
                                         items(
                                             items = popular,
                                             key = { "pop_${it.fromCity}_${it.toCity}" },
+                                            contentType = { "popular_route_card" },
                                         ) { route ->
                                             val dest = CambodiaRoutesData.metaFor(route.toCity)
                                             val low = route.options.minOfOrNull { it.minPriceUsd }?.toInt() ?: 0
+                                            val popFrom = localizedProvince(route.fromCity)
+                                            val popTo = localizedProvince(route.toCity)
                                             Box(
                                                 modifier = Modifier
                                                     .width(196.dp)
@@ -582,7 +618,7 @@ fun RoutesScreen(
                                             ) {
                                                 AsyncImage(
                                                     model = provinceCoverImage(dest.provinceId),
-                                                    contentDescription = route.toCity,
+                                                    contentDescription = popTo,
                                                     contentScale = ContentScale.Crop,
                                                     modifier = Modifier.fillMaxSize(),
                                                 )
@@ -591,7 +627,7 @@ fun RoutesScreen(
                                                         .fillMaxSize()
                                                         .background(
                                                             Brush.verticalGradient(
-                                                                0.2f to colors.heroScrim.copy(alpha = 0.15f),
+                                                                0f to colors.heroScrim.copy(alpha = 0.16f),
                                                                 1f to colors.heroScrim.copy(alpha = 0.88f),
                                                             ),
                                                         ),
@@ -602,14 +638,19 @@ fun RoutesScreen(
                                                         .padding(12.dp),
                                                 ) {
                                                     Text(
-                                                        text = "${route.fromCity} to ${route.toCity}",
+                                                        text = tr("$popFrom to $popTo", "$popFrom ទៅ $popTo", "$popFrom 至 $popTo"),
                                                         style = MaterialTheme.typography.labelLarge,
                                                         color = colors.onPhoto,
                                                         maxLines = 1,
                                                         overflow = TextOverflow.Ellipsis,
                                                     )
+                                                    val popDist = DistanceFormatter.formatKm(route.distanceKm)
                                                     Text(
-                                                        text = "${DistanceFormatter.formatKm(route.distanceKm)}   From $$low",
+                                                        text = tr(
+                                                            "$popDist   From $$low",
+                                                            "$popDist   ចាប់ពី $$low",
+                                                            "$popDist   $$low 起",
+                                                        ),
                                                         style = MaterialTheme.typography.labelSmall,
                                                         color = colors.photoGold,
                                                     )
@@ -623,7 +664,9 @@ fun RoutesScreen(
 
                         // STEP 2: By what (Normal Bus vs Sleeper Bus vs Express Van vs Bike/Taxi/Flight)
                         RouteStep.TRANSPORT -> {
-                            item(key = "summary_strip") {
+                            item(key = "summary_strip", contentType = "summary_strip") {
+                                val fromLabel = localizedProvince(fromCity)
+                                val toLabel = localizedProvince(toCity)
                                 Surface(
                                     shape = RoundedCornerShape(18.dp),
                                     color = colors.localBg,
@@ -635,15 +678,20 @@ fun RoutesScreen(
                                         verticalAlignment = Alignment.CenterVertically,
                                     ) {
                                         Text(
-                                            text = "$fromCity to $toCity",
+                                            text = tr("$fromLabel to $toLabel", "$fromLabel ទៅ $toLabel", "$fromLabel 至 $toLabel"),
                                             style = MaterialTheme.typography.titleSmall,
                                             color = MaterialTheme.colorScheme.onSurface,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.weight(1f),
                                         )
+                                        val distLabel = DistanceFormatter.formatKm(selectedRoute?.distanceKm ?: 0)
                                         Text(
                                             text = if (selectedRoute?.isTransfer == true) {
-                                                "${DistanceFormatter.formatKm(selectedRoute.distanceKm)} via ${selectedRoute.viaCity}"
+                                                val viaLabel = localizedProvince(selectedRoute.viaCity ?: "")
+                                                tr("$distLabel via $viaLabel", "$distLabel កាត់តាម $viaLabel", "$distLabel 经停$viaLabel")
                                             } else {
-                                                DistanceFormatter.formatKm(selectedRoute?.distanceKm ?: 0)
+                                                distLabel
                                             },
                                             style = MaterialTheme.typography.labelMedium,
                                             color = MaterialTheme.colorScheme.primary,
@@ -653,7 +701,8 @@ fun RoutesScreen(
                             }
 
                             if (selectedRoute != null && selectedRoute.legSummaries.isNotEmpty()) {
-                                item(key = "transfer_note") {
+                                item(key = "transfer_note", contentType = "transfer_note") {
+                                    val viaLabel = localizedProvince(selectedRoute.viaCity ?: "")
                                     Surface(
                                         shape = RoundedCornerShape(18.dp),
                                         color = colors.coralBg,
@@ -664,13 +713,17 @@ fun RoutesScreen(
                                             verticalArrangement = Arrangement.spacedBy(3.dp),
                                         ) {
                                             Text(
-                                                text = "2-leg transfer via ${selectedRoute.viaCity}",
+                                                text = tr(
+                                                    "2-leg transfer via $viaLabel",
+                                                    "ប្តូរឡាន 2 ដំណាក់កាត់តាម $viaLabel",
+                                                    "经停$viaLabel 的两程中转",
+                                                ),
                                                 style = MaterialTheme.typography.labelLarge,
-                                                color = colors.coral,
+                                                color = colors.visitorText,
                                             )
                                             selectedRoute.legSummaries.forEachIndexed { idx, leg ->
                                                 Text(
-                                                    text = "Leg ${idx + 1}: $leg",
+                                                    text = tr("Leg ${idx + 1}: $leg", "ដំណាក់ទី ${idx + 1}៖ $leg", "第${idx + 1}程：$leg"),
                                                     style = MaterialTheme.typography.bodySmall,
                                                     color = MaterialTheme.colorScheme.onSurface,
                                                 )
@@ -680,13 +733,10 @@ fun RoutesScreen(
                                 }
                             }
 
-                            val options = selectedRoute?.options.orEmpty()
-                            val cheapestMode = options.minByOrNull { it.minPriceUsd }?.mode
-                            val fastestMode = options.minByOrNull { it.durationMinutes.takeIf { m -> m > 0 } ?: 9999 }?.mode
-
                             items(
-                                items = options,
+                                items = routeOptions,
                                 key = { "opt_${it.mode.name}" },
+                                contentType = { "transport_option" },
                             ) { option ->
                                 val badge = when {
                                     option.mode == TransportMode.SLEEPER_BUS -> tr("Overnight", "ពេលយប់", "过夜")
@@ -707,11 +757,10 @@ fun RoutesScreen(
                         RouteStep.BOOKING -> {
                             val mode = selectedOption?.mode ?: TransportMode.BUS
                             val expressPartners = CambodiaPartnersData.transportPartners
-                            val localRidePartners = CambodiaPartnersData.all.filter {
-                                it.id == "passapp" || it.id == "grab"
-                            }
 
-                            item(key = "chosen_mode_card") {
+                            item(key = "chosen_mode_card", contentType = "chosen_mode") {
+                                val fromLabel = localizedProvince(fromCity)
+                                val toLabel = localizedProvince(toCity)
                                 Surface(
                                     shape = RoundedCornerShape(22.dp),
                                     color = MaterialTheme.colorScheme.primary,
@@ -737,8 +786,13 @@ fun RoutesScreen(
                                             )
                                         }
                                         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                            val routeText = tr(
+                                                "$fromLabel to $toLabel",
+                                                "$fromLabel ទៅ $toLabel",
+                                                "$fromLabel 至 $toLabel",
+                                            )
                                             Text(
-                                                text = "${mode.label}   $fromCity to $toCity",
+                                                text = "${mode.localizedLabel()}   $routeText",
                                                 style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
                                                 color = MaterialTheme.colorScheme.onPrimary,
                                             )
@@ -750,9 +804,13 @@ fun RoutesScreen(
                                                 )
                                                 if (opt.operators.isNotBlank()) {
                                                     Text(
-                                                        text = "Operators: ${opt.operators}",
+                                                        text = tr(
+                                                            "Operators: ${opt.operators}",
+                                                            "ក្រុមហ៊ុន៖ ${opt.operators}",
+                                                            "运营商：${opt.operators}",
+                                                        ),
                                                         style = MaterialTheme.typography.labelSmall,
-                                                        color = colors.photoGold,
+                                                        color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.88f),
                                                     )
                                                 }
                                             }
@@ -763,13 +821,13 @@ fun RoutesScreen(
 
                             // Section A: REAL Intercity Ticket Booking (OR Verified Bike Rental Shops for Motorbike)
                             if (mode == TransportMode.MOTORBIKE) {
-                                item(key = "rent_header") {
+                                item(key = "rent_header", contentType = "section_header") {
                                     SectionHeading(
                                         title = tr("Motorbike rental shops", "ហាងជួលម៉ូតូ", "摩托车租赁店"),
                                         subtitle = tr("Browse shops inside the app", "រកមើលហាងនៅក្នុងកម្មវិធី", "在应用内浏览租车店"),
                                     )
                                 }
-                                item(key = "rent_card") {
+                                item(key = "rent_card", contentType = "rent_card") {
                                     Surface(
                                         onClick = onOpenMotorbikeRentals,
                                         shape = RoundedCornerShape(22.dp),
@@ -792,7 +850,7 @@ fun RoutesScreen(
                                                 Icon(
                                                     imageVector = Icons.Rounded.TwoWheeler,
                                                     contentDescription = null,
-                                                    tint = colors.coral,
+                                                    tint = colors.visitorText,
                                                     modifier = Modifier.size(24.dp),
                                                 )
                                             }
@@ -803,7 +861,11 @@ fun RoutesScreen(
                                                     color = MaterialTheme.colorScheme.onSurface,
                                                 )
                                                 Text(
-                                                    text = "12 shops, phone numbers, $5–$15/day",
+                                                    text = tr(
+                                                        "12 shops, phone numbers, $5–$15/day",
+                                                        "12 ហាង លេខទូរសព្ទ $5–$15/ថ្ងៃ",
+                                                        "12 家门店、联系电话，$5–$15/天",
+                                                    ),
                                                     style = MaterialTheme.typography.bodySmall,
                                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                                 )
@@ -817,7 +879,7 @@ fun RoutesScreen(
                                     }
                                 }
                             } else {
-                                item(key = "express_header") {
+                                item(key = "express_header", contentType = "section_header") {
                                     SectionHeading(
                                         title = tr("Intercity ticket booking", "កក់សំបុត្រឆ្លងខេត្ត", "跨省车票预订"),
                                         subtitle = tr("Official buses, vans, and boats", "ឡានក្រុង ឡានវ៉ែន និងទូកផ្លូវការ", "官方大巴、商务车与快艇"),
@@ -826,6 +888,7 @@ fun RoutesScreen(
                                 items(
                                     items = expressPartners,
                                     key = { "express_${it.id}" },
+                                    contentType = { "booking_partner" },
                                 ) { partner ->
                                     BookingPlatformCard(
                                         partner = partner,
@@ -836,7 +899,7 @@ fun RoutesScreen(
                             }
 
                             // Section B: SEPARATED Station Pickup & City Rides (Last-mile only!)
-                            item(key = "local_pickup_header") {
+                            item(key = "local_pickup_header", contentType = "section_header") {
                                 SectionHeading(
                                     title = tr("Station pickup & city rides", "រថយន្តដឹកជញ្ជូនក្នុងក្រុង", "车站接驳与市内打车"),
                                     subtitle = tr("Tuk-tuk & car rides to the station", "តុកតុក និងរថយន្តទៅចំណត", "前往车站的突突车与网约车"),
@@ -845,6 +908,7 @@ fun RoutesScreen(
                             items(
                                 items = localRidePartners,
                                 key = { "ride_${it.id}" },
+                                contentType = { "booking_partner" },
                             ) { partner ->
                                 BookingPlatformCard(
                                     partner = partner,
@@ -852,7 +916,7 @@ fun RoutesScreen(
                                     onClick = { ExternalLinkHelper.openUrl(context, partner.url) },
                                 )
                             }
-                            item(key = "tada_note") {
+                            item(key = "tada_note", contentType = "info_note") {
                                 Surface(
                                     shape = RoundedCornerShape(16.dp),
                                     color = colors.mutedSurface,
@@ -872,7 +936,7 @@ fun RoutesScreen(
                             }
 
                             // 1-Tap Google Maps Directions
-                            item(key = "maps_btn") {
+                            item(key = "maps_btn", contentType = "maps_btn") {
                                 val dest = CambodiaRoutesData.metaFor(toCity)
                                 Surface(
                                     onClick = {
@@ -1029,7 +1093,7 @@ private fun CityPickerSheet(
             AppSearchBar(
                 query = query,
                 onQueryChange = { query = it },
-                placeholder = "Search province or city",
+                placeholder = tr("Search province or city", "ស្វែងរកខេត្ត ឬក្រុង", "搜索省份或城市"),
             )
             LazyColumn(
                 modifier = Modifier
@@ -1040,6 +1104,7 @@ private fun CityPickerSheet(
                 items(
                     items = filtered,
                     key = { "pick_${it.name}" },
+                    contentType = { "city_picker_row" },
                 ) { meta ->
                     val isSelected = meta.name == selectedCity
                     Surface(
@@ -1055,7 +1120,7 @@ private fun CityPickerSheet(
                         ) {
                             AsyncImage(
                                 model = provinceCoverImage(meta.provinceId),
-                                contentDescription = meta.name,
+                                contentDescription = localizedProvince(meta.name),
                                 contentScale = ContentScale.Crop,
                                 modifier = Modifier
                                     .size(52.dp)
@@ -1078,7 +1143,7 @@ private fun CityPickerSheet(
                             if (isSelected) {
                                 Icon(
                                     imageVector = Icons.Rounded.Check,
-                                    contentDescription = "Selected",
+                                    contentDescription = tr("Selected", "បានជ្រើស", "已选择"),
                                     tint = MaterialTheme.colorScheme.primary,
                                 )
                             }
@@ -1142,6 +1207,7 @@ private fun SelectableTransportCard(
                         color = MaterialTheme.colorScheme.onSurface,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false),
                     )
                     if (badge != null) {
                         Surface(
@@ -1151,7 +1217,7 @@ private fun SelectableTransportCard(
                             Text(
                                 text = badge,
                                 style = MaterialTheme.typography.labelSmall,
-                                color = colors.coral,
+                                color = colors.visitorText,
                                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
                             )
                         }
@@ -1178,8 +1244,13 @@ private fun SelectableTransportCard(
                         style = MaterialTheme.typography.labelLarge,
                         color = MaterialTheme.colorScheme.primary,
                     )
+                    val khr = CurrencyFormatter.formatKhr(option.minPriceUsd)
                     Text(
-                        text = "from ${CurrencyFormatter.formatKhr(option.minPriceUsd)}${if (option.isPerVehicle) " per vehicle" else " per person"}",
+                        text = if (option.isPerVehicle) {
+                            tr("from $khr per vehicle", "ចាប់ពី $khr ក្នុងមួយឡាន", "$khr 起 / 每车")
+                        } else {
+                            tr("from $khr per person", "ចាប់ពី $khr ក្នុងម្នាក់", "$khr 起 / 每人")
+                        },
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -1195,7 +1266,7 @@ private fun SelectableTransportCard(
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.Check,
-                        contentDescription = "Selected",
+                        contentDescription = tr("Selected", "បានជ្រើស", "已选择"),
                         tint = MaterialTheme.colorScheme.onPrimary,
                         modifier = Modifier.size(16.dp),
                     )

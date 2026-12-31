@@ -61,7 +61,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -75,14 +74,12 @@ import com.example.travelapp.core.designsystem.theme.TravelAppTheme
 /**
  * Unified media source for the hybrid in-app player sheet:
  * - [Mp4]: TextureView + MediaPlayer (works reliably inside ModalBottomSheet without SurfaceView clipping issues)
- * - [TikTokEmbed]: official TikTok iframe player v1 wrapped in HTML with valid baseUrl + 3P cookies
- * - [YouTubeEmbed]: official YouTube iframe embed wrapped in HTML with valid HTTPS baseUrl + referrer policy (avoids Error 153)
- * - [WebPage]: in-app WebView browsing TikTok / YouTube / Facebook without leaving the app
+ * - [PinterestEmbed]: official Pinterest embed iframe player wrapped in HTML
+ * - [WebPage]: in-app WebView fallback without leaving the app
  */
 sealed interface InAppMediaSource {
     data class Mp4(val url: String) : InAppMediaSource
-    data class TikTokEmbed(val videoId: String) : InAppMediaSource
-    data class YouTubeEmbed(val videoId: String) : InAppMediaSource
+    data class PinterestEmbed(val pinId: String) : InAppMediaSource
     data class WebPage(val url: String) : InAppMediaSource
 }
 
@@ -166,26 +163,24 @@ fun InAppMediaSheet(
                 }
             }
 
-            // Player Viewport — 16:9 for landscape YouTube/MP4, tall portrait for TikTok/WebPage
+            // Player Viewport — 16:9 for landscape MP4, tall portrait for Pinterest/WebPage
             val viewportModifier = when (source) {
-                is InAppMediaSource.YouTubeEmbed,
-                is InAppMediaSource.Mp4,
-                -> Modifier
+                is InAppMediaSource.Mp4 -> Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp)
                     .aspectRatio(16f / 9f)
-                is InAppMediaSource.TikTokEmbed,
+                is InAppMediaSource.PinterestEmbed,
                 is InAppMediaSource.WebPage,
                 -> Modifier
                     .fillMaxWidth()
-                    .height(480.dp)
+                    .height(500.dp)
                     .padding(horizontal = 16.dp)
             }
 
             Box(
                 modifier = viewportModifier
                     .clip(RoundedCornerShape(20.dp))
-                    .background(Color.Black),
+                    .background(colors.heroScrim),
                 contentAlignment = Alignment.Center,
             ) {
                 key(source, reloadNonce) {
@@ -195,13 +190,8 @@ fun InAppMediaSheet(
                             onRetry = { reloadNonce += 1 },
                             onOpenExternal = onOpenExternal,
                         )
-                        is InAppMediaSource.YouTubeEmbed -> EmbeddedWebPlayer(
-                            content = WebPlayerContent.YouTubeIframe(source.videoId),
-                            onRetry = { reloadNonce += 1 },
-                            onOpenExternal = onOpenExternal,
-                        )
-                        is InAppMediaSource.TikTokEmbed -> EmbeddedWebPlayer(
-                            content = WebPlayerContent.TikTokIframe(source.videoId),
+                        is InAppMediaSource.PinterestEmbed -> EmbeddedWebPlayer(
+                            content = WebPlayerContent.PinterestIframe(source.pinId),
                             onRetry = { reloadNonce += 1 },
                             onOpenExternal = onOpenExternal,
                         )
@@ -224,8 +214,7 @@ fun InAppMediaSheet(
             ) {
                 Text(
                     text = when (source) {
-                        is InAppMediaSource.YouTubeEmbed,
-                        is InAppMediaSource.TikTokEmbed,
+                        is InAppMediaSource.PinterestEmbed,
                         is InAppMediaSource.Mp4,
                         -> "Playing in-app"
                         is InAppMediaSource.WebPage -> "Browsing in-app"
@@ -262,8 +251,7 @@ fun InAppMediaSheet(
 }
 
 private sealed interface WebPlayerContent {
-    data class YouTubeIframe(val videoId: String) : WebPlayerContent
-    data class TikTokIframe(val videoId: String) : WebPlayerContent
+    data class PinterestIframe(val pinId: String) : WebPlayerContent
     data class DirectUrl(val url: String) : WebPlayerContent
 }
 
@@ -273,6 +261,7 @@ private fun NativeMp4Player(
     onRetry: () -> Unit,
     onOpenExternal: () -> Unit,
 ) {
+    val colors = TravelAppTheme.colors
     val lifecycleOwner = LocalLifecycleOwner.current
     var isBuffering by remember { mutableStateOf(true) }
     var isPlaying by remember { mutableStateOf(false) }
@@ -397,19 +386,19 @@ private fun NativeMp4Player(
                 modifier = Modifier.fillMaxSize(),
             )
             if (isBuffering) {
-                CircularProgressIndicator(color = Color.White)
+                CircularProgressIndicator(color = colors.onPhoto)
             } else if (!isPlaying) {
                 Box(
                     modifier = Modifier
                         .size(54.dp)
                         .clip(CircleShape)
-                        .background(Color.Black.copy(alpha = 0.6f)),
+                        .background(colors.heroScrim.copy(alpha = 0.6f)),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.PlayArrow,
                         contentDescription = "Play",
-                        tint = Color.White,
+                        tint = colors.onPhoto,
                         modifier = Modifier.size(32.dp),
                     )
                 }
@@ -420,13 +409,13 @@ private fun NativeMp4Player(
                         .padding(10.dp)
                         .size(34.dp)
                         .clip(CircleShape)
-                        .background(Color.Black.copy(alpha = 0.45f)),
+                        .background(colors.heroScrim.copy(alpha = 0.45f)),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.Pause,
                         contentDescription = "Pause",
-                        tint = Color.White,
+                        tint = colors.onPhoto,
                         modifier = Modifier.size(18.dp),
                     )
                 }
@@ -444,6 +433,7 @@ private fun EmbeddedWebPlayer(
     onRetry: () -> Unit,
     onOpenExternal: () -> Unit,
 ) {
+    val colors = TravelAppTheme.colors
     val lifecycleOwner = LocalLifecycleOwner.current
     var isLoading by remember { mutableStateOf(true) }
     var hasError by remember { mutableStateOf(false) }
@@ -543,22 +533,10 @@ private fun EmbeddedWebPlayer(
                         }
 
                         when (content) {
-                            is WebPlayerContent.YouTubeIframe -> {
-                                // Supplying an explicit HTTPS baseUrl + strict-origin-when-cross-origin
-                                // ensures YouTube receives a valid Referer header and avoids Error 153.
-                                val baseUrl = "https://${ctx.packageName}/"
+                            is WebPlayerContent.PinterestIframe -> {
                                 loadDataWithBaseURL(
-                                    baseUrl,
-                                    buildYouTubeEmbedHtml(content.videoId),
-                                    "text/html",
-                                    "UTF-8",
-                                    null,
-                                )
-                            }
-                            is WebPlayerContent.TikTokIframe -> {
-                                loadDataWithBaseURL(
-                                    "https://www.tiktok.com",
-                                    buildTikTokEmbedHtml(content.videoId),
+                                    "https://www.pinterest.com",
+                                    buildPinterestEmbedHtml(content.pinId),
                                     "text/html",
                                     "UTF-8",
                                     null,
@@ -574,7 +552,7 @@ private fun EmbeddedWebPlayer(
                 modifier = Modifier.fillMaxSize(),
             )
             if (isLoading) {
-                CircularProgressIndicator(color = Color.White)
+                CircularProgressIndicator(color = colors.onPhoto)
             }
         } else {
             PlayerErrorState(onRetry = onRetry, onOpenExternal = onOpenExternal)
@@ -587,6 +565,7 @@ private fun PlayerErrorState(
     onRetry: () -> Unit,
     onOpenExternal: () -> Unit,
 ) {
+    val colors = TravelAppTheme.colors
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -597,19 +576,19 @@ private fun PlayerErrorState(
         Icon(
             imageVector = Icons.Rounded.WifiOff,
             contentDescription = null,
-            tint = Color.White.copy(alpha = 0.78f),
+            tint = colors.onPhoto.copy(alpha = 0.78f),
             modifier = Modifier.size(36.dp),
         )
         Text(
             text = "Video couldn't load in-app",
             style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-            color = Color.White,
+            color = colors.onPhoto,
             modifier = Modifier.padding(top = 12.dp),
         )
         Text(
             text = "Check your internet connection or open it in the app.",
             style = MaterialTheme.typography.bodySmall,
-            color = Color.White.copy(alpha = 0.72f),
+            color = colors.onPhoto.copy(alpha = 0.72f),
             textAlign = TextAlign.Center,
             modifier = Modifier.padding(top = 4.dp, bottom = 16.dp),
         )
@@ -617,13 +596,13 @@ private fun PlayerErrorState(
             Surface(
                 onClick = onRetry,
                 shape = RoundedCornerShape(50),
-                color = Color.White.copy(alpha = 0.16f),
-                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.30f)),
+                color = colors.onPhoto.copy(alpha = 0.16f),
+                border = BorderStroke(1.dp, colors.onPhoto.copy(alpha = 0.30f)),
             ) {
                 Text(
                     text = "Retry",
                     style = MaterialTheme.typography.labelLarge,
-                    color = Color.White,
+                    color = colors.onPhoto,
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 9.dp),
                 )
             }
@@ -643,8 +622,8 @@ private fun PlayerErrorState(
     }
 }
 
-private fun buildYouTubeEmbedHtml(videoId: String): String {
-    val safeId = videoId.filter { it.isLetterOrDigit() || it == '-' || it == '_' }
+private fun buildPinterestEmbedHtml(pinId: String): String {
+    val safeId = pinId.filter { it.isDigit() }
     return """
         <!DOCTYPE html>
         <html>
@@ -658,63 +637,27 @@ private fun buildYouTubeEmbedHtml(videoId: String): String {
                     width: 100%;
                     height: 100%;
                     background-color: #000000;
+                    display: flex;
+                    align-items: center;
+                    justify-content: center;
                     overflow: hidden;
                 }
                 iframe {
-                    position: absolute;
-                    top: 0;
-                    left: 0;
                     width: 100%;
                     height: 100%;
                     border: 0;
-                }
-            </style>
-        </head>
-        <body>
-            <iframe
-                src="https://www.youtube.com/embed/$safeId?autoplay=1&playsinline=1&rel=0&modestbranding=1"
-                title="YouTube video player"
-                frameborder="0"
-                referrerpolicy="strict-origin-when-cross-origin"
-                allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share; fullscreen"
-                allowfullscreen>
-            </iframe>
-        </body>
-        </html>
-    """.trimIndent()
-}
-
-private fun buildTikTokEmbedHtml(videoId: String): String {
-    val safeId = videoId.filter { it.isDigit() }
-    return """
-        <!DOCTYPE html>
-        <html>
-        <head>
-            <meta charset="utf-8" />
-            <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-            <style>
-                html, body {
-                    margin: 0;
-                    padding: 0;
-                    width: 100%;
-                    height: 100%;
                     background-color: #000000;
-                    overflow: hidden;
-                }
-                iframe {
-                    width: 100%;
-                    height: 100%;
-                    border: 0;
                 }
             </style>
         </head>
         <body>
             <iframe
-                src="https://www.tiktok.com/player/v1/$safeId?embed_from=oembed&music_info=1&description=1&autoplay=1"
-                title="TikTok video player"
+                src="https://assets.pinterest.com/ext/embed.html?id=$safeId"
+                title="Pinterest video player"
                 frameborder="0"
+                scrolling="no"
                 referrerpolicy="strict-origin-when-cross-origin"
-                allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share; fullscreen"
+                allow="autoplay; fullscreen; picture-in-picture"
                 allowfullscreen>
             </iframe>
         </body>

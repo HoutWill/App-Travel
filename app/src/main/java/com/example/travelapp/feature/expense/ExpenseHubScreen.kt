@@ -1,6 +1,5 @@
 package com.example.travelapp.feature.expense
 
-import android.content.Intent
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -219,12 +218,16 @@ fun ExpenseHubScreen(
                         } else {
                             // Tracker-App Style Ocean & Coral Hero Summary Card
                             item(key = "summary_hero", contentType = "summary_hero") {
-                                val cashTotal = state.expenses
-                                    .filter { it.paymentMethod == PaymentMethod.CASH }
-                                    .sumOf { it.amountUsd }
-                                val bankTotal = state.expenses
-                                    .filter { it.paymentMethod == PaymentMethod.BANK }
-                                    .sumOf { it.amountUsd }
+                                val cashTotal = remember(state.expenses) {
+                                    state.expenses
+                                        .filter { it.paymentMethod == PaymentMethod.CASH }
+                                        .sumOf { it.amountUsd }
+                                }
+                                val bankTotal = remember(state.expenses) {
+                                    state.expenses
+                                        .filter { it.paymentMethod == PaymentMethod.BANK }
+                                        .sumOf { it.amountUsd }
+                                }
 
                                 Surface(
                                     modifier = Modifier
@@ -309,7 +312,7 @@ fun ExpenseHubScreen(
                                                     .coerceIn(0f, 1f)
                                                 val barColor = when {
                                                     summary.isOverBudget -> MaterialTheme.colorScheme.errorContainer
-                                                    progress >= 0.8f -> colors.photoGold
+                                                    progress >= 0.8f -> MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.85f)
                                                     else -> MaterialTheme.colorScheme.onPrimary
                                                 }
                                                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -436,8 +439,10 @@ fun ExpenseHubScreen(
                                                 color = MaterialTheme.colorScheme.onSurface,
                                             )
                                             val safeTotal = summary.totalSpentUsd.coerceAtLeast(0.01)
-                                            summary.categoryTotalsUsd.entries
-                                                .sortedByDescending { it.value }
+                                            val sortedCategories = remember(summary.categoryTotalsUsd) {
+                                                summary.categoryTotalsUsd.entries.sortedByDescending { it.value }
+                                            }
+                                            sortedCategories
                                                 .forEach { (cat, total) ->
                                                     val frac = (total / safeTotal).toFloat().coerceIn(0.04f, 1f)
                                                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -609,7 +614,7 @@ fun ExpenseHubScreen(
                                                                     Icon(
                                                                         imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
                                                                         contentDescription = null,
-                                                                        tint = colors.coral,
+                                                                        tint = colors.visitorText,
                                                                         modifier = Modifier.size(16.dp),
                                                                     )
                                                                     Text(
@@ -621,7 +626,7 @@ fun ExpenseHubScreen(
                                                                 Text(
                                                                     text = "$${String.format(Locale.US, "%.2f", transfer.amountUsd)}",
                                                                     style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                                                                    color = colors.coral,
+                                                                    color = colors.visitorText,
                                                                 )
                                                             }
                                                         }
@@ -740,12 +745,12 @@ fun ExpenseHubScreen(
         AlertDialog(
             onDismissRequest = { showBudgetDialog = false },
             containerColor = MaterialTheme.colorScheme.surface,
-            title = { Text("Trip budget (USD)") },
+            title = { Text(tr("Trip budget (USD)", "ថវិកាដំណើរ (USD)", "行程预算 (USD)")) },
             text = {
                 OutlinedTextField(
                     value = draft,
                     onValueChange = { s -> if (s.all { it.isDigit() || it == '.' }) draft = s },
-                    label = { Text("Target budget ($)") },
+                    label = { Text(tr("Target budget ($)", "ថវិកាគោលដៅ ($)", "目标预算 ($)")) },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                 )
@@ -756,10 +761,10 @@ fun ExpenseHubScreen(
                         viewModel.onUpdateBudget(draft.toDoubleOrNull() ?: 0.0)
                         showBudgetDialog = false
                     },
-                ) { Text("Save") }
+                ) { Text(tr("Save", "រក្សាទុក", "保存")) }
             },
             dismissButton = {
-                TextButton(onClick = { showBudgetDialog = false }) { Text("Cancel") }
+                TextButton(onClick = { showBudgetDialog = false }) { Text(tr("Cancel", "បោះបង់", "取消")) }
             },
         )
     }
@@ -769,13 +774,13 @@ fun ExpenseHubScreen(
         AlertDialog(
             onDismissRequest = { showAddMemberDialog = false },
             containerColor = MaterialTheme.colorScheme.surface,
-            title = { Text("Add friend to split") },
+            title = { Text(tr("Add friend to split", "បន្ថែមមិត្តភក្តិដើម្បីចែករំលែក", "添加分账好友")) },
             text = {
                 OutlinedTextField(
                     value = nameDraft,
                     onValueChange = { nameDraft = it },
-                    label = { Text("Friend name") },
-                    placeholder = { Text("Sokha, Dara, Alex...") },
+                    label = { Text(tr("Friend name", "ឈ្មោះមិត្តភក្តិ", "好友姓名")) },
+                    placeholder = { Text(tr("Sokha, Dara, Alex...", "សុខា, តារា, Alex...", "例如：Sokha, Dara...")) },
                     singleLine = true,
                 )
             },
@@ -785,10 +790,10 @@ fun ExpenseHubScreen(
                         viewModel.onAddMember(nameDraft)
                         showAddMemberDialog = false
                     },
-                ) { Text("Add") }
+                ) { Text(tr("Add", "បន្ថែម", "添加")) }
             },
             dismissButton = {
-                TextButton(onClick = { showAddMemberDialog = false }) { Text("Cancel") }
+                TextButton(onClick = { showAddMemberDialog = false }) { Text(tr("Cancel", "បោះបង់", "取消")) }
             },
         )
     }
@@ -871,10 +876,11 @@ private fun ExpenseShortcutsSection(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
+                        val shortcutTint = shortcut.resolveTint()
                         Icon(
                             imageVector = shortcut.icon,
-                            contentDescription = shortcut.label,
-                            tint = shortcut.tint,
+                            contentDescription = null,
+                            tint = shortcutTint,
                             modifier = Modifier.size(22.dp),
                         )
                         val shortcutLabel = when (shortcut.label) {
@@ -901,21 +907,45 @@ private fun ExpenseShortcutsSection(
     }
 }
 
+private enum class ShortcutTone {
+    FOOD,
+    DRINK,
+    TRANSPORT,
+    BIKE,
+    HOTEL,
+    TICKETS,
+    SHOP,
+}
+
 private data class ExpenseShortcut(
     val label: String,
     val category: TripExpenseCategory,
     val icon: ImageVector,
-    val tint: Color,
+    val tone: ShortcutTone,
 )
 
+@Composable
+private fun ExpenseShortcut.resolveTint(): Color {
+    val colors = TravelAppTheme.colors
+    return when (tone) {
+        ShortcutTone.FOOD -> colors.pinFood
+        ShortcutTone.DRINK -> colors.coral
+        ShortcutTone.TRANSPORT -> colors.pinBeach
+        ShortcutTone.BIKE -> MaterialTheme.colorScheme.primary
+        ShortcutTone.HOTEL -> colors.pinCulture
+        ShortcutTone.TICKETS -> colors.pinTemple
+        ShortcutTone.SHOP -> colors.pinHiddenGem
+    }
+}
+
 private val DEFAULT_EXPENSE_SHORTCUTS = listOf(
-    ExpenseShortcut("Food", TripExpenseCategory.FOOD, Icons.Rounded.Restaurant, Color(0xFF2563EB)),
-    ExpenseShortcut("Drink", TripExpenseCategory.FOOD, Icons.Rounded.LocalCafe, Color(0xFFE11D48)),
-    ExpenseShortcut("Transport", TripExpenseCategory.TRANSPORT, Icons.Rounded.DirectionsCar, Color(0xFFD97706)),
-    ExpenseShortcut("Bike", TripExpenseCategory.MOTORBIKE, Icons.Rounded.TwoWheeler, Color(0xFF0E7490)),
-    ExpenseShortcut("Hotel", TripExpenseCategory.HOTEL, Icons.Rounded.Hotel, Color(0xFF4F46E5)),
-    ExpenseShortcut("Tickets", TripExpenseCategory.TICKETS, Icons.Rounded.ConfirmationNumber, Color(0xFF7C3AED)),
-    ExpenseShortcut("Shop", TripExpenseCategory.SHOPPING, Icons.Rounded.ShoppingCart, Color(0xFFDB2777)),
+    ExpenseShortcut("Food", TripExpenseCategory.FOOD, Icons.Rounded.Restaurant, ShortcutTone.FOOD),
+    ExpenseShortcut("Drink", TripExpenseCategory.FOOD, Icons.Rounded.LocalCafe, ShortcutTone.DRINK),
+    ExpenseShortcut("Transport", TripExpenseCategory.TRANSPORT, Icons.Rounded.DirectionsCar, ShortcutTone.TRANSPORT),
+    ExpenseShortcut("Bike", TripExpenseCategory.MOTORBIKE, Icons.Rounded.TwoWheeler, ShortcutTone.BIKE),
+    ExpenseShortcut("Hotel", TripExpenseCategory.HOTEL, Icons.Rounded.Hotel, ShortcutTone.HOTEL),
+    ExpenseShortcut("Tickets", TripExpenseCategory.TICKETS, Icons.Rounded.ConfirmationNumber, ShortcutTone.TICKETS),
+    ExpenseShortcut("Shop", TripExpenseCategory.SHOPPING, Icons.Rounded.ShoppingCart, ShortcutTone.SHOP),
 )
 
 @Composable
@@ -984,7 +1014,7 @@ private fun ExpenseHistoryTabContent(
         }
     }
 
-    val totalUsd = filtered.sumOf { it.expense.amountUsd }
+    val totalUsd = remember(filtered) { filtered.sumOf { it.expense.amountUsd } }
     val grouped = remember(filtered) {
         filtered.groupBy { it.expense.expenseDateEpochDay }
             .entries
@@ -996,7 +1026,7 @@ private fun ExpenseHistoryTabContent(
         contentPadding = PaddingValues(top = 6.dp, bottom = bottomPadding),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        item(key = "hist_summary") {
+        item(key = "hist_summary", contentType = "hist_summary") {
             Surface(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -1048,7 +1078,7 @@ private fun ExpenseHistoryTabContent(
             }
         }
 
-        item(key = "hist_filters") {
+        item(key = "hist_filters", contentType = "hist_filters") {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 AppSearchBar(
                     query = searchQuery,
@@ -1060,7 +1090,7 @@ private fun ExpenseHistoryTabContent(
                     contentPadding = PaddingValues(horizontal = 20.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    item(key = "cat_all") {
+                    item(key = "cat_all", contentType = "filter_chip") {
                         SelectableChip(
                             label = tr("All", "ទាំងអស់", "全部"),
                             selected = selectedCategory == null,
@@ -1070,6 +1100,7 @@ private fun ExpenseHistoryTabContent(
                     items(
                         items = TripExpenseCategory.entries,
                         key = { "hist_cat_${it.name}" },
+                        contentType = { "filter_chip" },
                     ) { cat ->
                         SelectableChip(
                             label = cat.localizedLabel(),
@@ -1078,18 +1109,22 @@ private fun ExpenseHistoryTabContent(
                         )
                     }
                 }
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 20.dp),
+                LazyRow(
+                    contentPadding = PaddingValues(horizontal = 20.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    SelectableChip(
-                        label = tr("All payments", "ការទូទាត់ទាំងអស់", "全部方式"),
-                        selected = selectedPayment == null,
-                        onClick = { selectedPayment = null },
-                    )
-                    PaymentMethod.entries.forEach { method ->
+                    item(key = "pay_all", contentType = "payment_chip") {
+                        SelectableChip(
+                            label = tr("All payments", "ការទូទាត់ទាំងអស់", "全部方式"),
+                            selected = selectedPayment == null,
+                            onClick = { selectedPayment = null },
+                        )
+                    }
+                    items(
+                        items = PaymentMethod.entries,
+                        key = { "hist_pay_${it.name}" },
+                        contentType = { "payment_chip" },
+                    ) { method ->
                         SelectableChip(
                             label = method.localizedLabel(),
                             selected = selectedPayment == method,
@@ -1101,15 +1136,23 @@ private fun ExpenseHistoryTabContent(
         }
 
         if (grouped.isEmpty()) {
-            item(key = "hist_empty") {
+            item(key = "hist_empty", contentType = "hist_empty") {
                 Box(modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp)) {
                     EmptyStateView(
                         icon = Icons.Rounded.History,
-                        title = "No expense history yet",
+                        title = tr("No expense history yet", "មិនទាន់មានប្រវត្តិចំណាយទេ", "暂无支出记录"),
                         body = if (history.isEmpty()) {
-                            "Log an expense in Tracker and it will appear here by date."
+                            tr(
+                                "Log an expense in Tracker and it will appear here by date.",
+                                "កត់ត្រាចំណាយក្នុងផ្នែកកត់ត្រា ហើយវានឹងបង្ហាញតាមកាលបរិច្ឆេទនៅទីនេះ។",
+                                "在记账页记录开支后，将按日期显示在此处。",
+                            )
                         } else {
-                            "No expenses match your search or filters."
+                            tr(
+                                "No expenses match your search or filters.",
+                                "មិនមានចំណាយត្រូវនឹងការស្វែងរក ឬតម្រងរបស់អ្នកទេ។",
+                                "没有符合当前搜索或筛选条件的账单。",
+                            )
                         },
                     )
                 }
@@ -1118,12 +1161,12 @@ private fun ExpenseHistoryTabContent(
             grouped.forEach { (epochDay, entries) ->
                 val dayTotal = entries.sumOf { it.expense.amountUsd }
                 val today = TripDateFormatter.todayEpochDay()
-                val dateHeading = when (epochDay) {
-                    today -> "Today"
-                    today - 1L -> "Yesterday"
-                    else -> TripDateFormatter.formatFull(epochDay)
-                }
-                item(key = "day_hdr_$epochDay") {
+                item(key = "day_hdr_$epochDay", contentType = "day_header") {
+                    val dateHeading = when (epochDay) {
+                        today -> tr("Today", "ថ្ងៃនេះ", "今天")
+                        today - 1L -> tr("Yesterday", "ម្សិលមិញ", "昨天")
+                        else -> TripDateFormatter.formatFull(epochDay)
+                    }
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -1146,6 +1189,7 @@ private fun ExpenseHistoryTabContent(
                 items(
                     items = entries,
                     key = { "hist_item_${it.expense.id}" },
+                    contentType = { "hist_item" },
                 ) { entry ->
                     Column(
                         modifier = Modifier.padding(horizontal = 20.dp),
@@ -1250,11 +1294,11 @@ private fun ExpenseTransactionCard(
             }
             IconButton(
                 onClick = onDelete,
-                modifier = Modifier.size(34.dp),
+                modifier = Modifier.size(48.dp),
             ) {
                 Icon(
                     imageVector = Icons.Rounded.Delete,
-                    contentDescription = "Delete expense",
+                    contentDescription = tr("Delete expense", "លុបចំណាយ", "删除账单"),
                     tint = MaterialTheme.colorScheme.error,
                     modifier = Modifier.size(18.dp),
                 )

@@ -38,11 +38,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -61,6 +63,8 @@ import com.example.travelapp.core.designsystem.theme.TravelAppTheme
 import com.example.travelapp.core.util.MapIntentHelper
 import com.example.travelapp.domain.model.ThemeMode
 import com.example.travelapp.feature.map.CambodiaBorderMask
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import org.osmdroid.tileprovider.tilesource.OnlineTileSourceBase
 import org.osmdroid.util.BoundingBox
 import org.osmdroid.util.GeoPoint
@@ -145,6 +149,7 @@ fun TripMapScreen(
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
+    val density = LocalDensity.current.density
     val lifecycleOwner = LocalLifecycleOwner.current
     val primaryColor = MaterialTheme.colorScheme.primary
     val secondaryColor = MaterialTheme.colorScheme.secondary
@@ -173,7 +178,9 @@ fun TripMapScreen(
         }
     }
 
-    val borderRings = remember(context) { CambodiaBorderMask.loadRings(context) }
+    val borderRings by produceState(initialValue = emptyList<List<GeoPoint>>(), context) {
+        value = withContext(Dispatchers.IO) { CambodiaBorderMask.loadRings(context) }
+    }
 
     LaunchedEffect(isDark, mapView) {
         mapView.overlayManager.tilesOverlay.setColorFilter(if (isDark) darkFilter() else null)
@@ -193,7 +200,7 @@ fun TripMapScreen(
         mapView.invalidate()
     }
 
-    LaunchedEffect(state.dayStops, state.selectedStopId, primaryColor, secondaryColor, surfaceColor, onPrimaryColor) {
+    LaunchedEffect(state.dayStops, state.selectedStopId, primaryColor, secondaryColor, surfaceColor, onPrimaryColor, density) {
         mapView.overlays.removeAll { it is Marker || it is Polyline }
         val stops = state.dayStops
         val points = stops.mapNotNull { stop ->
@@ -201,7 +208,6 @@ fun TripMapScreen(
         }
 
         if (points.size >= 2) {
-            val density = context.resources.displayMetrics.density
             val routeLine = Polyline().apply {
                 setPoints(points)
                 outlinePaint.color = primaryColor.toArgb()

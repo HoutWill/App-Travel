@@ -1,7 +1,6 @@
 package com.example.travelapp.feature.food
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -13,6 +12,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -21,8 +21,10 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
@@ -149,7 +151,7 @@ fun FoodScreen(
                             .align(Alignment.TopStart)
                             .statusBarsPadding()
                             .padding(start = 16.dp, top = 10.dp)
-                            .size(40.dp)
+                            .size(48.dp)
                             .clip(CircleShape)
                             .background(colors.photoButtonBg)
                             .clickable(onClick = onBack),
@@ -157,7 +159,7 @@ fun FoodScreen(
                     ) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                            contentDescription = "Back",
+                            contentDescription = tr("Back", "ត្រឡប់ក្រោយ", "返回"),
                             tint = colors.onPhoto,
                             modifier = Modifier.size(20.dp),
                         )
@@ -230,9 +232,10 @@ fun FoodScreen(
                     )
 
                     if (query.isNotBlank()) {
+                        val trimmedQuery = query.trim()
                         Surface(
                             onClick = {
-                                MapIntentHelper.searchNearby(context, "${query.trim()} food Cambodia")
+                                MapIntentHelper.searchNearby(context, "$trimmedQuery food Cambodia")
                             },
                             shape = RoundedCornerShape(50),
                             color = MaterialTheme.colorScheme.primary,
@@ -244,7 +247,11 @@ fun FoodScreen(
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 Text(
-                                    text = "Find \"${query.trim()}\" nearby on Maps",
+                                    text = tr(
+                                        "Find \"$trimmedQuery\" nearby on Maps",
+                                        "ស្វែងរក \"$trimmedQuery\" ក្បែរនេះលើផែនទី",
+                                        "在地图上查找附近的“$trimmedQuery”",
+                                    ),
                                     style = MaterialTheme.typography.labelMedium,
                                     color = MaterialTheme.colorScheme.onPrimary,
                                     maxLines = 1,
@@ -270,14 +277,18 @@ fun FoodScreen(
                     contentPadding = PaddingValues(horizontal = 20.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    item(key = "style_all") {
+                    item(key = "style_all", contentType = "style_chip") {
                         SelectableChip(
                             label = tr("All", "ទាំងអស់", "全部"),
                             selected = selectedStyle == null,
                             onClick = { selectedStyle = null },
                         )
                     }
-                    items(items = availableStyles, key = { it.name }) { style ->
+                    items(
+                        items = availableStyles,
+                        key = { it.name },
+                        contentType = { "style_chip" },
+                    ) { style ->
                         SelectableChip(
                             label = style.label,
                             selected = selectedStyle == style,
@@ -359,7 +370,7 @@ fun FoodScreen(
             }
 
             if (filteredDishes.isEmpty()) {
-                item(key = "empty_food") {
+                item(key = "empty_food", contentType = "empty") {
                     EmptyStateView(
                         icon = Icons.Rounded.SearchOff,
                         title = tr("No dishes found", "រកមិនឃើញមុខម្ហូបទេ", "未找到菜品"),
@@ -403,6 +414,7 @@ fun FoodScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .navigationBarsPadding()
+                    .verticalScroll(rememberScrollState())
                     .padding(horizontal = 24.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -502,7 +514,8 @@ private fun FoodPhotoCard(
                 }
                 Surface(
                     shape = RoundedCornerShape(50),
-                    color = colors.coral,
+                    color = colors.heroScrim.copy(alpha = 0.84f),
+                    border = BorderStroke(1.dp, colors.coral.copy(alpha = 0.8f)),
                     modifier = Modifier
                         .align(Alignment.TopEnd)
                         .padding(12.dp),
@@ -510,7 +523,7 @@ private fun FoodPhotoCard(
                     Text(
                         text = priceText,
                         style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                        color = MaterialTheme.colorScheme.onSecondary,
+                        color = colors.onPhoto,
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
                     )
                 }
@@ -557,10 +570,12 @@ private fun FoodPhotoCard(
                         onClick = onShowKhmer,
                         shape = RoundedCornerShape(50),
                         color = colors.mutedSurface,
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier
+                            .weight(1f)
+                            .heightIn(min = 48.dp),
                     ) {
                         Row(
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
                             horizontalArrangement = Arrangement.Center,
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
@@ -575,7 +590,8 @@ private fun FoodPhotoCard(
                                 text = tr("Order in Khmer", "កុម្ម៉ង់ជាខ្មែរ", "高棉语点餐"),
                                 style = MaterialTheme.typography.labelMedium,
                                 color = MaterialTheme.colorScheme.onSurface,
-                                maxLines = 1,
+                                maxLines = 2,
+                                textAlign = TextAlign.Center,
                                 overflow = TextOverflow.Ellipsis,
                             )
                         }
@@ -584,10 +600,12 @@ private fun FoodPhotoCard(
                         onClick = onFindNearby,
                         shape = RoundedCornerShape(50),
                         color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier
+                            .weight(1f)
+                            .heightIn(min = 48.dp),
                     ) {
                         Row(
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
                             horizontalArrangement = Arrangement.Center,
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
@@ -602,7 +620,8 @@ private fun FoodPhotoCard(
                                 text = tr("Find nearby", "ស្វែងរកក្បែរនេះ", "查找附近"),
                                 style = MaterialTheme.typography.labelMedium,
                                 color = MaterialTheme.colorScheme.onPrimary,
-                                maxLines = 1,
+                                maxLines = 2,
+                                textAlign = TextAlign.Center,
                                 overflow = TextOverflow.Ellipsis,
                             )
                         }

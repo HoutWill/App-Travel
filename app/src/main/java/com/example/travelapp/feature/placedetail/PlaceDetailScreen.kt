@@ -9,6 +9,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -41,6 +42,7 @@ import androidx.compose.material.icons.rounded.Forest
 import androidx.compose.material.icons.rounded.HistoryEdu
 import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material.icons.rounded.Translate
+import androidx.compose.material.icons.rounded.ViewInAr
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -94,8 +96,10 @@ import com.example.travelapp.core.util.SocialSearchHelper
 import com.example.travelapp.data.local.partners.CambodiaPartnersData
 import com.example.travelapp.data.local.travel.CambodiaHistoryData
 import com.example.travelapp.data.local.travel.RecentlyViewedStore
+import com.example.travelapp.domain.model.Place
 import com.example.travelapp.domain.model.PlaceCategory
 import com.example.travelapp.domain.model.Review
+import com.example.travelapp.feature.featuredmap.FeaturedAreaRegistry
 import kotlinx.coroutines.launch
 
 @Composable
@@ -104,6 +108,7 @@ fun PlaceDetailScreen(
     onEditPlace: (Long) -> Unit,
     onOpenPlace: (Long) -> Unit,
     onOpenHistoryProvince: ((Long) -> Unit)? = null,
+    onOpen3DMap: ((Place) -> Unit)? = null,
     viewModel: PlaceDetailViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -284,6 +289,18 @@ fun PlaceDetailScreen(
                                         )
                                     }
                                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        if (onOpen3DMap != null && FeaturedAreaRegistry.supports3D(place.latitude, place.longitude)) {
+                                            OverlayIconButton(
+                                                onClick = { onOpen3DMap(place) },
+                                                contentDescription = tr("View in 3D", "មើល 3D", "3D 查看"),
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Rounded.ViewInAr,
+                                                    contentDescription = tr("View in 3D", "មើល 3D", "3D 查看"),
+                                                    tint = colors.onPhoto,
+                                                )
+                                            }
+                                        }
                                         if (state.userRole.isAdmin) {
                                             OverlayIconButton(
                                                 onClick = { onEditPlace(place.id) },
@@ -437,9 +454,10 @@ fun PlaceDetailScreen(
                                     )
                                 }
                                 Spacer(Modifier.height(2.dp))
-                                Row(
+                                FlowRow(
                                     horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
+                                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                                    itemVerticalAlignment = Alignment.CenterVertically,
                                 ) {
                                     SoftTag(text = localizedProvince(place.provinceName))
                                     SoftTag(text = place.category.localizedLabel())
@@ -1078,7 +1096,7 @@ private fun ReviewRow(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.End,
         ) {
-            IconButton(onClick = onEdit, modifier = Modifier.size(36.dp)) {
+            IconButton(onClick = onEdit, modifier = Modifier.size(48.dp)) {
                 Icon(
                     imageVector = Icons.Rounded.Edit,
                     contentDescription = stringResource(R.string.action_edit),
@@ -1086,7 +1104,7 @@ private fun ReviewRow(
                     modifier = Modifier.size(18.dp),
                 )
             }
-            IconButton(onClick = onDelete, modifier = Modifier.size(36.dp)) {
+            IconButton(onClick = onDelete, modifier = Modifier.size(48.dp)) {
                 Icon(
                     imageVector = Icons.Rounded.Delete,
                     contentDescription = stringResource(R.string.action_delete),

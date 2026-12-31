@@ -18,6 +18,15 @@ data class ExploreRoute(
 data object MapRoute
 
 @Serializable
+data class FeaturedArea3DRoute(
+    val initialPlaceId: Long? = null,
+    val initialLat: Double? = null,
+    val initialLng: Double? = null,
+    val autoOrbit: Boolean = false,
+    val areaId: String? = null,
+)
+
+@Serializable
 data object SavedRoute
 
 @Serializable

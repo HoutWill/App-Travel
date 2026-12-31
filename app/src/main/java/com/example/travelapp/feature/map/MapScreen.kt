@@ -36,6 +36,7 @@ import androidx.compose.material.icons.rounded.Layers
 import androidx.compose.material.icons.rounded.LocationOn
 import androidx.compose.material.icons.rounded.MyLocation
 import androidx.compose.material.icons.rounded.Remove
+import androidx.compose.material.icons.rounded.ViewInAr
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
@@ -105,6 +106,8 @@ fun MapScreen(
     onOpenPlace: (Long) -> Unit,
     onAddPlaceAt: (Double, Double) -> Unit,
     onOpenRoutesToCity: (String) -> Unit = {},
+    onOpenFeatured3D: () -> Unit = {},
+    onOpenPlace3D: (Place) -> Unit = {},
     viewModel: MapViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -648,13 +651,44 @@ fun MapScreen(
                     Spacer(Modifier.width(1.dp))
                 }
 
-                MapControlButton(onClick = { showLayerSheet = true }) {
-                    Icon(
-                        imageVector = Icons.Rounded.Layers,
-                        contentDescription = "Map layers",
-                        tint = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.size(21.dp),
-                    )
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Surface(
+                        onClick = onOpenFeatured3D,
+                        shape = RoundedCornerShape(50),
+                        color = primaryColor,
+                        modifier = Modifier.shadow(4.dp, RoundedCornerShape(50)),
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.ViewInAr,
+                                contentDescription = null,
+                                tint = onPrimaryColor,
+                                modifier = Modifier.size(17.dp),
+                            )
+                            Text(
+                                text = tr("3D", "3D", "3D"),
+                                style = MaterialTheme.typography.labelLarge,
+                                color = onPrimaryColor,
+                                maxLines = 1,
+                            )
+                        }
+                    }
+
+                    MapControlButton(onClick = { showLayerSheet = true }) {
+                        Icon(
+                            imageVector = Icons.Rounded.Layers,
+                            contentDescription = "Map layers",
+                            tint = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.size(21.dp),
+                        )
+                    }
                 }
             }
         }
@@ -719,6 +753,7 @@ fun MapScreen(
                             label = selectedPlace.name,
                         )
                     },
+                    onOpen3D = { onOpenPlace3D(selectedPlace) },
                     onDismiss = { viewModel.onSelectPlace(null) },
                     modifier = Modifier
                         .align(Alignment.BottomCenter)

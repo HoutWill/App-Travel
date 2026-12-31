@@ -1,10 +1,11 @@
 package com.example.travelapp.core.designsystem.component
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -13,6 +14,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.travelapp.core.designsystem.theme.TravelAppTheme
@@ -26,20 +28,29 @@ fun <T> SegmentedToggle(
     modifier: Modifier = Modifier,
     expandOptions: Boolean = false,
 ) {
+    val itemShape = RoundedCornerShape(8.dp)
     Surface(
         modifier = modifier,
         shape = RoundedCornerShape(10.dp),
         color = TravelAppTheme.colors.mutedSurface,
     ) {
-        Row(modifier = Modifier.padding(3.dp)) {
+        Row(
+            modifier = Modifier
+                .selectableGroup()
+                .padding(3.dp),
+        ) {
             options.forEach { option ->
                 val isSelected = option == selected
                 val itemModifier = if (expandOptions) Modifier.weight(1f) else Modifier
                 Surface(
                     modifier = itemModifier
-                        .clip(RoundedCornerShape(8.dp))
-                        .clickable { onSelect(option) },
-                    shape = RoundedCornerShape(8.dp),
+                        .clip(itemShape)
+                        .selectable(
+                            selected = isSelected,
+                            role = Role.Tab,
+                            onClick = { onSelect(option) },
+                        ),
+                    shape = itemShape,
                     color = if (isSelected) {
                         MaterialTheme.colorScheme.surface
                     } else {
@@ -48,8 +59,8 @@ fun <T> SegmentedToggle(
                 ) {
                     Box(
                         modifier = Modifier
-                            .heightIn(min = 40.dp)
-                            .padding(horizontal = 10.dp, vertical = 7.dp),
+                            .heightIn(min = 44.dp)
+                            .padding(horizontal = 10.dp, vertical = 8.dp),
                         contentAlignment = Alignment.Center,
                     ) {
                         Text(

@@ -1,6 +1,7 @@
 package com.example.travelapp
 
 import com.example.travelapp.data.local.routes.CambodiaRoutesData
+import com.example.travelapp.domain.model.TransportMode
 import com.example.travelapp.domain.model.Trip
 import com.example.travelapp.domain.model.TripExpense
 import com.example.travelapp.domain.model.TripStop
@@ -136,5 +137,39 @@ class TripAndRoutesTest {
         // Taxi is up to 4 people per car; 4 people = 1 car ($75), 5 people = 2 cars ($150)
         assertEquals(75.0, CambodiaRoutesData.estimateTotalCostUsd(taxi, people = 4, roundTrip = false, budgetTierIndex = 0), 0.01)
         assertEquals(150.0, CambodiaRoutesData.estimateTotalCostUsd(taxi, people = 5, roundTrip = false, budgetTierIndex = 0), 0.01)
+    }
+
+    @Test
+    fun kohRongFerry_doesNotDoubleChargeRoundTrip() {
+        val route = CambodiaRoutesData.findRoute("Sihanoukville", "Koh Rong")!!
+        val ferry = route.options.first { it.mode == TransportMode.FERRY }
+
+        assertEquals(12.5, CambodiaRoutesData.estimateTotalCostUsd(ferry, people = 1, roundTrip = false, budgetTierIndex = 0), 0.01)
+        assertEquals(25.0, CambodiaRoutesData.estimateTotalCostUsd(ferry, people = 1, roundTrip = true, budgetTierIndex = 0), 0.01)
+        assertEquals(28.0, CambodiaRoutesData.estimateTotalCostUsd(ferry, people = 1, roundTrip = true, budgetTierIndex = 2), 0.01)
+    }
+
+    @Test
+    fun transferRoute_deduplicatesUnavailableModes() {
+        // Kampong Speu -> Phnom Penh has MINIVAN/MOTORBIKE/TAXI; Phnom Penh -> Kep has MINIVAN/TAXI.
+        val route = CambodiaRoutesData.findRoute("Kampong Speu", "Kep")!!
+        assertTrue(route.isTransfer)
+        val modes = route.options.map { it.mode }
+        assertEquals(listOf(TransportMode.MINIVAN, TransportMode.TAXI), modes)
+    }
+
+    @Test
+    fun mixedModeTransfer_pricesTaxiPerVehicleAndBusPerPerson() {
+        // Siem Reap -> Phnom Penh has TAXI ($75 low, per-vehicle);
+        // Phnom Penh -> Ratanakiri has BUS ($15 low, per-person) and no TAXI.
+        val route = CambodiaRoutesData.findRoute("Siem Reap", "Ratanakiri")!!
+        val mixedTaxi = route.options.first { it.mode == TransportMode.TAXI }
+
+        // 1 person one-way low: $75 (1 car) + $15 (1 bus) = $90
+        assertEquals(90.0, CambodiaRoutesData.estimateTotalCostUsd(mixedTaxi, people = 1, roundTrip = false, budgetTierIndex = 0), 0.01)
+        // 4 people one-way low: $75 (1 car) + $15 * 4 (4 bus tickets) = $135
+        assertEquals(135.0, CambodiaRoutesData.estimateTotalCostUsd(mixedTaxi, people = 4, roundTrip = false, budgetTierIndex = 0), 0.01)
+        // 5 people one-way low: $75 * 2 (2 cars) + $15 * 5 (5 bus tickets) = $225
+        assertEquals(225.0, CambodiaRoutesData.estimateTotalCostUsd(mixedTaxi, people = 5, roundTrip = false, budgetTierIndex = 0), 0.01)
     }
 }

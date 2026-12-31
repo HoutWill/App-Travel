@@ -122,8 +122,8 @@ class TripRepositoryImpl @Inject constructor(
         peopleCount = peopleCount.coerceIn(1, 20),
         roomsCount = roomsCount.coerceIn(1, 10),
         budgetUsd = budgetUsd.coerceAtLeast(0.0),
-        membersCsv = members.map { it.trim() }.filter { it.isNotEmpty() }.distinct().joinToString(","),
-        settledMembersCsv = settledMembers.map { it.trim() }.filter { it.isNotEmpty() }.joinToString(","),
+        membersCsv = members.map(::sanitizeMemberName).filter { it.isNotEmpty() }.distinct().joinToString(","),
+        settledMembersCsv = settledMembers.map(::sanitizeMemberName).filter { it.isNotEmpty() }.distinct().joinToString(","),
     )
 
     private fun TripExpenseEntity.toDomain(): TripExpense = TripExpense(
@@ -150,11 +150,14 @@ class TripRepositoryImpl @Inject constructor(
         currencyCode = currency.code,
         category = category.name,
         paymentMethod = paymentMethod.label,
-        paidBy = paidBy?.trim()?.ifBlank { null },
+        paidBy = paidBy?.let(::sanitizeMemberName)?.ifBlank { null },
         expenseDateEpochDay = expenseDateEpochDay,
         note = note?.trim()?.ifBlank { null },
         createdAt = createdAt,
     )
+
+    private fun sanitizeMemberName(name: String): String =
+        name.replace(",", " ").replace(Regex("\\s+"), " ").trim()
 
     private fun parseCsv(csv: String): List<String> =
         csv.split(",").map { it.trim() }.filter { it.isNotEmpty() }

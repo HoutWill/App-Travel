@@ -1,13 +1,13 @@
 package com.example.travelapp.feature.home
 
 import androidx.annotation.DrawableRes
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -161,9 +162,7 @@ fun HomeScreen(
         // Non-stop looping animated Trip Hero Display + straddling search pill
         item(key = "hero", contentType = "hero") {
             Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(430.dp),
+                modifier = Modifier.fillMaxWidth(),
             ) {
                 LoopingTripHeroCarousel(
                     slides = heroSlides,
@@ -191,9 +190,8 @@ fun HomeScreen(
                 // Straddling floating smart Destination Finder pill
                 Row(
                     modifier = Modifier
-                        .align(Alignment.BottomCenter)
                         .fillMaxWidth()
-                        .padding(horizontal = 20.dp)
+                        .padding(top = 368.dp, start = 20.dp, end = 20.dp)
                         .heightIn(min = 62.dp)
                         .shadow(
                             elevation = 12.dp,
@@ -654,15 +652,15 @@ fun provinceCoverImage(provinceId: Long): Int = when (provinceId) {
     1L -> R.drawable.temple_angkor_wat
     2L -> R.drawable.culture_royal_palace
     3L -> R.drawable.beach_koh_rong
-    4L -> R.drawable.mountain_bokor_park
-    5L -> R.drawable.beach_kep
-    6L -> R.drawable.culture_bamboo_train
-    7L -> R.drawable.waterfall_bou_sra
-    8L -> R.drawable.nature_kampi_dolphins_3
+    4L -> R.drawable.mountain_bokor_park_2
+    5L -> R.drawable.food_kep_crab_market_landmark
+    6L -> R.drawable.battambang_phnom_sampeau
+    7L -> R.drawable.mondulkiri_misty_hills
+    8L -> R.drawable.nature_kampi_dolphins
     9L -> R.drawable.lake_yeak_laom
     10L -> R.drawable.temple_banteay_chhmar
     11L -> R.drawable.mountain_khnang_phsa
-    12L -> R.drawable.nature_peam_krasop
+    12L -> R.drawable.waterfall_tatai
     else -> R.drawable.mountain_khnang_veal
 }
 
@@ -676,19 +674,24 @@ private fun SectionHeader(
         modifier = Modifier
             .fillMaxWidth()
             .padding(start = 20.dp, end = 12.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
             text = title,
             style = MaterialTheme.typography.titleLarge,
             color = MaterialTheme.colorScheme.onBackground,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
         )
         TextButton(onClick = onAction) {
             Text(
                 text = actionLabel,
                 style = MaterialTheme.typography.labelLarge,
                 color = MaterialTheme.colorScheme.primary,
+                maxLines = 1,
+                softWrap = false,
             )
         }
     }
@@ -744,6 +747,9 @@ private fun ActiveTripResumeCard(
                         text = tr("CONTINUE TRIP", "បន្តដំណើរកម្សាន្ត", "继续行程"),
                         style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 1.sp),
                         color = colors.coral,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false),
                     )
                     Surface(
                         shape = RoundedCornerShape(50),
@@ -753,6 +759,8 @@ private fun ActiveTripResumeCard(
                             text = statusBadge,
                             style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
                             color = MaterialTheme.colorScheme.primary,
+                            maxLines = 1,
+                            softWrap = false,
                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
                         )
                     }
@@ -864,42 +872,56 @@ private fun FirstTimeStartHereCard(
                 }
                 Box(
                     modifier = Modifier
-                        .size(36.dp)
+                        .size(48.dp)
                         .clip(CircleShape)
-                        .background(colors.mutedSurface)
                         .clickable(onClick = onDismiss),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Close,
-                        contentDescription = tr("Dismiss guide", "បិទការណែនាំ", "关闭引导"),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(18.dp),
-                    )
+                    Box(
+                        modifier = Modifier
+                            .size(36.dp)
+                            .clip(CircleShape)
+                            .background(colors.mutedSurface),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Close,
+                            contentDescription = tr("Dismiss guide", "បិទការណែនាំ", "关闭引导"),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
                 }
             }
 
-            Row(
+            FlowRow(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 StartStepPill(
                     step = "1",
                     label = tr("Match spot", "រកកន្លែង", "匹配景点"),
                     onClick = onMatchClick,
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier
+                        .widthIn(min = 84.dp)
+                        .weight(1f),
                 )
                 StartStepPill(
                     step = "2",
                     label = tr("Plan trip", "រៀបចំដំណើរ", "规划行程"),
                     onClick = onPlanTripClick,
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier
+                        .widthIn(min = 84.dp)
+                        .weight(1f),
                 )
                 StartStepPill(
                     step = "3",
                     label = tr("Local tips", "គន្លឹះក្នុងស្រុក", "当地贴士"),
                     onClick = onTipsClick,
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier
+                        .widthIn(min = 84.dp)
+                        .weight(1f),
                 )
             }
 
@@ -926,7 +948,7 @@ private fun StartStepPill(
     val colors = TravelAppTheme.colors
     Surface(
         onClick = onClick,
-        modifier = modifier,
+        modifier = modifier.heightIn(min = 48.dp),
         shape = RoundedCornerShape(16.dp),
         color = colors.localBg,
     ) {
@@ -951,7 +973,7 @@ private fun StartStepPill(
                 text = label,
                 style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
                 color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 1,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
         }

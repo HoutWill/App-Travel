@@ -26,6 +26,7 @@ object AppStorageHelper {
                 dir.listFiles()?.forEach { child -> child.deleteRecursively() }
             }
         }
+        File(cacheRoot, "osmdroid/tiles").mkdirs()
         return (before - calculateCacheBytes(context)).coerceAtLeast(0L)
     }
 

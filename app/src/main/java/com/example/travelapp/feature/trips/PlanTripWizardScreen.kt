@@ -4,7 +4,6 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -26,7 +25,6 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
@@ -61,9 +59,9 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
-import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -74,6 +72,7 @@ import androidx.compose.ui.layout.ContentScale
 import coil3.compose.AsyncImage
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -131,7 +130,12 @@ fun PlanTripWizardScreen(
     var rooms by rememberSaveable { mutableIntStateOf(1) }
     var groupMode by rememberSaveable { mutableStateOf(GroupMode.SOLO) }
     var friendDraft by rememberSaveable { mutableStateOf("") }
-    val friends = remember { mutableStateListOf<String>() }
+    var friends by rememberSaveable(
+        stateSaver = listSaver(
+            save = { it },
+            restore = { it },
+        ),
+    ) { mutableStateOf(emptyList<String>()) }
 
     val defaultStartDay = remember(initialStartDateEpochDay) {
         initialStartDateEpochDay ?: TripDateFormatter.todayEpochDay()
@@ -391,9 +395,12 @@ fun PlanTripWizardScreen(
                                     completed -> MaterialTheme.colorScheme.primary
                                     else -> MaterialTheme.colorScheme.onSurfaceVariant
                                 },
+                                textAlign = TextAlign.Center,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 4.dp, vertical = 8.dp),
                             )
                         }
                     }
@@ -415,6 +422,11 @@ fun PlanTripWizardScreen(
                 }
             }
 
+            val provincePairs = remember(filteredProvinces) { filteredProvinces.chunked(2) }
+            val placeCountsByProvince = remember(state.allPlaces) {
+                state.allPlaces.groupingBy { it.provinceId }.eachCount()
+            }
+
             AnimatedContent(
                 targetState = currentStep,
                 label = "plan_step_content",
@@ -430,7 +442,7 @@ fun PlanTripWizardScreen(
                     ),
                     verticalArrangement = Arrangement.spacedBy(16.dp),
                 ) {
-                    item(key = "headline") {
+                    item(key = "headline", contentType = "headline") {
                         val headline = when (step) {
                             PlanStep.WHERE -> tr("Where do you want to go?", "តើអ្នកចង់ទៅណា?", "你想去哪里？")
                             PlanStep.BUDGET -> tr("Choose your trip budget", "ជ្រើសរើសថវិកាដំណើរ", "设置行程预算")
@@ -458,7 +470,7 @@ fun PlanTripWizardScreen(
                     when (step) {
                         // STEP 1: Where to go? (Shows full Province cards with names!)
                         PlanStep.WHERE -> {
-                            item(key = "search_area") {
+                            item(key = "search_area", contentType = "search") {
                                 AppSearchBar(
                                     query = areaQuery,
                                     onQueryChange = { areaQuery = it },
@@ -467,10 +479,10 @@ fun PlanTripWizardScreen(
                             }
 
                             // 2-Column Visual Province Grid clearly displaying each Province Name
-                            val provincePairs = filteredProvinces.chunked(2)
                             items(
                                 count = provincePairs.size,
                                 key = { idx -> "prov_row_${provincePairs[idx].first().id}" },
+                                contentType = { "province_row" },
                             ) { idx ->
                                 val pair = provincePairs[idx]
                                 Row(
@@ -478,7 +490,7 @@ fun PlanTripWizardScreen(
                                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                                 ) {
                                     pair.forEach { province ->
-                                        val placeCount = state.allPlaces.count { it.provinceId == province.id }
+                                        val placeCount = placeCountsByProvince[province.id] ?: 0
                                         ProvinceSelectCard(
                                             province = province,
                                             placeCount = placeCount,
@@ -495,11 +507,12 @@ fun PlanTripWizardScreen(
 
                             // Live Area Snapshot Card for the picked province
                             if (selectedProvince != null) {
-                                item(key = "area_snapshot") {
+                                item(key = "area_snapshot", contentType = "area_snapshot") {
                                     val areaGuide = CambodiaAreaGuideData.forProvince(
                                         provinceId = selectedProvince.id,
                                         provinceName = selectedProvince.name,
                                     )
+                                    val localizedAreaName = localizedProvince(selectedProvince.name)
                                     Surface(
                                         modifier = Modifier.fillMaxWidth(),
                                         shape = RoundedCornerShape(22.dp),
@@ -516,14 +529,23 @@ fun PlanTripWizardScreen(
                                                 verticalAlignment = Alignment.CenterVertically,
                                             ) {
                                                 Text(
-                                                    text = "${selectedProvince.name} snapshot",
+                                                    text = tr("$localizedAreaName snapshot", "សង្ខេប $localizedAreaName", "$localizedAreaName 概览"),
                                                     style = MaterialTheme.typography.titleMedium,
                                                     color = MaterialTheme.colorScheme.onSurface,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                    modifier = Modifier.weight(1f),
                                                 )
                                                 Text(
-                                                    text = "Best: ${selectedProvince.bestTimeToVisit}",
+                                                    text = tr(
+                                                        "Best: ${selectedProvince.bestTimeToVisit}",
+                                                        "ល្អបំផុត៖ ${selectedProvince.bestTimeToVisit}",
+                                                        "最佳：${selectedProvince.bestTimeToVisit}",
+                                                    ),
                                                     style = MaterialTheme.typography.labelSmall,
                                                     color = MaterialTheme.colorScheme.primary,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
                                                 )
                                             }
                                             Text(
@@ -533,17 +555,17 @@ fun PlanTripWizardScreen(
                                             )
                                             AreaQuickInfoRow(
                                                 icon = Icons.Rounded.Hotel,
-                                                label = "Stays",
+                                                label = tr("Stays", "កន្លែងស្នាក់", "住宿"),
                                                 value = "${areaGuide.stays.first().priceRangeUsd} to ${areaGuide.stays.last().priceRangeUsd}",
                                             )
                                             AreaQuickInfoRow(
                                                 icon = Icons.Rounded.Restaurant,
-                                                label = "Food",
+                                                label = tr("Food", "ម្ហូប", "美食"),
                                                 value = areaGuide.localFoodHighlights.take(2).joinToString(", "),
                                             )
                                             AreaQuickInfoRow(
                                                 icon = Icons.Rounded.TwoWheeler,
-                                                label = "Bikes",
+                                                label = tr("Bikes", "ម៉ូតូ", "摩托"),
                                                 value = areaGuide.motorbikeRateNote,
                                             )
                                         }
@@ -554,7 +576,7 @@ fun PlanTripWizardScreen(
 
                         // STEP 2: How many people? (Travelers, rooms & Solo vs Shared Group)
                         PlanStep.PEOPLE -> {
-                            item(key = "steppers") {
+                            item(key = "steppers", contentType = "steppers") {
                                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                                     GuestRowCard(
                                         title = tr("Travelers", "អ្នកធ្វើដំណើរ", "同行人数"),
@@ -581,7 +603,7 @@ fun PlanTripWizardScreen(
                                 }
                             }
 
-                            item(key = "group_mode") {
+                            item(key = "group_mode", contentType = "group_mode") {
                                 val soloLabel = tr("Solo", "តែឯង", "独自")
                                 val sharedLabel = tr("Shared group", "ក្រុមចែករំលែក", "多人AA")
                                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -611,7 +633,11 @@ fun PlanTripWizardScreen(
                                                 verticalArrangement = Arrangement.spacedBy(12.dp),
                                             ) {
                                                 Text(
-                                                    text = "Add friends to split bills with",
+                                                    text = tr(
+                                                        "Add friends to split bills with",
+                                                        "បន្ថែមមិត្តភក្តិដើម្បីចែករំលែកចំណាយ",
+                                                        "添加好友一起AA分账",
+                                                    ),
                                                     style = MaterialTheme.typography.titleSmall,
                                                     color = MaterialTheme.colorScheme.onSurface,
                                                 )
@@ -623,7 +649,17 @@ fun PlanTripWizardScreen(
                                                     OutlinedTextField(
                                                         value = friendDraft,
                                                         onValueChange = { friendDraft = it },
-                                                        placeholder = { Text("Friend name (Sokha, Dara...)") },
+                                                        placeholder = {
+                                                            Text(
+                                                                tr(
+                                                                    "Friend name (Sokha, Dara...)",
+                                                                    "ឈ្មោះមិត្តភក្តិ (សុខា, តារា...)",
+                                                                    "好友姓名 (例如：Sokha, Dara...)",
+                                                                ),
+                                                                maxLines = 1,
+                                                                overflow = TextOverflow.Ellipsis,
+                                                            )
+                                                        },
                                                         singleLine = true,
                                                         shape = RoundedCornerShape(14.dp),
                                                         colors = OutlinedTextFieldDefaults.colors(
@@ -636,10 +672,11 @@ fun PlanTripWizardScreen(
                                                     )
                                                     IconButton(
                                                         onClick = {
-                                                            val clean = friendDraft.trim()
+                                                            val clean = friendDraft.replace(",", "").trim()
                                                             if (clean.isNotEmpty() && !friends.contains(clean) && !clean.equals(state.defaultMeName, true)) {
-                                                                friends.add(clean)
-                                                                if (people < friends.size + 1) people = friends.size + 1
+                                                                val updated = friends + clean
+                                                                friends = updated
+                                                                if (people < updated.size + 1) people = updated.size + 1
                                                                 friendDraft = ""
                                                             }
                                                         },
@@ -650,7 +687,7 @@ fun PlanTripWizardScreen(
                                                     ) {
                                                         Icon(
                                                             imageVector = Icons.Rounded.Add,
-                                                            contentDescription = "Add member",
+                                                            contentDescription = tr("Add member", "បន្ថែមសមាជិក", "添加成员"),
                                                             tint = MaterialTheme.colorScheme.onPrimary,
                                                         )
                                                     }
@@ -659,12 +696,13 @@ fun PlanTripWizardScreen(
                                                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                                                     verticalArrangement = Arrangement.spacedBy(8.dp),
                                                 ) {
-                                                    MemberChip(name = "${state.defaultMeName} (You)", removable = false, onRemove = {})
+                                                    val youSuffix = tr("You", "អ្នក", "你")
+                                                    MemberChip(name = "${state.defaultMeName} ($youSuffix)", removable = false, onRemove = {})
                                                     friends.forEach { friend ->
                                                         MemberChip(
                                                             name = friend,
                                                             removable = true,
-                                                            onRemove = { friends.remove(friend) },
+                                                            onRemove = { friends = friends - friend },
                                                         )
                                                     }
                                                 }
@@ -677,7 +715,7 @@ fun PlanTripWizardScreen(
 
                         // STEP 3: From when? (Visual Calendar Picker + Direct Date & Days Input!)
                         PlanStep.DATES -> {
-                            item(key = "calendar_trigger") {
+                            item(key = "calendar_trigger", contentType = "calendar_trigger") {
                                 Surface(
                                     modifier = Modifier
                                         .fillMaxWidth()
@@ -725,7 +763,7 @@ fun PlanTripWizardScreen(
                             }
 
                             // Direct Date & Duration Input Card (same crisp input style as budget!)
-                            item(key = "direct_date_inputs") {
+                            item(key = "direct_date_inputs", contentType = "direct_date_inputs") {
                                 Surface(
                                     modifier = Modifier.fillMaxWidth(),
                                     shape = RoundedCornerShape(22.dp),
@@ -737,7 +775,11 @@ fun PlanTripWizardScreen(
                                         verticalArrangement = Arrangement.spacedBy(14.dp),
                                     ) {
                                         Text(
-                                            text = "Or type date & duration directly",
+                                            text = tr(
+                                                "Or type date & duration directly",
+                                                "ឬវាយបញ្ចូលកាលបរិច្ឆេទ និងចំនួនថ្ងៃផ្ទាល់",
+                                                "或直接输入出发日期与天数",
+                                            ),
                                             style = MaterialTheme.typography.titleSmall,
                                             color = MaterialTheme.colorScheme.onSurface,
                                         )
@@ -752,7 +794,13 @@ fun PlanTripWizardScreen(
                                                     val parsed = TripDateFormatter.parseInputDateOrNull(raw)
                                                     if (parsed != null) startEpochDay = parsed
                                                 },
-                                                label = { Text("Start date") },
+                                                label = {
+                                                    Text(
+                                                        tr("Start date", "ថ្ងៃចាប់ផ្តើម", "出发日期"),
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis,
+                                                    )
+                                                },
                                                 placeholder = { Text("YYYY-MM-DD") },
                                                 singleLine = true,
                                                 shape = RoundedCornerShape(14.dp),
@@ -762,7 +810,7 @@ fun PlanTripWizardScreen(
                                                     focusedBorderColor = MaterialTheme.colorScheme.primary,
                                                     unfocusedBorderColor = colors.border,
                                                 ),
-                                                modifier = Modifier.weight(1.4f),
+                                                modifier = Modifier.weight(1.25f),
                                             )
                                             OutlinedTextField(
                                                 value = daysInput,
@@ -775,7 +823,13 @@ fun PlanTripWizardScreen(
                                                         }
                                                     }
                                                 },
-                                                label = { Text("Days") },
+                                                label = {
+                                                    Text(
+                                                        tr("Days", "ចំនួនថ្ងៃ", "天数"),
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis,
+                                                    )
+                                                },
                                                 singleLine = true,
                                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                                                 shape = RoundedCornerShape(14.dp),
@@ -785,12 +839,12 @@ fun PlanTripWizardScreen(
                                                     focusedBorderColor = MaterialTheme.colorScheme.primary,
                                                     unfocusedBorderColor = colors.border,
                                                 ),
-                                                modifier = Modifier.weight(0.8f),
+                                                modifier = Modifier.weight(0.95f),
                                             )
                                         }
 
                                         Text(
-                                            text = "Quick length",
+                                            text = tr("Quick length", "រយៈពេលរហ័ស", "快速选择天数"),
                                             style = MaterialTheme.typography.labelMedium,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         )
@@ -800,7 +854,7 @@ fun PlanTripWizardScreen(
                                         ) {
                                             listOf(2, 3, 4, 5, 7).forEach { presetDays ->
                                                 SelectableChip(
-                                                    label = "$presetDays days",
+                                                    label = tr("$presetDays days", "$presetDays ថ្ងៃ", "${presetDays}天"),
                                                     selected = days == presetDays,
                                                     onClick = {
                                                         days = presetDays
@@ -816,7 +870,7 @@ fun PlanTripWizardScreen(
 
                         // STEP 2: Budget (Direct USD input FIRST, then Suggested tiers underneath)
                         PlanStep.BUDGET -> {
-                            item(key = "custom_budget_card") {
+                            item(key = "custom_budget_card", contentType = "custom_budget") {
                                 Surface(
                                     modifier = Modifier.fillMaxWidth(),
                                     shape = RoundedCornerShape(22.dp),
@@ -889,7 +943,7 @@ fun PlanTripWizardScreen(
                                 }
                             }
 
-                            item(key = "tier_choices") {
+                            item(key = "tier_choices", contentType = "tier_choices") {
                                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                     Text(
                                         text = tr("Suggested budgets", "ថវិកាដែលណែនាំ", "推荐预算"),
@@ -937,7 +991,7 @@ fun PlanTripWizardScreen(
                             }
 
                             if (!state.error.isNullOrBlank()) {
-                                item(key = "err") {
+                                item(key = "err", contentType = "error") {
                                     Text(
                                         text = state.error!!,
                                         style = MaterialTheme.typography.bodySmall,
@@ -977,12 +1031,12 @@ fun PlanTripWizardScreen(
                         showCalendarDialog = false
                     },
                 ) {
-                    Text("Apply")
+                    Text(tr("Apply", "អនុវត្ត", "应用"))
                 }
             },
             dismissButton = {
                 TextButton(onClick = { showCalendarDialog = false }) {
-                    Text("Cancel")
+                    Text(tr("Cancel", "បោះបង់", "取消"))
                 }
             },
         ) {
@@ -990,7 +1044,7 @@ fun PlanTripWizardScreen(
                 state = rangeState,
                 title = {
                     Text(
-                        text = "Select trip dates",
+                        text = tr("Select trip dates", "ជ្រើសថ្ងៃដំណើរ", "选择行程日期"),
                         style = MaterialTheme.typography.titleMedium,
                         modifier = Modifier.padding(start = 24.dp, top = 16.dp),
                     )
@@ -1051,7 +1105,7 @@ private fun ProvinceSelectCard(
             ) {
                 Icon(
                     imageVector = Icons.Rounded.Check,
-                    contentDescription = "Selected",
+                    contentDescription = tr("Selected", "បានជ្រើស", "已选择"),
                     tint = MaterialTheme.colorScheme.onPrimary,
                     modifier = Modifier.size(16.dp),
                 )
@@ -1102,7 +1156,7 @@ private fun GuestRowCard(
         border = BorderStroke(1.dp, colors.border),
     ) {
         Row(
-            modifier = Modifier.padding(18.dp),
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
@@ -1119,17 +1173,26 @@ private fun GuestRowCard(
                 )
             }
             Row(
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 IconButton(
                     onClick = onMinus,
-                    modifier = Modifier
-                        .size(40.dp)
-                        .clip(CircleShape)
-                        .background(colors.mutedSurface),
+                    modifier = Modifier.size(48.dp),
                 ) {
-                    Icon(Icons.Rounded.Remove, contentDescription = "Decrease $title", modifier = Modifier.size(18.dp))
+                    Box(
+                        modifier = Modifier
+                            .size(40.dp)
+                            .clip(CircleShape)
+                            .background(colors.mutedSurface),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Remove,
+                            contentDescription = tr("Decrease $title", "បន្ថយ $title", "减少$title"),
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
                 }
                 Text(
                     text = "$value",
@@ -1138,17 +1201,22 @@ private fun GuestRowCard(
                 )
                 IconButton(
                     onClick = onPlus,
-                    modifier = Modifier
-                        .size(40.dp)
-                        .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.primary),
+                    modifier = Modifier.size(48.dp),
                 ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Add,
-                        contentDescription = "Increase $title",
-                        tint = MaterialTheme.colorScheme.onPrimary,
-                        modifier = Modifier.size(18.dp),
-                    )
+                    Box(
+                        modifier = Modifier
+                            .size(40.dp)
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.primary),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Add,
+                            contentDescription = tr("Increase $title", "បង្កើន $title", "增加$title"),
+                            tint = MaterialTheme.colorScheme.onPrimary,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
                 }
             }
         }
@@ -1249,9 +1317,10 @@ private fun MemberChip(
     Surface(
         shape = RoundedCornerShape(50),
         color = TravelAppTheme.colors.mutedSurface,
+        modifier = Modifier.heightIn(min = 48.dp),
     ) {
         Row(
-            modifier = Modifier.padding(start = 10.dp, end = if (removable) 6.dp else 10.dp, top = 7.dp, bottom = 7.dp),
+            modifier = Modifier.padding(start = 12.dp, end = if (removable) 0.dp else 12.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
@@ -1259,22 +1328,27 @@ private fun MemberChip(
                 imageVector = Icons.Rounded.Person,
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(15.dp),
+                modifier = Modifier.size(16.dp),
             )
             Text(
                 text = name,
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
             if (removable) {
-                Icon(
-                    imageVector = Icons.Rounded.Close,
-                    contentDescription = "Remove $name",
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier
-                        .size(15.dp)
-                        .clickable(onClick = onRemove),
-                )
+                IconButton(
+                    onClick = onRemove,
+                    modifier = Modifier.size(48.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Close,
+                        contentDescription = tr("Remove $name", "ដក $name ចេញ", "移除$name"),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
             }
         }
     }

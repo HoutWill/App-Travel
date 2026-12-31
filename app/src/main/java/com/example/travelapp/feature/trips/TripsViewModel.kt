@@ -143,6 +143,30 @@ val CAMBODIA_STARTER_TRIPS = listOf(
         coverRes = R.drawable.lake_yeak_laom,
         stopsByDay = listOf(1 to 20L, 2 to 18L),
     ),
+    StarterTripTemplate(
+        id = "koh_kong_krao",
+        title = "Koh Kong Krao Island Escape",
+        provinceName = "Koh Kong",
+        subtitle = "Untouched beaches, fishing village & Srae Ambel estuary",
+        tag = "Eco-Island",
+        days = 2,
+        provinceId = 12L,
+        budgetUsd = 99.0,
+        coverRes = R.drawable.beach_koh_kong_island_2,
+        stopsByDay = listOf(1 to 30L, 2 to 27L, 2 to 29L),
+    ),
+    StarterTripTemplate(
+        id = "stung_popok_camp",
+        title = "Stung Popok River Camp",
+        provinceName = "Koh Kong",
+        subtitle = "Misty Cardamom river camping & Nesat beach sunset",
+        tag = "Camping",
+        days = 2,
+        provinceId = 12L,
+        budgetUsd = 85.0,
+        coverRes = R.drawable.river_sdeng_popol_2,
+        stopsByDay = listOf(1 to 28L, 2 to 27L),
+    ),
 )
 
 private data class TripsDialogState(

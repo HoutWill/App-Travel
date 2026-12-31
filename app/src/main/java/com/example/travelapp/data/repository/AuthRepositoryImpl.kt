@@ -6,11 +6,13 @@ import com.example.travelapp.data.local.prefs.UserPreferencesDataStore
 import com.example.travelapp.data.local.security.PasswordHasher
 import com.example.travelapp.domain.model.UserAccount
 import com.example.travelapp.domain.repository.AuthRepository
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.withContext
 import javax.inject.Inject
 
 class AuthRepositoryImpl @Inject constructor(
@@ -40,8 +42,10 @@ class AuthRepositoryImpl @Inject constructor(
         if (existing != null) {
             return Result.failure(IllegalArgumentException("An account with this email already exists."))
         }
-        val salt = passwordHasher.generateSalt()
-        val hash = passwordHasher.hash(password, salt)
+        val (salt, hash) = withContext(Dispatchers.Default) {
+            val generatedSalt = passwordHasher.generateSalt()
+            generatedSalt to passwordHasher.hash(password, generatedSalt)
+        }
         val createdAt = System.currentTimeMillis()
         val entity = UserAccountEntity(
             name = name,
@@ -58,7 +62,9 @@ class AuthRepositoryImpl @Inject constructor(
     override suspend fun signIn(email: String, password: String): Result<UserAccount> {
         val existing = userAccountDao.findByEmail(email)
             ?: return Result.failure(IllegalArgumentException("No account found for this email."))
-        val valid = passwordHasher.verify(password, existing.passwordSalt, existing.passwordHash)
+        val valid = withContext(Dispatchers.Default) {
+            passwordHasher.verify(password, existing.passwordSalt, existing.passwordHash)
+        }
         if (!valid) {
             return Result.failure(IllegalArgumentException("Wrong password. Please try again."))
         }

@@ -10,10 +10,10 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -62,16 +62,80 @@ private data class CambodiaFestival(
     val startDay: Int,
     val endDay: Int,
     val title: String,
+    val titleKm: String,
+    val titleZh: String,
     val note: String,
+    val noteKm: String,
+    val noteZh: String,
 )
 
 private val CAMBODIA_FESTIVALS = listOf(
-    CambodiaFestival(0, 1, 1, "New Year's Day", "Great cool weather for highlands & islands."),
-    CambodiaFestival(3, 14, 16, "Khmer New Year (Choul Chnam Thmey)", "Nationwide celebrations, water games & pagoda visits."),
-    CambodiaFestival(4, 14, 14, "King's Birthday", "Public holiday; illuminated riverside in Phnom Penh."),
-    CambodiaFestival(9, 10, 12, "Pchum Ben Season", "Ancestors' festival; peaceful pagodas & family travel."),
-    CambodiaFestival(10, 9, 9, "Independence Day", "Ceremonies at Independence Monument, Phnom Penh."),
-    CambodiaFestival(10, 23, 25, "Water Festival (Bon Om Touk)", "Boat races on Tonle Sap river & evening fireworks."),
+    CambodiaFestival(
+        monthZeroBased = 0,
+        startDay = 1,
+        endDay = 1,
+        title = "New Year's Day",
+        titleKm = "ទិវាចូលឆ្នាំសកល",
+        titleZh = "元旦",
+        note = "Great cool weather for highlands & islands.",
+        noteKm = "អាកាសធាតុត្រជាក់ល្អសម្រាប់តំបន់ភ្នំ និងកោះ។",
+        noteZh = "气候凉爽，非常适合前往高原和海岛。",
+    ),
+    CambodiaFestival(
+        monthZeroBased = 3,
+        startDay = 14,
+        endDay = 16,
+        title = "Khmer New Year (Choul Chnam Thmey)",
+        titleKm = "ពិធីបុណ្យចូលឆ្នាំថ្មីប្រពៃណីជាតិ",
+        titleZh = "柬埔寨新年",
+        note = "Nationwide celebrations, water games & pagoda visits.",
+        noteKm = "ពិធីអបអរទូទាំងប្រទេស ល្បែងប្រជាប្រិយ និងទៅវត្ត។",
+        noteZh = "全国欢庆、泼水互动和寺庙祈福。",
+    ),
+    CambodiaFestival(
+        monthZeroBased = 4,
+        startDay = 14,
+        endDay = 14,
+        title = "King's Birthday",
+        titleKm = "ព្រះរាជពិធីបុណ្យចម្រើនព្រះជន្មព្រះមហាក្សត្រ",
+        titleZh = "国王华诞",
+        note = "Public holiday; illuminated riverside in Phnom Penh.",
+        noteKm = "ថ្ងៃឈប់សម្រាកសាធារណៈ មានភ្លើងពណ៌តាមមាត់ទន្លេភ្នំពេញ។",
+        noteZh = "公共假日，金边河畔夜景璀璨。",
+    ),
+    CambodiaFestival(
+        monthZeroBased = 9,
+        startDay = 10,
+        endDay = 12,
+        title = "Pchum Ben Season",
+        titleKm = "ពិធីបុណ្យភ្ជុំបិណ្ឌ",
+        titleZh = "亡人节",
+        note = "Ancestors' festival; peaceful pagodas & family travel.",
+        noteKm = "ពិធីបុណ្យឧទ្ទិសកុសលជូនដូនតា និងការជួបជុំគ្រួសារ។",
+        noteZh = "缅怀祖先的传统节日，寺庙宁静祥和。",
+    ),
+    CambodiaFestival(
+        monthZeroBased = 10,
+        startDay = 9,
+        endDay = 9,
+        title = "Independence Day",
+        titleKm = "ទិវាបុណ្យឯករាជ្យជាតិ",
+        titleZh = "独立日",
+        note = "Ceremonies at Independence Monument, Phnom Penh.",
+        noteKm = "ពិធីរំលឹកខួបនៅវិមានឯករាជ្យ រាជធានីភ្នំពេញ។",
+        noteZh = "金边独立纪念碑举行庆祝仪式。",
+    ),
+    CambodiaFestival(
+        monthZeroBased = 10,
+        startDay = 23,
+        endDay = 25,
+        title = "Water Festival (Bon Om Touk)",
+        titleKm = "ព្រះរាជពិធីបុណ្យអុំទូក",
+        titleZh = "送水节",
+        note = "Boat races on Tonle Sap river & evening fireworks.",
+        noteKm = "ការប្រណាំងទូកងលើទន្លេសាប និងបាញ់កាំជ្រួចពេលល្ងាច។",
+        noteZh = "洞里萨河龙舟赛与夜间烟花表演。",
+    ),
 )
 
 @Composable
@@ -133,6 +197,30 @@ fun CalendarScreen(
     }
     val monthFestivals = remember(displayMonth) {
         CAMBODIA_FESTIVALS.filter { it.monthZeroBased == displayMonth }
+    }
+    val tripDaysSet = remember(state.trips, displayYear, displayMonth, daysCount) {
+        val monthStart = TripDateFormatter.epochDayOf(displayYear, displayMonth, 1)
+        val monthEnd = monthStart + daysCount - 1
+        buildSet {
+            state.trips.forEach { trip ->
+                val start = trip.startDateEpochDay ?: return@forEach
+                val end = start + trip.days - 1
+                val from = maxOf(start, monthStart)
+                val to = minOf(end, monthEnd)
+                for (day in from..to) {
+                    add(day)
+                }
+            }
+        }
+    }
+    val festivalDaysSet = remember(monthFestivals) {
+        buildSet {
+            monthFestivals.forEach { fest ->
+                for (day in fest.startDay..fest.endDay) {
+                    add(day)
+                }
+            }
+        }
     }
 
     Scaffold(
@@ -220,7 +308,7 @@ fun CalendarScreen(
                     border = BorderStroke(1.dp, colors.border),
                 ) {
                     Column(
-                        modifier = Modifier.padding(16.dp),
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 14.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         // Month Header
@@ -239,16 +327,21 @@ fun CalendarScreen(
                                     }
                                 },
                                 modifier = Modifier
-                                    .size(40.dp)
+                                    .size(48.dp)
                                     .clip(CircleShape)
                                     .background(colors.mutedSurface),
                             ) {
-                                Icon(Icons.Rounded.ChevronLeft, contentDescription = "Previous month")
+                                Icon(
+                                    Icons.Rounded.ChevronLeft,
+                                    contentDescription = tr("Previous month", "ខែមុន", "上个月"),
+                                )
                             }
                             Text(
                                 text = monthLabel,
                                 style = MaterialTheme.typography.titleMedium,
                                 color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                             )
                             IconButton(
                                 onClick = {
@@ -260,11 +353,14 @@ fun CalendarScreen(
                                     }
                                 },
                                 modifier = Modifier
-                                    .size(40.dp)
+                                    .size(48.dp)
                                     .clip(CircleShape)
                                     .background(colors.mutedSurface),
                             ) {
-                                Icon(Icons.Rounded.ChevronRight, contentDescription = "Next month")
+                                Icon(
+                                    Icons.Rounded.ChevronRight,
+                                    contentDescription = tr("Next month", "ខែបន្ទាប់", "下个月"),
+                                )
                             }
                         }
 
@@ -303,16 +399,13 @@ fun CalendarScreen(
                                         val cellIndex = row * 7 + col
                                         val dayNum = cellIndex - startOffset + 1
                                         if (dayNum !in 1..daysCount) {
-                                            Box(modifier = Modifier.weight(1f).aspectRatio(1f))
+                                            Box(modifier = Modifier.weight(1f).heightIn(min = 40.dp))
                                         } else {
                                             val epochDay = TripDateFormatter.epochDayOf(displayYear, displayMonth, dayNum)
                                             val isSelected = epochDay == selectedEpochDay
                                             val isToday = epochDay == todayEpoch
-                                            val hasTrip = state.trips.any { t ->
-                                                val s = t.startDateEpochDay ?: return@any false
-                                                epochDay in s until (s + t.days)
-                                            }
-                                            val hasFestival = monthFestivals.any { dayNum in it.startDay..it.endDay }
+                                            val hasTrip = epochDay in tripDaysSet
+                                            val hasFestival = dayNum in festivalDaysSet
 
                                             val bgColor = when {
                                                 isSelected -> MaterialTheme.colorScheme.primary
@@ -328,7 +421,7 @@ fun CalendarScreen(
                                             Box(
                                                 modifier = Modifier
                                                     .weight(1f)
-                                                    .aspectRatio(1f)
+                                                    .heightIn(min = 40.dp)
                                                     .clip(RoundedCornerShape(14.dp))
                                                     .background(bgColor)
                                                     .then(
@@ -342,7 +435,8 @@ fun CalendarScreen(
                                                             Modifier
                                                         },
                                                     )
-                                                    .clickable { selectedEpochDay = epochDay },
+                                                    .clickable { selectedEpochDay = epochDay }
+                                                    .padding(vertical = 4.dp),
                                                 contentAlignment = Alignment.Center,
                                             ) {
                                                 Column(
@@ -398,8 +492,14 @@ fun CalendarScreen(
                             horizontalArrangement = Arrangement.spacedBy(16.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            LegendItem(color = MaterialTheme.colorScheme.primary, label = "Your trip")
-                            LegendItem(color = colors.coral, label = "Cambodia holiday")
+                            LegendItem(
+                                color = MaterialTheme.colorScheme.primary,
+                                label = tr("Your trip", "ដំណើររបស់អ្នក", "你的行程"),
+                            )
+                            LegendItem(
+                                color = colors.coral,
+                                label = tr("Cambodia holiday", "ថ្ងៃបុណ្យជាតិកម្ពុជា", "柬埔寨节假日"),
+                            )
                         }
                     }
                 }
@@ -434,12 +534,12 @@ fun CalendarScreen(
                                     verticalArrangement = Arrangement.spacedBy(2.dp),
                                 ) {
                                     Text(
-                                        text = fest.title,
+                                        text = tr(fest.title, fest.titleKm, fest.titleZh),
                                         style = MaterialTheme.typography.labelLarge,
-                                        color = colors.coral,
+                                        color = colors.visitorText,
                                     )
                                     Text(
-                                        text = fest.note,
+                                        text = tr(fest.note, fest.noteKm, fest.noteZh),
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurface,
                                     )
@@ -449,7 +549,11 @@ fun CalendarScreen(
 
                         if (tripsOnSelectedDay.isEmpty()) {
                             Text(
-                                text = "No trip scheduled on this day yet.",
+                                text = tr(
+                                    "No trip scheduled on this day yet.",
+                                    "មិនទាន់មានដំណើរកម្សាន្តក្នុងថ្ងៃនេះទេ។",
+                                    "当天暂无已安排的行程。",
+                                ),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -459,8 +563,13 @@ fun CalendarScreen(
                             }
                         }
 
+                        val shortDate = TripDateFormatter.formatShort(selectedEpochDay)
                         AppButton(
-                            text = "Plan trip from ${TripDateFormatter.formatShort(selectedEpochDay)}",
+                            text = tr(
+                                "Plan trip from $shortDate",
+                                "រៀបចំដំណើរចាប់ពី $shortDate",
+                                "从 $shortDate 开始规划行程",
+                            ),
                             icon = Icons.Rounded.Add,
                             onClick = { onPlanTripForDate(selectedEpochDay) },
                         )
@@ -472,7 +581,11 @@ fun CalendarScreen(
             if (state.trips.isNotEmpty()) {
                 item(key = "scheduled_header", contentType = "header") {
                     Text(
-                        text = "Your scheduled trips (${state.trips.size})",
+                        text = tr(
+                            "Your scheduled trips (${state.trips.size})",
+                            "ដំណើរដែលបានកំណត់ (${state.trips.size})",
+                            "已安排的行程 (${state.trips.size})",
+                        ),
                         style = MaterialTheme.typography.titleLarge,
                         color = MaterialTheme.colorScheme.onBackground,
                     )
@@ -549,9 +662,15 @@ private fun CalendarTripRow(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                val dateRange = TripDateFormatter.formatRange(trip.startDateEpochDay, trip.days) ?: "${trip.days} days"
+                val daysLabel = tr("${trip.days} days", "${trip.days} ថ្ងៃ", "${trip.days} 天")
+                val peopleLabel = tr(
+                    "${trip.effectivePeopleCount} people",
+                    "${trip.effectivePeopleCount} នាក់",
+                    "${trip.effectivePeopleCount} 人",
+                )
+                val dateRange = TripDateFormatter.formatRange(trip.startDateEpochDay, trip.days) ?: daysLabel
                 Text(
-                    text = "$dateRange   ${trip.effectivePeopleCount} people   $${trip.budgetUsd.toInt()}",
+                    text = "$dateRange   $peopleLabel   $${trip.budgetUsd.toInt()}",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
@@ -560,7 +679,7 @@ private fun CalendarTripRow(
             }
             Icon(
                 imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
-                contentDescription = "Open trip",
+                contentDescription = tr("Open trip", "បើកដំណើរ", "打开行程"),
                 tint = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.size(18.dp),
             )

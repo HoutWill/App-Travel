@@ -29,6 +29,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -94,26 +95,33 @@ fun PlaceCard(
             Box(
                 modifier = Modifier
                     .align(Alignment.TopEnd)
-                    .padding(14.dp)
-                    .size(44.dp)
+                    .padding(10.dp)
+                    .size(48.dp)
                     .clip(CircleShape)
-                    .background(colors.photoButtonBg)
-                    .clickable(onClick = onToggleFavorite),
+                    .clickable(role = Role.Button, onClick = onToggleFavorite),
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(
-                    imageVector = if (place.isFavorite) {
-                        Icons.Rounded.Favorite
-                    } else {
-                        Icons.Rounded.FavoriteBorder
-                    },
-                    contentDescription = stringResource(
-                        if (place.isFavorite) R.string.action_unfavorite
-                        else R.string.action_favorite
-                    ),
-                    tint = if (place.isFavorite) colors.photoGold else colors.onPhoto,
-                    modifier = Modifier.size(22.dp),
-                )
+                Box(
+                    modifier = Modifier
+                        .size(44.dp)
+                        .clip(CircleShape)
+                        .background(colors.photoButtonBg),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = if (place.isFavorite) {
+                            Icons.Rounded.Favorite
+                        } else {
+                            Icons.Rounded.FavoriteBorder
+                        },
+                        contentDescription = stringResource(
+                            if (place.isFavorite) R.string.action_unfavorite
+                            else R.string.action_favorite
+                        ),
+                        tint = if (place.isFavorite) colors.photoGold else colors.onPhoto,
+                        modifier = Modifier.size(22.dp),
+                    )
+                }
             }
             Box(
                 modifier = Modifier
@@ -236,12 +244,14 @@ fun PlaceMiniCard(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(14.dp),
+                .padding(start = 14.dp, top = 10.dp, end = 10.dp, bottom = 10.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box(
                 modifier = Modifier
+                    .weight(1f, fill = false)
+                    .padding(end = if (onToggleFavorite != null) 8.dp else 0.dp)
                     .clip(RoundedCornerShape(50))
                     .background(colors.photoTagBg)
                     .padding(horizontal = 11.dp, vertical = 5.dp),
@@ -251,31 +261,38 @@ fun PlaceMiniCard(
                     style = MaterialTheme.typography.labelSmall,
                     color = colors.onPhoto,
                     maxLines = 1,
-                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
             if (onToggleFavorite != null) {
                 Box(
                     modifier = Modifier
-                        .size(40.dp)
+                        .size(48.dp)
                         .clip(CircleShape)
-                        .background(colors.photoButtonBg)
-                        .clickable(onClick = onToggleFavorite),
+                        .clickable(role = Role.Button, onClick = onToggleFavorite),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Icon(
-                        imageVector = if (place.isFavorite) {
-                            Icons.Rounded.Favorite
-                        } else {
-                            Icons.Rounded.FavoriteBorder
-                        },
-                        contentDescription = stringResource(
-                            if (place.isFavorite) R.string.action_unfavorite
-                            else R.string.action_favorite
-                        ),
-                        tint = if (place.isFavorite) colors.photoGold else colors.onPhoto,
-                        modifier = Modifier.size(20.dp),
-                    )
+                    Box(
+                        modifier = Modifier
+                            .size(40.dp)
+                            .clip(CircleShape)
+                            .background(colors.photoButtonBg),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = if (place.isFavorite) {
+                                Icons.Rounded.Favorite
+                            } else {
+                                Icons.Rounded.FavoriteBorder
+                            },
+                            contentDescription = stringResource(
+                                if (place.isFavorite) R.string.action_unfavorite
+                                else R.string.action_favorite
+                            ),
+                            tint = if (place.isFavorite) colors.photoGold else colors.onPhoto,
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
                 }
             }
         }

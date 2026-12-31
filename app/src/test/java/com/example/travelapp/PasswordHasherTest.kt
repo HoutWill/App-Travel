@@ -28,4 +28,24 @@ class PasswordHasherTest {
         assertTrue(hasher.verify("oldPass99", salt, legacy))
         assertFalse(hasher.verify("otherPass", salt, legacy))
     }
+
+    @Test
+    fun pbkdf2Sha1Hash_verifiesCorrectAndRejectsWrongPassword() {
+        val salt = hasher.generateSalt()
+        val sha1Hash = hasher.hashWithSha1("api24Pass!", salt)
+
+        assertTrue(sha1Hash.startsWith("pbkdf2_sha1$100000$"))
+        assertTrue(hasher.verify("api24Pass!", salt, sha1Hash))
+        assertFalse(hasher.verify("wrongPass!", salt, sha1Hash))
+    }
+
+    @Test
+    fun malformedPbkdf2Hash_returnsFalseWithoutThrowing() {
+        val salt = hasher.generateSalt()
+
+        assertFalse(hasher.verify("pass", salt, "pbkdf2_sha256\$notanumber\$deadbeef"))
+        assertFalse(hasher.verify("pass", salt, "pbkdf2_sha256$0\$deadbeef"))
+        assertFalse(hasher.verify("pass", salt, "pbkdf2_sha1\$100000"))
+        assertFalse(hasher.verify("pass", salt, "pbkdf2_sha1\$-5\$deadbeef"))
+    }
 }

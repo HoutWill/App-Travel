@@ -21,8 +21,8 @@ import java.util.Locale
 @Composable
 fun RatingInline(
     rating: Double,
-    reviewCount: Int? = null,
     modifier: Modifier = Modifier,
+    reviewCount: Int? = null,
     iconSize: Dp = 15.dp,
 ) {
     val starColor = TravelAppTheme.colors.star

@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <full-backup-content>
-    <exclude domain="database" path="travel_app.db" />
-    <exclude domain="database" path="travel_app.db-shm" />
-    <exclude domain="database" path="travel_app.db-wal" />
+    <exclude domain="database" path="cambodia_travel.db" />
+    <exclude domain="database" path="cambodia_travel.db-shm" />
+    <exclude domain="database" path="cambodia_travel.db-wal" />
     <exclude domain="file" path="datastore/travel_user_prefs.preferences_pb" />
 </full-backup-content>

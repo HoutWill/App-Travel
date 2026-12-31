@@ -4,6 +4,7 @@ import com.example.travelapp.core.common.DistanceFormatter
 import com.example.travelapp.domain.model.CityRoute
 import com.example.travelapp.domain.model.TransportMode
 import com.example.travelapp.domain.model.TransportOption
+import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.ceil
 import kotlin.math.roundToInt
 
@@ -109,7 +110,7 @@ object CambodiaRoutesData {
             toCity = "Koh Rong",
             distanceKm = 26,
             options = listOf(
-                TransportOption(TransportMode.FERRY, "45 min", "$25 round trip", 25.0, "Speed ferries leave from Serendipity Pier.", operators = "Buva Sea, Speed Ferry Cambodia", maxPriceUsd = 28.0, durationMinutes = 45),
+                TransportOption(TransportMode.FERRY, "45 min", "$12.50 to $14", 12.5, "Speed ferries leave from Serendipity Pier (~$25 to $28 open return).", operators = "Buva Sea, Speed Ferry Cambodia", maxPriceUsd = 14.0, durationMinutes = 45),
             ),
         ),
         CityRoute(
@@ -259,6 +260,9 @@ object CambodiaRoutesData {
         return reverse?.copy(fromCity = fromCity, toCity = toCity)
     }
 
+    private val transferLegsByOption =
+        ConcurrentHashMap<TransportOption, Pair<TransportOption, TransportOption>>()
+
     private fun buildTransferRoute(
         leg1: CityRoute,
         leg2: CityRoute,
@@ -266,31 +270,64 @@ object CambodiaRoutesData {
     ): CityRoute {
         val totalKm = leg1.distanceKm + leg2.distanceKm
         val combinedOptions = mutableListOf<TransportOption>()
+        val seenLegPairs = mutableSetOf<Pair<TransportMode, TransportMode>>()
+
+        fun fallbackOption(route: CityRoute, preferredMode: TransportMode): TransportOption? {
+            val nonMotorbike = route.options.filter { it.mode != TransportMode.MOTORBIKE }
+            return if (preferredMode == TransportMode.TAXI) {
+                nonMotorbike.minByOrNull { it.minPriceUsd } ?: route.options.minByOrNull { it.minPriceUsd }
+            } else {
+                route.options.filter { !it.isPerVehicle }.minByOrNull { it.minPriceUsd }
+                    ?: nonMotorbike.minByOrNull { it.minPriceUsd }
+                    ?: route.options.minByOrNull { it.minPriceUsd }
+            }
+        }
+
+        fun addCombinedOption(
+            displayMode: TransportMode,
+            o1: TransportOption,
+            o2: TransportOption,
+        ) {
+            val pairKey = o1.mode to o2.mode
+            if (!seenLegPairs.add(pairKey)) return
+            val minP = o1.minPriceUsd + o2.minPriceUsd
+            val maxP = o1.maxPriceUsd + o2.maxPriceUsd
+            val mins = o1.durationMinutes + o2.durationMinutes + 45
+            val hr = (mins / 60.0 * 10).roundToInt() / 10.0
+            val isVeh = o1.isPerVehicle && o2.isPerVehicle
+            val combined = TransportOption(
+                mode = displayMode,
+                duration = "$hr hr",
+                priceUsdRange = "$${minP.toInt()} to $${maxP.toInt()}",
+                minPriceUsd = minP,
+                maxPriceUsd = maxP,
+                durationMinutes = mins,
+                isPerVehicle = isVeh,
+                operators = "2-ticket transfer via $hub",
+                tip = "Leg 1: ${o1.mode.label} (${o1.duration})  Leg 2: ${o2.mode.label} (${o2.duration}). Allow ~45 min transfer.",
+            )
+            transferLegsByOption[combined] = o1 to o2
+            combinedOptions.add(combined)
+        }
 
         listOf(TransportMode.BUS, TransportMode.SLEEPER_BUS, TransportMode.MINIVAN, TransportMode.TAXI).forEach { preferredMode ->
-            val o1 = leg1.options.firstOrNull { it.mode == preferredMode }
-                ?: leg1.options.minByOrNull { it.minPriceUsd }
-            val o2 = leg2.options.firstOrNull { it.mode == preferredMode }
-                ?: leg2.options.minByOrNull { it.minPriceUsd }
+            val leg1Exact = leg1.options.firstOrNull { it.mode == preferredMode }
+            val leg2Exact = leg2.options.firstOrNull { it.mode == preferredMode }
+            // Only emit preferredMode when offered on at least one leg to avoid duplicate labels.
+            if (leg1Exact == null && leg2Exact == null) return@forEach
+
+            val o1 = leg1Exact ?: fallbackOption(leg1, preferredMode)
+            val o2 = leg2Exact ?: fallbackOption(leg2, preferredMode)
             if (o1 != null && o2 != null) {
-                val minP = o1.minPriceUsd + o2.minPriceUsd
-                val maxP = o1.maxPriceUsd + o2.maxPriceUsd
-                val mins = o1.durationMinutes + o2.durationMinutes + 45
-                val hr = (mins / 60.0 * 10).roundToInt() / 10.0
-                val isVeh = o1.isPerVehicle && o2.isPerVehicle
-                combinedOptions.add(
-                    TransportOption(
-                        mode = preferredMode,
-                        duration = "$hr hr",
-                        priceUsdRange = "$${minP.toInt()} to $${maxP.toInt()}",
-                        minPriceUsd = minP,
-                        maxPriceUsd = maxP,
-                        durationMinutes = mins,
-                        isPerVehicle = isVeh,
-                        operators = "2-ticket transfer via $hub",
-                        tip = "Leg 1: ${o1.mode.label} (${o1.duration})  Leg 2: ${o2.mode.label} (${o2.duration}). Allow ~45 min transfer.",
-                    ),
-                )
+                addCombinedOption(preferredMode, o1, o2)
+            }
+        }
+
+        if (combinedOptions.isEmpty()) {
+            val o1 = leg1.options.minByOrNull { it.minPriceUsd }
+            val o2 = leg2.options.minByOrNull { it.minPriceUsd }
+            if (o1 != null && o2 != null) {
+                addCombinedOption(o1.mode, o1, o2)
             }
         }
 
@@ -314,6 +351,10 @@ object CambodiaRoutesData {
         roundTrip: Boolean,
         budgetTierIndex: Int,
     ): Double {
+        transferLegsByOption[option]?.let { (leg1Option, leg2Option) ->
+            return estimateTotalCostUsd(leg1Option, people, roundTrip, budgetTierIndex) +
+                estimateTotalCostUsd(leg2Option, people, roundTrip, budgetTierIndex)
+        }
         val safePeople = people.coerceAtLeast(1)
         val unitUsd = when (budgetTierIndex) {
             0 -> option.minPriceUsd
@@ -321,10 +362,10 @@ object CambodiaRoutesData {
             else -> option.estimatedAvgUsd
         }
         val multiplier = when {
+            !option.isPerVehicle -> safePeople
             option.mode == TransportMode.TAXI -> ceil(safePeople / 4.0).toInt()
             option.mode == TransportMode.MOTORBIKE -> ceil(safePeople / 2.0).toInt()
-            option.isPerVehicle -> 1
-            else -> safePeople
+            else -> 1
         }
         val tripFactor = if (roundTrip) 2 else 1
         return unitUsd * multiplier * tripFactor

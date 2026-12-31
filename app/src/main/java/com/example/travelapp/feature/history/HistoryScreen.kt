@@ -3,7 +3,6 @@ package com.example.travelapp.feature.history
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -50,6 +49,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -70,6 +70,7 @@ import com.example.travelapp.core.designsystem.component.AppButton
 import com.example.travelapp.core.designsystem.component.AppSearchBar
 import com.example.travelapp.core.designsystem.component.SelectableChip
 import com.example.travelapp.core.designsystem.theme.TravelAppTheme
+import com.example.travelapp.core.i18n.localizedProvince
 import com.example.travelapp.core.i18n.tr
 import com.example.travelapp.data.local.travel.CambodiaHistoryData
 import com.example.travelapp.data.local.travel.HistoryEra
@@ -87,7 +88,7 @@ fun HistoryScreen(
     var expandedEraId by rememberSaveable { mutableStateOf(CambodiaHistoryData.eras[1].id) } // Default: Angkor Empire
     var searchQuery by rememberSaveable { mutableStateOf("") }
     var selectedProvinceId by rememberSaveable(initialProvinceId) {
-        mutableStateOf(initialProvinceId ?: 0L)
+        mutableLongStateOf(initialProvinceId ?: 0L)
     }
     var activeStory by remember { mutableStateOf<LocalHistoryStory?>(null) }
 
@@ -115,7 +116,7 @@ fun HistoryScreen(
             verticalArrangement = Arrangement.spacedBy(24.dp),
         ) {
             // 1. Edge-to-Edge Immersive Museum Hero Header
-            item(key = "immersive_hero") {
+            item(key = "immersive_hero", contentType = "hero") {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -147,13 +148,13 @@ fun HistoryScreen(
                             .align(Alignment.TopStart)
                             .statusBarsPadding()
                             .padding(start = 16.dp, top = 8.dp)
-                            .size(44.dp)
+                            .size(48.dp)
                             .clip(CircleShape)
                             .background(colors.photoButtonBg),
                     ) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                            contentDescription = "Back",
+                            contentDescription = tr("Back", "ត្រឡប់ក្រោយ", "返回"),
                             tint = colors.onPhoto,
                         )
                     }
@@ -235,7 +236,7 @@ fun HistoryScreen(
             }
 
             // 2. Interactive Connected Vertical Timeline
-            item(key = "timeline_section") {
+            item(key = "timeline_section", contentType = "timeline") {
                 Column(
                     modifier = Modifier.padding(horizontal = 20.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -272,7 +273,7 @@ fun HistoryScreen(
             }
 
             // 2b. Live Recommended Places Based on the Selected Timeline Era!
-            item(key = "era_recommendations") {
+            item(key = "era_recommendations", contentType = "era_recs") {
                 val activeEra = CambodiaHistoryData.eras.firstOrNull { it.id == expandedEraId }
                     ?: CambodiaHistoryData.eras[1]
                 AnimatedContent(
@@ -306,6 +307,7 @@ fun HistoryScreen(
                             items(
                                 items = era.recommendations,
                                 key = { "rec_${era.id}_${it.placeId}" },
+                                contentType = { "era_rec_card" },
                             ) { rec ->
                                 EraRecommendationCard(
                                     rec = rec,
@@ -318,19 +320,19 @@ fun HistoryScreen(
             }
 
             // 3. Local Province Stories Filter Header
-            item(key = "stories_header") {
+            item(key = "stories_header", contentType = "stories_header") {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Column(
                         modifier = Modifier.padding(horizontal = 20.dp),
                         verticalArrangement = Arrangement.spacedBy(2.dp),
                     ) {
                         Text(
-                            text = "Local stories",
+                            text = tr("Local stories", "រឿងរ៉ាវក្នុងស្រុក", "当地故事"),
                             style = MaterialTheme.typography.titleLarge,
                             color = MaterialTheme.colorScheme.onBackground,
                         )
                         Text(
-                            text = "Tap a card to read",
+                            text = tr("Tap a card to read", "ចុចលើកាតដើម្បីអាន", "点击卡片阅读"),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -338,7 +340,7 @@ fun HistoryScreen(
                     AppSearchBar(
                         query = searchQuery,
                         onQueryChange = { searchQuery = it },
-                        placeholder = "Search province or story",
+                        placeholder = tr("Search province or story", "ស្វែងរកខេត្ត ឬរឿងរ៉ាវ", "搜索省份或故事"),
                         modifier = Modifier.padding(horizontal = 20.dp),
                     )
                     LazyRow(
@@ -348,9 +350,10 @@ fun HistoryScreen(
                         items(
                             items = provinceFilters,
                             key = { "hf_${it.first}" },
+                            contentType = { "province_chip" },
                         ) { (id, label) ->
                             SelectableChip(
-                                label = label,
+                                label = if (id == 0L) tr("All", "ទាំងអស់", "全部") else localizedProvince(label),
                                 selected = selectedProvinceId == id,
                                 onClick = { selectedProvinceId = id },
                             )
@@ -363,6 +366,7 @@ fun HistoryScreen(
             items(
                 items = visibleStories,
                 key = { "mag_story_${it.id}" },
+                contentType = { "magazine_story_card" },
             ) { story ->
                 MagazineStoryCard(
                     story = story,
@@ -372,7 +376,7 @@ fun HistoryScreen(
             }
 
             // 5. Refined "More Coming Soon" Editorial Card
-            item(key = "coming_soon") {
+            item(key = "coming_soon", contentType = "coming_soon") {
                 Surface(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -404,12 +408,12 @@ fun HistoryScreen(
                             }
                             Column {
                                 Text(
-                                    text = "More coming soon",
+                                    text = tr("More coming soon", "មានច្រើនទៀតឆាប់ៗនេះ", "更多内容即将推出"),
                                     style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                                     color = MaterialTheme.colorScheme.onSurface,
                                 )
                                 Text(
-                                    text = "New chapters added over time",
+                                    text = tr("New chapters added over time", "ជំពូកថ្មីៗនឹងត្រូវបានបន្ថែមជាបន្តបន្ទាប់", "新篇章将持续更新"),
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.primary,
                                 )
@@ -420,13 +424,17 @@ fun HistoryScreen(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            ComingSoonPill("Audio guides", Modifier.weight(1f))
-                            ComingSoonPill("All 25 provinces", Modifier.weight(1f))
-                            ComingSoonPill("Legends", Modifier.weight(1f))
+                            ComingSoonPill(tr("Audio guides", "មគ្គុទ្ទេសក៍សំឡេង", "语音导览"), Modifier.weight(1f))
+                            ComingSoonPill(tr("All 25 provinces", "គ្រប់ 25 ខេត្ត", "覆盖全柬25省"), Modifier.weight(1f))
+                            ComingSoonPill(tr("Legends", "រឿងព្រេង", "传说故事"), Modifier.weight(1f))
                         }
 
                         Text(
-                            text = "More Khmer audio, local stories, and festival guides coming soon.",
+                            text = tr(
+                                "More Khmer audio, local stories, and festival guides coming soon.",
+                                "សំឡេងជាភាសាខ្មែរ រឿងរ៉ាវក្នុងស្រុក និងមគ្គុទ្ទេសក៍ពិធីបុណ្យជាច្រើនទៀតនឹងមកដល់ឆាប់ៗនេះ។",
+                                "更多高棉语语音导览、当地故事与节庆指南即将上线。",
+                            ),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -604,7 +612,7 @@ private fun MagazineStoryCard(
                 color = colors.photoTagBg,
             ) {
                 Text(
-                    text = story.provinceName.uppercase(),
+                    text = localizedProvince(story.provinceName).uppercase(),
                     style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 1.0.sp),
                     color = colors.photoGold,
                     modifier = Modifier.padding(horizontal = 11.dp, vertical = 5.dp),
@@ -661,7 +669,7 @@ private fun MagazineStoryCard(
                 ) {
                     Icon(
                         imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
-                        contentDescription = "Read story",
+                        contentDescription = tr("Read story", "អានរឿង", "阅读故事"),
                         tint = MaterialTheme.colorScheme.onPrimary,
                         modifier = Modifier.size(18.dp),
                     )
@@ -716,6 +724,7 @@ private fun StoryReaderSheet(
                             ),
                         ),
                 )
+                val localizedProv = localizedProvince(story.provinceName)
                 Row(
                     modifier = Modifier
                         .align(Alignment.BottomStart)
@@ -724,7 +733,7 @@ private fun StoryReaderSheet(
                 ) {
                     Surface(shape = RoundedCornerShape(50), color = colors.photoTagBg) {
                         Text(
-                            text = story.provinceName,
+                            text = localizedProv,
                             style = MaterialTheme.typography.labelSmall,
                             color = colors.photoGold,
                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
@@ -766,16 +775,16 @@ private fun StoryReaderSheet(
                     Icon(
                         imageVector = Icons.Rounded.Lightbulb,
                         contentDescription = null,
-                        tint = colors.coral,
+                        tint = colors.visitorText,
                         modifier = Modifier
                             .padding(top = 2.dp)
                             .size(18.dp),
                     )
                     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text(
-                            text = "Did you know?",
+                            text = tr("Did you know?", "តើអ្នកដឹងទេ?", "你知道吗？"),
                             style = MaterialTheme.typography.labelLarge,
-                            color = colors.coral,
+                            color = colors.visitorText,
                         )
                         Text(
                             text = story.keyFact,
@@ -797,14 +806,23 @@ private fun StoryReaderSheet(
                     modifier = Modifier.size(16.dp),
                 )
                 Text(
-                    text = "More stories & Khmer audio coming soon",
+                    text = tr(
+                        "More stories & Khmer audio coming soon",
+                        "រឿងរ៉ាវ និងសំឡេងជាភាសាខ្មែរជាច្រើនទៀតនឹងមកដល់ឆាប់ៗនេះ",
+                        "更多故事与高棉语语音即将推出",
+                    ),
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.primary,
                 )
             }
 
+            val provinceNameLocalized = localizedProvince(story.provinceName)
             AppButton(
-                text = "Explore ${story.provinceName} places",
+                text = tr(
+                    "Explore $provinceNameLocalized places",
+                    "ស្វែងរកទីកន្លែងនៅ$provinceNameLocalized",
+                    "探索${provinceNameLocalized}景点",
+                ),
                 onClick = onExplore,
             )
             Spacer(Modifier.height(14.dp))
@@ -850,7 +868,7 @@ private fun EraRecommendationCard(
             color = colors.photoTagBg,
         ) {
             Text(
-                text = rec.provinceName,
+                text = localizedProvince(rec.provinceName),
                 style = MaterialTheme.typography.labelSmall,
                 color = colors.photoGold,
                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),

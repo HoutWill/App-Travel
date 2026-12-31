@@ -8,6 +8,7 @@ plugins {
 
 android {
     namespace = "com.example.travelapp"
+    ndkVersion = "28.2.13676358"
     compileSdk {
         version = release(37)
     }
@@ -20,6 +21,23 @@ android {
         versionName = "1.0 beta"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+
+        ndk {
+            abiFilters += listOf("arm64-v8a", "armeabi-v7a")
+        }
+        externalNativeBuild {
+            cmake {
+                cppFlags += listOf("-std=c++20", "-O2")
+                arguments += listOf("-DANDROID_STL=c++_shared")
+            }
+        }
+    }
+
+    externalNativeBuild {
+        cmake {
+            path = file("src/main/cpp/CMakeLists.txt")
+            version = "3.22.1"
+        }
     }
 
     buildTypes {
@@ -36,6 +54,12 @@ android {
     }
     buildFeatures {
         compose = true
+        prefab = true
+    }
+    bundle {
+        language {
+            enableSplit = false
+        }
     }
 }
 
@@ -65,6 +89,7 @@ dependencies {
     implementation(libs.androidx.hilt.navigation.compose)
     implementation(libs.coil.compose)
     implementation(libs.osmdroid.android)
+    implementation(libs.maplibre.android.opengl)
     implementation(libs.kotlinx.serialization.json)
 
     testImplementation(libs.junit)

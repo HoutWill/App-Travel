@@ -1,7 +1,6 @@
 package com.example.travelapp.feature.rent
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -295,6 +294,7 @@ fun RentScreen(
                                     items(
                                         items = provinces,
                                         key = { "rent_prov_$it" },
+                                        contentType = { "province_chip" },
                                     ) { province ->
                                         SelectableChip(
                                             label = if (province == "All") tr("All", "ទាំងអស់", "全部") else localizedProvince(province),
@@ -306,7 +306,7 @@ fun RentScreen(
                             }
                         }
 
-                        item(key = "shops_header") {
+                        item(key = "shops_header", contentType = "shops_header") {
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -326,23 +326,31 @@ fun RentScreen(
                                     },
                                     style = MaterialTheme.typography.titleLarge,
                                     color = MaterialTheme.colorScheme.onBackground,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f),
                                 )
                                 Text(
                                     text = tr("Daily rates", "តម្លៃប្រចាំថ្ងៃ", "日租参考价"),
                                     style = MaterialTheme.typography.labelMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
                                 )
                             }
                         }
 
                         if (filteredShops.isEmpty()) {
-                            item(key = "empty") {
+                            item(key = "empty", contentType = "empty") {
                                 Box(modifier = Modifier.padding(horizontal = 20.dp)) {
                                     EmptyStateView(
                                         icon = Icons.Rounded.TwoWheeler,
-                                        title = "No rental shops found",
-                                        body = "Try another word or switch province to All.",
-                                        actionLabel = "Show all shops",
+                                        title = tr("No rental shops found", "រកមិនឃើញហាងជួលម៉ូតូទេ", "未找到租车门店"),
+                                        body = tr(
+                                            "Try another word or switch province to All.",
+                                            "សាកល្បងពាក្យផ្សេង ឬជ្រើសរើសខេត្តទាំងអស់។",
+                                            "请换个关键词或将省份切换为全部。",
+                                        ),
+                                        actionLabel = tr("Show all shops", "បង្ហាញហាងទាំងអស់", "显示全部门店"),
                                         onAction = {
                                             searchQuery = ""
                                             selectedProvince = "All"
@@ -354,6 +362,7 @@ fun RentScreen(
                             items(
                                 items = filteredShops,
                                 key = { "shop_${it.id}" },
+                                contentType = { "rental_shop_card" },
                             ) { shop ->
                                 RentalShopCard(
                                     shop = shop,
@@ -381,19 +390,23 @@ fun RentScreen(
                             }
                         }
 
-                        item(key = "tiers_section") {
+                        item(key = "tiers_section", contentType = "tiers_section") {
                             Column(
                                 modifier = Modifier.padding(top = 6.dp),
                                 verticalArrangement = Arrangement.spacedBy(12.dp),
                             ) {
                                 Column(modifier = Modifier.padding(horizontal = 20.dp)) {
                                     Text(
-                                        text = "Typical daily rates",
+                                        text = tr("Typical daily rates", "តម្លៃជួលប្រចាំថ្ងៃទូទៅ", "常见日租价格"),
                                         style = MaterialTheme.typography.titleLarge,
                                         color = MaterialTheme.colorScheme.onBackground,
                                     )
                                     Text(
-                                        text = "Quick guide by bike type across Cambodia",
+                                        text = tr(
+                                            "Quick guide by bike type across Cambodia",
+                                            "តម្លៃប៉ាន់ស្មានតាមប្រភេទម៉ូតូនៅកម្ពុជា",
+                                            "柬埔寨各车型快速参考价",
+                                        ),
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
@@ -405,6 +418,7 @@ fun RentScreen(
                                     items(
                                         items = CambodiaEssentialsData.vehicleTiers,
                                         key = { "tier_${it.id}" },
+                                        contentType = { "vehicle_tier_card" },
                                     ) { tier ->
                                         VehicleTierCard(tier = tier)
                                     }
@@ -412,7 +426,7 @@ fun RentScreen(
                             }
                         }
 
-                        item(key = "checklist") {
+                        item(key = "checklist", contentType = "checklist") {
                             Surface(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -439,18 +453,22 @@ fun RentScreen(
                                             Icon(
                                                 imageVector = Icons.Rounded.Shield,
                                                 contentDescription = null,
-                                                tint = colors.coral,
+                                                tint = colors.visitorText,
                                                 modifier = Modifier.size(20.dp),
                                             )
                                         }
                                         Column {
                                             Text(
-                                                text = "Before you ride",
+                                                text = tr("Before you ride", "មុនពេលជិះម៉ូតូ", "骑行前检查"),
                                                 style = MaterialTheme.typography.titleMedium,
                                                 color = MaterialTheme.colorScheme.onSurface,
                                             )
                                             Text(
-                                                text = "Simple checks to protect your deposit",
+                                                text = tr(
+                                                    "Simple checks to protect your deposit",
+                                                    "ការត្រួតពិនិត្យងាយៗដើម្បីការពារប្រាក់កក់របស់អ្នក",
+                                                    "简单检查，保障您的押金安全",
+                                                ),
                                                 style = MaterialTheme.typography.labelSmall,
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                             )
@@ -530,9 +548,13 @@ fun RentScreen(
 
     if (showClearConfirm) {
         ConfirmDialog(
-            title = "Clear rental history?",
-            body = "This removes all saved rentals, calls, and map lookups.",
-            confirmLabel = "Clear",
+            title = tr("Clear rental history?", "លុបប្រវត្តិជួលម៉ូតូទាំងអស់?", "清除租车记录？"),
+            body = tr(
+                "This removes all saved rentals, calls, and map lookups.",
+                "វានឹងលុបការកត់ត្រាជួល ការហៅទូរសព្ទ និងការមើលផែនទីទាំងអស់។",
+                "这将删除所有已保存的租车、通话和导航记录。",
+            ),
+            confirmLabel = tr("Clear", "លុប", "清除"),
             onConfirm = {
                 history = RentHistoryStore.clear(context)
                 showClearConfirm = false
@@ -541,6 +563,13 @@ fun RentScreen(
             isDanger = true,
         )
     }
+}
+
+@Composable
+private fun RentHistoryAction.localizedActionLabel(): String = when (this) {
+    RentHistoryAction.RENTED -> tr("Rented", "បានជួល", "已租车")
+    RentHistoryAction.CALLED -> tr("Called", "បានហៅ", "已拨号")
+    RentHistoryAction.DIRECTIONS -> tr("Directions", "ទិសដៅ", "已导航")
 }
 
 @Composable
@@ -557,8 +586,8 @@ private fun RentHistoryTabContent(
     val filtered = remember(entries, actionFilter) {
         if (actionFilter == null) entries else entries.filter { it.action == actionFilter }
     }
-    val rentedEntries = entries.filter { it.action == RentHistoryAction.RENTED }
-    val totalRentedUsd = rentedEntries.sumOf { it.estimatedTotalUsd ?: 0.0 }
+    val rentedEntries = remember(entries) { entries.filter { it.action == RentHistoryAction.RENTED } }
+    val totalRentedUsd = remember(rentedEntries) { rentedEntries.sumOf { it.estimatedTotalUsd ?: 0.0 } }
     val dateFmt = remember { SimpleDateFormat("MMM d, HH:mm", Locale.US) }
 
     LazyColumn(
@@ -566,7 +595,7 @@ private fun RentHistoryTabContent(
         contentPadding = PaddingValues(top = 6.dp, bottom = bottomPadding),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        item(key = "rent_hist_summary") {
+        item(key = "rent_hist_summary", contentType = "rent_hist_summary") {
             Surface(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -579,9 +608,12 @@ private fun RentHistoryTabContent(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(3.dp),
+                    ) {
                         Text(
-                            text = "RENTAL HISTORY",
+                            text = tr("RENTAL HISTORY", "ប្រវត្តិជួលម៉ូតូ", "租车记录"),
                             style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 1.2.sp),
                             color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.80f),
                         )
@@ -591,7 +623,11 @@ private fun RentHistoryTabContent(
                             color = MaterialTheme.colorScheme.onPrimary,
                         )
                         Text(
-                            text = "${rentedEntries.size} logged rentals   ${entries.size} total items",
+                            text = tr(
+                                "${rentedEntries.size} logged rentals   ${entries.size} total items",
+                                "បានកត់ត្រា ${rentedEntries.size} ដង   សរុប ${entries.size}",
+                                "已记录 ${rentedEntries.size} 次租车   共 ${entries.size} 条",
+                            ),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.88f),
                         )
@@ -614,14 +650,14 @@ private fun RentHistoryTabContent(
             }
         }
 
-        item(key = "rent_hist_chips") {
+        item(key = "rent_hist_chips", contentType = "rent_hist_chips") {
             LazyRow(
                 contentPadding = PaddingValues(horizontal = 20.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                item(key = "all") {
+                item(key = "all", contentType = "action_chip") {
                     SelectableChip(
-                        label = "All",
+                        label = tr("All", "ទាំងអស់", "全部"),
                         selected = actionFilter == null,
                         onClick = { actionFilter = null },
                     )
@@ -629,9 +665,10 @@ private fun RentHistoryTabContent(
                 items(
                     items = RentHistoryAction.entries,
                     key = { "act_${it.name}" },
+                    contentType = { "action_chip" },
                 ) { act ->
                     SelectableChip(
-                        label = act.label,
+                        label = act.localizedActionLabel(),
                         selected = actionFilter == act,
                         onClick = { actionFilter = if (actionFilter == act) null else act },
                     )
@@ -640,13 +677,17 @@ private fun RentHistoryTabContent(
         }
 
         if (filtered.isEmpty()) {
-            item(key = "rent_hist_empty") {
+            item(key = "rent_hist_empty", contentType = "empty") {
                 Box(modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp)) {
                     EmptyStateView(
                         icon = Icons.Rounded.History,
-                        title = "No rental history yet",
-                        body = "Call a shop, open directions, or tap Log rental to track your bikes and deposits.",
-                        actionLabel = "Log rental",
+                        title = tr("No rental history yet", "មិនទាន់មានប្រវត្តិជួលទេ", "暂无租车记录"),
+                        body = tr(
+                            "Call a shop, open directions, or tap Log rental to track your bikes and deposits.",
+                            "ហៅទៅហាង បើកទិសដៅ ឬចុចកត់ត្រាការជួលដើម្បីតាមដានម៉ូតូ និងប្រាក់កក់របស់អ្នក។",
+                            "拨打门店电话、查看导航或点击“记录租车”，以跟踪车辆与押金。",
+                        ),
+                        actionLabel = tr("Log rental", "កត់ត្រាការជួល", "记录租车"),
                         onAction = onLogRental,
                     )
                 }
@@ -655,6 +696,7 @@ private fun RentHistoryTabContent(
             items(
                 items = filtered,
                 key = { "rh_${it.id}" },
+                contentType = { "rent_history_card" },
             ) { entry ->
                 val badgeBg = when (entry.action) {
                     RentHistoryAction.RENTED -> colors.freeBg
@@ -664,7 +706,7 @@ private fun RentHistoryTabContent(
                 val badgeFg = when (entry.action) {
                     RentHistoryAction.RENTED -> colors.freeText
                     RentHistoryAction.CALLED -> MaterialTheme.colorScheme.primary
-                    RentHistoryAction.DIRECTIONS -> colors.coral
+                    RentHistoryAction.DIRECTIONS -> colors.visitorText
                 }
                 Surface(
                     modifier = Modifier
@@ -688,7 +730,7 @@ private fun RentHistoryTabContent(
                                 color = badgeBg,
                             ) {
                                 Text(
-                                    text = entry.action.label,
+                                    text = entry.action.localizedActionLabel(),
                                     style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
                                     color = badgeFg,
                                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
@@ -705,13 +747,13 @@ private fun RentHistoryTabContent(
                                 )
                                 IconButton(
                                     onClick = { onDelete(entry) },
-                                    modifier = Modifier.size(30.dp),
+                                    modifier = Modifier.size(48.dp),
                                 ) {
                                     Icon(
                                         imageVector = Icons.Rounded.Delete,
-                                        contentDescription = "Delete history entry",
+                                        contentDescription = tr("Delete history entry", "លុបប្រវត្តិនេះ", "删除记录"),
                                         tint = MaterialTheme.colorScheme.error,
-                                        modifier = Modifier.size(16.dp),
+                                        modifier = Modifier.size(18.dp),
                                     )
                                 }
                             }
@@ -723,13 +765,18 @@ private fun RentHistoryTabContent(
                             color = MaterialTheme.colorScheme.onSurface,
                         )
                         Text(
-                            text = listOf(entry.province, entry.bikes).filter { it.isNotBlank() }.joinToString("   "),
+                            text = listOf(localizedProvince(entry.province), entry.bikes).filter { it.isNotBlank() }.joinToString("   "),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                         entry.estimatedTotalUsd?.let { total ->
+                            val daysLabel = tr(
+                                "${entry.days} ${if (entry.days > 1) "days" else "day"}",
+                                "${entry.days} ថ្ងៃ",
+                                "${entry.days} 天",
+                            )
                             Text(
-                                text = "${entry.days} day${if (entry.days > 1) "s" else ""}   $${String.format(Locale.US, "%.2f", total)} (${CurrencyFormatter.formatKhr(total)})",
+                                text = "$daysLabel   $${String.format(Locale.US, "%.2f", total)} (${CurrencyFormatter.formatKhr(total)})",
                                 style = MaterialTheme.typography.labelLarge,
                                 color = MaterialTheme.colorScheme.primary,
                             )
@@ -756,7 +803,11 @@ private fun RentHistoryTabContent(
                                             horizontalArrangement = Arrangement.spacedBy(5.dp),
                                         ) {
                                             Icon(Icons.Rounded.Call, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(15.dp))
-                                            Text("Call", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                                            Text(
+                                                text = tr("Call", "ហៅ", "拨打"),
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.primary,
+                                            )
                                         }
                                     }
                                 }
@@ -772,7 +823,11 @@ private fun RentHistoryTabContent(
                                             horizontalArrangement = Arrangement.spacedBy(5.dp),
                                         ) {
                                             Icon(Icons.Rounded.Directions, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(15.dp))
-                                            Text("Directions", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                                            Text(
+                                                text = tr("Directions", "ទិសដៅ", "导航"),
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.primary,
+                                            )
                                         }
                                     }
                                 }
@@ -801,7 +856,7 @@ private fun LogRentalDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = MaterialTheme.colorScheme.surface,
-        title = { Text("Log motorbike rental") },
+        title = { Text(tr("Log motorbike rental", "កត់ត្រាការជួលម៉ូតូ", "记录租车")) },
         text = {
             Column(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
@@ -810,21 +865,21 @@ private fun LogRentalDialog(
                 OutlinedTextField(
                     value = shopName,
                     onValueChange = { shopName = it },
-                    label = { Text("Shop name") },
+                    label = { Text(tr("Shop name", "ឈ្មោះហាង", "门店名称")) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
                 OutlinedTextField(
                     value = province,
                     onValueChange = { province = it },
-                    label = { Text("Province") },
+                    label = { Text(tr("Province", "ខេត្ត", "省份")) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
                 OutlinedTextField(
                     value = bikeModel,
                     onValueChange = { bikeModel = it },
-                    label = { Text("Bike model") },
+                    label = { Text(tr("Bike model", "ម៉ូដែលម៉ូតូ", "车型")) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
@@ -832,7 +887,7 @@ private fun LogRentalDialog(
                     OutlinedTextField(
                         value = rateText,
                         onValueChange = { s -> if (s.all { it.isDigit() || it == '.' }) rateText = s },
-                        label = { Text("$/day") },
+                        label = { Text(tr("$/day", "$/ថ្ងៃ", "$/天")) },
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                         modifier = Modifier.weight(1f),
@@ -840,7 +895,7 @@ private fun LogRentalDialog(
                     OutlinedTextField(
                         value = daysText,
                         onValueChange = { s -> if (s.all { it.isDigit() }) daysText = s },
-                        label = { Text("Days") },
+                        label = { Text(tr("Days", "ចំនួនថ្ងៃ", "天数")) },
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         modifier = Modifier.weight(1f),
@@ -849,7 +904,7 @@ private fun LogRentalDialog(
                 OutlinedTextField(
                     value = note,
                     onValueChange = { note = it },
-                    label = { Text("Deposit / note (optional)") },
+                    label = { Text(tr("Deposit / note (optional)", "ប្រាក់កក់ / កំណត់ចំណាំ (ជាជម្រើស)", "押金 / 备注（可选）")) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
@@ -878,10 +933,10 @@ private fun LogRentalDialog(
                         ),
                     )
                 },
-            ) { Text("Save") }
+            ) { Text(tr("Save", "រក្សាទុក", "保存")) }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Cancel") }
+            TextButton(onClick = onDismiss) { Text(tr("Cancel", "បោះបង់", "取消")) }
         },
     )
 }
@@ -936,7 +991,7 @@ private fun RentalShopCard(
                         overflow = TextOverflow.Ellipsis,
                     )
                     Text(
-                        text = shop.province,
+                        text = localizedProvince(shop.province),
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.primary,
                     )
@@ -948,7 +1003,7 @@ private fun RentalShopCard(
                     Text(
                         text = shop.dailyPrice,
                         style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                        color = colors.coral,
+                        color = colors.visitorText,
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
                     )
                 }
@@ -1016,7 +1071,7 @@ private fun RentalShopCard(
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
                             imageVector = Icons.Rounded.BookmarkAdd,
-                            contentDescription = "Log rental from ${shop.name}",
+                            contentDescription = tr("Log rental from ${shop.name}", "កត់ត្រាការជួលពី ${shop.name}", "记录在 ${shop.name} 的租车"),
                             tint = MaterialTheme.colorScheme.onSurface,
                             modifier = Modifier.size(20.dp),
                         )
@@ -1038,13 +1093,13 @@ private fun RentalShopCard(
                         ) {
                             Icon(
                                 imageVector = Icons.Rounded.Call,
-                                contentDescription = "Call ${shop.name}",
+                                contentDescription = null,
                                 tint = MaterialTheme.colorScheme.primary,
                                 modifier = Modifier.size(18.dp),
                             )
                             Spacer(Modifier.width(6.dp))
                             Text(
-                                text = "Call",
+                                text = tr("Call", "ហៅ", "拨打"),
                                 style = MaterialTheme.typography.labelLarge,
                                 color = MaterialTheme.colorScheme.primary,
                                 maxLines = 1,
@@ -1068,13 +1123,13 @@ private fun RentalShopCard(
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.Directions,
-                            contentDescription = "Directions to ${shop.name}",
+                            contentDescription = null,
                             tint = MaterialTheme.colorScheme.onPrimary,
                             modifier = Modifier.size(18.dp),
                         )
                         Spacer(Modifier.width(6.dp))
                         Text(
-                            text = "Directions",
+                            text = tr("Directions", "ទិសដៅ", "导航"),
                             style = MaterialTheme.typography.labelLarge,
                             color = MaterialTheme.colorScheme.onPrimary,
                             maxLines = 1,
@@ -1153,7 +1208,11 @@ private fun VehicleTierCard(tier: VehicleRentalTier) {
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
-                text = "Deposit: ${tier.depositNote}",
+                text = tr(
+                    "Deposit: ${tier.depositNote}",
+                    "ប្រាក់កក់៖ ${tier.depositNote}",
+                    "押金：${tier.depositNote}",
+                ),
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,

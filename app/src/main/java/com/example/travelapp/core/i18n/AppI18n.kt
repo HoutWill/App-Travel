@@ -101,6 +101,10 @@ private val PLACE_ZH = mapOf(
 private val REGION_KM = mapOf(
     "Northwest" to "ពាយ័ព្យ",
     "Central" to "កណ្តាល",
+    "Coast" to "ឆ្នេរសមុទ្រ",
+    "South" to "ខាងត្បូង",
+    "East" to "ខាងកើត",
+    "West" to "ខាងលិច",
     "South Coast" to "ឆ្នេរសមុទ្រខាងត្បូង",
     "Coastal" to "ឆ្នេរសមុទ្រ",
     "Northeast" to "ឦសាន",
@@ -112,6 +116,10 @@ private val REGION_KM = mapOf(
 private val REGION_ZH = mapOf(
     "Northwest" to "西北部",
     "Central" to "中部",
+    "Coast" to "沿海",
+    "South" to "南部",
+    "East" to "东部",
+    "West" to "西部",
     "South Coast" to "南部海岸",
     "Coastal" to "沿海",
     "Northeast" to "东北部",

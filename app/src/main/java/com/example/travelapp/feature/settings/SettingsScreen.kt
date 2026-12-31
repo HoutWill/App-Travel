@@ -10,16 +10,20 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.HelpOutline
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
@@ -83,6 +87,7 @@ import com.example.travelapp.core.designsystem.component.BrandTopBar
 import com.example.travelapp.core.designsystem.component.ConfirmDialog
 import com.example.travelapp.core.designsystem.theme.TravelAppTheme
 import com.example.travelapp.core.i18n.localizedLabel
+import com.example.travelapp.core.i18n.localizedProvince
 import com.example.travelapp.core.i18n.tr
 import com.example.travelapp.core.util.AppStorageHelper
 import com.example.travelapp.data.local.routes.CambodiaRoutesData
@@ -124,13 +129,14 @@ fun SettingsScreen(
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
         snackbarHost = {
             SnackbarHost(
                 hostState = snackbarHostState,
                 modifier = Modifier.padding(bottom = contentPadding.calculateBottomPadding()),
             )
         },
-    ) { _ ->
+    ) { innerPadding ->
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
@@ -138,8 +144,8 @@ fun SettingsScreen(
             contentPadding = PaddingValues(
                 start = 20.dp,
                 end = 20.dp,
-                top = contentPadding.calculateTopPadding() + 18.dp,
-                bottom = contentPadding.calculateBottomPadding() + 36.dp,
+                top = contentPadding.calculateTopPadding() + innerPadding.calculateTopPadding() + 18.dp,
+                bottom = contentPadding.calculateBottomPadding() + innerPadding.calculateBottomPadding() + 36.dp,
             ),
             verticalArrangement = Arrangement.spacedBy(20.dp),
         ) {
@@ -261,7 +267,7 @@ fun SettingsScreen(
                     SettingsValueRow(
                         icon = Icons.Rounded.LocationOn,
                         title = tr("Start city", "ទីក្រុងចាប់ផ្តើម", "出发城市"),
-                        value = state.defaultStartCity,
+                        value = localizedProvince(state.defaultStartCity),
                         onClick = { activePicker = SettingsPicker.START_CITY },
                     )
                     SettingsDivider()
@@ -444,7 +450,7 @@ fun SettingsScreen(
         SettingsPicker.START_CITY -> {
             SettingsChoiceSheet(
                 title = tr("Start city", "ទីក្រុងចាប់ផ្តើម", "出发城市"),
-                options = CambodiaRoutesData.cities.map { it to it },
+                options = CambodiaRoutesData.cities.map { localizedProvince(it) to it },
                 selected = state.defaultStartCity,
                 scrollable = true,
                 onSelect = {
@@ -467,27 +473,36 @@ fun SettingsScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .navigationBarsPadding()
+                    .verticalScroll(rememberScrollState())
                     .padding(horizontal = 20.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 Text(
-                    text = "Privacy & offline data",
+                    text = tr("Privacy & offline data", "ឯកជនភាព និងទិន្នន័យក្រៅបណ្តាញ", "隐私与离线数据"),
                     style = MaterialTheme.typography.titleLarge,
                     color = MaterialTheme.colorScheme.onSurface,
                 )
                 Text(
-                    text = "Your trips, expenses, saved places, and preferences stay locally on this device.",
+                    text = tr(
+                        "Your trips, expenses, saved places, and preferences stay locally on this device.",
+                        "ដំណើរកម្សាន្ត ចំណាយ កន្លែងដែលបានរក្សាទុក និងការកំណត់របស់អ្នកត្រូវបានរក្សាទុកតែលើឧបករណ៍នេះប៉ុណ្ណោះ។",
+                        "您的行程、开销、收藏地点和偏好设置均仅保存在本设备本地。",
+                    ),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 Text(
-                    text = "No tracking, no ads, and no personal uploads. Internet is only used for map tiles and external links you open.",
+                    text = tr(
+                        "No tracking, no ads, and no personal uploads. Internet is only used for map tiles and external links you open.",
+                        "គ្មានការតាមដាន គ្មានពាណិជ្ជកម្ម និងគ្មានការផ្ទុកទិន្នន័យផ្ទាល់ខ្លួនឡើងទេ។ អ៊ីនធឺណិតត្រូវបានប្រើតែសម្រាប់ផែនទី និងតំណខាងក្រៅដែលអ្នកបើកប៉ុណ្ណោះ។",
+                        "无追踪、无广告、无个人数据上传。网络仅用于加载地图瓦片及您主动打开的外部链接。",
+                    ),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 Spacer(Modifier.height(4.dp))
                 AppButton(
-                    text = "Done",
+                    text = tr("Done", "រួចរាល់", "完成"),
                     onClick = { showPrivacySheet = false },
                 )
                 Spacer(Modifier.height(16.dp))
@@ -496,14 +511,19 @@ fun SettingsScreen(
     }
 
     if (showResetDialog) {
+        val resetDoneMessage = tr("Settings reset", "បានកំណត់ការកំណត់ឡើងវិញ", "设置已重置")
         ConfirmDialog(
-            title = "Reset settings?",
-            body = "Restore appearance, currency, distance, and toggles to defaults.",
+            title = tr("Reset settings?", "កំណត់ការកំណត់ឡើងវិញ?", "重置设置？"),
+            body = tr(
+                "Restore appearance, currency, distance, and toggles to defaults.",
+                "ស្តាររូបរាង រូបិយប័ណ្ណ ចម្ងាយ និងកុងតាក់ទាំងអស់ទៅលំនាំដើមវិញ។",
+                "将外观、货币、距离单位和各项开关恢复为默认设置。",
+            ),
             confirmLabel = stringResource(R.string.action_reset),
             onConfirm = {
                 viewModel.onResetSettings()
                 showResetDialog = false
-                scope.launch { snackbarHostState.showSnackbar("Settings reset") }
+                scope.launch { snackbarHostState.showSnackbar(resetDoneMessage) }
             },
             onDismiss = { showResetDialog = false },
             isDanger = true,
@@ -618,81 +638,99 @@ private fun SettingsZoomRow(
     val canZoomOut = percent > 85
     val canZoomIn = percent < 125
 
-    Row(
+    Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 10.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-        verticalAlignment = Alignment.CenterVertically,
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        Box(
-            modifier = Modifier
-                .size(34.dp)
-                .clip(RoundedCornerShape(10.dp))
-                .background(colors.mutedSurface),
-            contentAlignment = Alignment.Center,
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Icon(
-                imageVector = Icons.Rounded.ZoomIn,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(19.dp),
+            Box(
+                modifier = Modifier
+                    .size(34.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(colors.mutedSurface),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.ZoomIn,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(19.dp),
+                )
+            }
+            Text(
+                text = tr("Zoom", "ពង្រីក / បង្រួម", "界面缩放"),
+                style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium),
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
             )
         }
-        Text(
-            text = tr("Zoom", "ពង្រីក / បង្រួម", "界面缩放"),
-            style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium),
-            color = MaterialTheme.colorScheme.onSurface,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f),
-        )
         Row(
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Surface(
                 onClick = onZoomOut,
                 enabled = canZoomOut,
-                shape = CircleShape,
+                shape = RoundedCornerShape(14.dp),
                 color = if (canZoomOut) colors.mutedSurface else colors.mutedSurface.copy(alpha = 0.45f),
-                modifier = Modifier.size(34.dp),
+                modifier = Modifier
+                    .weight(1f)
+                    .heightIn(min = 48.dp),
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     Icon(
                         imageVector = Icons.Rounded.Remove,
                         contentDescription = tr("Zoom out", "បង្រួម", "缩小"),
                         tint = if (canZoomOut) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f),
-                        modifier = Modifier.size(18.dp),
+                        modifier = Modifier.size(20.dp),
                     )
                 }
             }
             Surface(
                 onClick = onZoomReset,
-                shape = RoundedCornerShape(50),
+                shape = RoundedCornerShape(14.dp),
                 color = if (percent == 100) colors.mutedSurface else colors.localBg,
+                modifier = Modifier
+                    .weight(1.2f)
+                    .heightIn(min = 48.dp),
             ) {
-                Text(
-                    text = "$percent%",
-                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
-                    color = if (percent == 100) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.primary,
-                    maxLines = 1,
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                )
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                ) {
+                    Text(
+                        text = "$percent%",
+                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                        color = if (percent == 100) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.primary,
+                        maxLines = 1,
+                        softWrap = false,
+                    )
+                }
             }
             Surface(
                 onClick = onZoomIn,
                 enabled = canZoomIn,
-                shape = CircleShape,
+                shape = RoundedCornerShape(14.dp),
                 color = if (canZoomIn) MaterialTheme.colorScheme.primary else colors.mutedSurface.copy(alpha = 0.45f),
-                modifier = Modifier.size(34.dp),
+                modifier = Modifier
+                    .weight(1f)
+                    .heightIn(min = 48.dp),
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     Icon(
                         imageVector = Icons.Rounded.Add,
                         contentDescription = tr("Zoom in", "ពង្រីក", "放大"),
                         tint = if (canZoomIn) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f),
-                        modifier = Modifier.size(18.dp),
+                        modifier = Modifier.size(20.dp),
                     )
                 }
             }
@@ -781,10 +819,14 @@ private fun <T> SettingsChoiceSheet(
                 LazyColumn(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(340.dp),
+                        .heightIn(max = 340.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    items(items = options, key = { it.first }) { (label, value) ->
+                    items(
+                        items = options,
+                        key = { it.first },
+                        contentType = { "choice_row" },
+                    ) { (label, value) ->
                         ChoiceRow(
                             label = label,
                             selected = value == selected,
@@ -840,7 +882,7 @@ private fun ChoiceRow(
             if (selected) {
                 Icon(
                     imageVector = Icons.Rounded.Check,
-                    contentDescription = "Selected",
+                    contentDescription = tr("Selected", "បានជ្រើសរើស", "已选择"),
                     tint = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.size(18.dp),
                 )

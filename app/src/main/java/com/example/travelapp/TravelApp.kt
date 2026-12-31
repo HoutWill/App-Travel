@@ -24,15 +24,16 @@ class TravelApp : Application(), SingletonImageLoader.Factory {
 
     override fun onCreate() {
         super.onCreate()
-        // Set user-agent immediately (zero I/O), then offload SharedPreferences & mkdirs to IO
+        // Configure osmdroid paths and user-agent synchronously without calling load(),
+        // which would overwrite userAgentValue and reset cache paths to filesDir.
+        val baseDir = File(cacheDir, "osmdroid")
+        val tileDir = File(baseDir, "tiles")
         val osmConfig = Configuration.getInstance()
         osmConfig.userAgentValue = "TovNa/1.0 (android; $packageName)"
+        osmConfig.osmdroidBasePath = baseDir
+        osmConfig.osmdroidTileCache = tileDir
         appScope.launch {
-            osmConfig.load(this@TravelApp, getSharedPreferences("osmdroid_prefs", MODE_PRIVATE))
-            val baseDir = File(cacheDir, "osmdroid").apply { mkdirs() }
-            val tileDir = File(baseDir, "tiles").apply { mkdirs() }
-            osmConfig.osmdroidBasePath = baseDir
-            osmConfig.osmdroidTileCache = tileDir
+            runCatching { tileDir.mkdirs() }
         }
     }
 

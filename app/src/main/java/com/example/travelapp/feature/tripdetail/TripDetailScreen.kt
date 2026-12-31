@@ -1,7 +1,6 @@
 package com.example.travelapp.feature.tripdetail
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -19,6 +18,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -40,6 +40,7 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Directions
+import androidx.compose.material.icons.rounded.Eco
 import androidx.compose.material.icons.rounded.Explore
 import androidx.compose.material.icons.rounded.Group
 import androidx.compose.material.icons.rounded.Home
@@ -51,6 +52,7 @@ import androidx.compose.material.icons.rounded.Restaurant
 import androidx.compose.material.icons.rounded.Route
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.TwoWheeler
+import androidx.compose.material.icons.rounded.WbSunny
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExtendedFloatingActionButton
@@ -76,7 +78,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -85,13 +86,16 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import coil3.compose.AsyncImage
 import com.example.travelapp.R
 import com.example.travelapp.core.common.CurrencyFormatter
 import com.example.travelapp.core.common.TripDateFormatter
 import com.example.travelapp.core.designsystem.component.EmptyStateView
 import com.example.travelapp.core.designsystem.component.PlaceHeroBanner
 import com.example.travelapp.core.designsystem.theme.TravelAppTheme
+import com.example.travelapp.core.i18n.localizedLabel
 import com.example.travelapp.core.i18n.localizedProvince
+import com.example.travelapp.core.i18n.localizedTitle
 import com.example.travelapp.core.i18n.tr
 import com.example.travelapp.core.util.AppStorageHelper
 import com.example.travelapp.core.util.ExternalLinkHelper
@@ -157,11 +161,14 @@ fun TripDetailScreen(
                         .padding(20.dp),
                 ) {
                     IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
+                        Icon(
+                            Icons.AutoMirrored.Rounded.ArrowBack,
+                            contentDescription = tr("Back", "ត្រឡប់", "返回"),
+                        )
                     }
                     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                         Text(
-                            text = "Trip not found",
+                            text = tr("Trip not found", "រកមិនឃើញដំណើរនេះទេ", "未找到该行程"),
                             style = MaterialTheme.typography.bodyLarge,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -170,30 +177,30 @@ fun TripDetailScreen(
             }
 
             else -> {
-                // Single unified scroll: edge-to-edge hero + rounded sheet with Plan & Area guide
-                Box(
+                // Single unified layout: adaptive-height hero + rounded sheet with Plan & Area guide
+                Column(
                     modifier = Modifier
                         .fillMaxSize()
                         .padding(bottom = innerPadding.calculateBottomPadding()),
                 ) {
+                    val shareTripLabel = tr("Share trip", "ចែករំលែកដំណើរ", "分享行程")
                     TripDetailHero(
                         trip = trip,
                         state = state,
                         onBack = onBack,
                         onShare = {
                             val text = viewModel.buildShareSummaryText() ?: return@TripDetailHero
-                            AppStorageHelper.shareText(context, "Share trip", text)
+                            AppStorageHelper.shareText(context, shareTripLabel, text)
                         },
                         onOpenMap = { onOpenTripMap(trip.id, state.selectedDay) },
                         onGoHome = onGoHome,
                     )
 
-                    Surface(
+                    Box(
                         modifier = Modifier
-                            .fillMaxSize()
-                            .padding(top = 248.dp),
-                        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
-                        color = MaterialTheme.colorScheme.background,
+                            .weight(1f)
+                            .fillMaxWidth()
+                            .background(MaterialTheme.colorScheme.background),
                     ) {
                         UnifiedTripPlanContent(
                             state = state,
@@ -230,12 +237,12 @@ fun TripDetailScreen(
         AlertDialog(
             onDismissRequest = { showBudgetDialog = false },
             containerColor = MaterialTheme.colorScheme.surface,
-            title = { Text("Target trip budget (USD)") },
+            title = { Text(tr("Target trip budget (USD)", "ថវិកាដំណើរគោលដៅ (USD)", "目标行程预算 (USD)")) },
             text = {
                 OutlinedTextField(
                     value = draft,
                     onValueChange = { s -> if (s.all { it.isDigit() || it == '.' }) draft = s },
-                    label = { Text("Target budget ($)") },
+                    label = { Text(tr("Target budget ($)", "ថវិកាគោលដៅ ($)", "目标预算 ($)")) },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                 )
@@ -247,11 +254,13 @@ fun TripDetailScreen(
                         showBudgetDialog = false
                     },
                 ) {
-                    Text("Save")
+                    Text(tr("Save", "រក្សាទុក", "保存"))
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showBudgetDialog = false }) { Text("Cancel") }
+                TextButton(onClick = { showBudgetDialog = false }) {
+                    Text(tr("Cancel", "បោះបង់", "取消"))
+                }
             },
         )
     }
@@ -274,15 +283,15 @@ private fun TripDetailHero(
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .height(268.dp),
+            .heightIn(min = 268.dp),
     ) {
         when {
             province != null -> {
-                Image(
-                    painter = painterResource(id = provinceCoverImage(province.id)),
-                    contentDescription = province.name,
+                AsyncImage(
+                    model = provinceCoverImage(province.id),
+                    contentDescription = localizedProvince(province.name),
                     contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize(),
+                    modifier = Modifier.matchParentSize(),
                 )
             }
 
@@ -292,14 +301,14 @@ private fun TripDetailHero(
                     category = firstStopPlace.category,
                     imageUri = firstStopPlace.imageUri,
                     contentDescription = trip.title,
-                    modifier = Modifier.fillMaxSize(),
+                    modifier = Modifier.matchParentSize(),
                 )
             }
 
             else -> {
                 Box(
                     modifier = Modifier
-                        .fillMaxSize()
+                        .matchParentSize()
                         .background(MaterialTheme.colorScheme.primary),
                 )
             }
@@ -307,7 +316,7 @@ private fun TripDetailHero(
 
         Box(
             modifier = Modifier
-                .fillMaxSize()
+                .matchParentSize()
                 .background(
                     Brush.verticalGradient(
                         0f to colors.heroScrim.copy(alpha = 0.56f),
@@ -318,100 +327,125 @@ private fun TripDetailHero(
                 ),
         )
 
-        // Floating glass toolbar over status bar
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .statusBarsPadding()
-                .padding(horizontal = 16.dp, vertical = 10.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            HeroCircleButton(
-                icon = Icons.AutoMirrored.Rounded.ArrowBack,
-                contentDescription = "Back",
-                onClick = onBack,
-            )
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                HeroCircleButton(
-                    icon = Icons.Rounded.Share,
-                    contentDescription = "Share trip",
-                    onClick = onShare,
-                )
-                HeroCircleButton(
-                    icon = Icons.Rounded.Map,
-                    contentDescription = stringResource(R.string.nav_map),
-                    onClick = onOpenMap,
-                )
-                HeroCircleButton(
-                    icon = Icons.Rounded.Home,
-                    contentDescription = stringResource(R.string.nav_home),
-                    onClick = onGoHome,
-                )
-            }
-        }
-
-        // Wrap-safe hero title + metadata pills
         Column(
             modifier = Modifier
-                .align(Alignment.BottomStart)
                 .fillMaxWidth()
-                .padding(start = 20.dp, end = 20.dp, bottom = 36.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+                .heightIn(min = 268.dp),
+            verticalArrangement = Arrangement.SpaceBetween,
         ) {
-            Text(
-                text = if (trip.days == 1) "DAY TRIP ITINERARY" else "${trip.days}-DAY ITINERARY",
-                style = MaterialTheme.typography.labelSmall.copy(
-                    letterSpacing = 1.4.sp,
-                    fontWeight = FontWeight.Bold,
-                ),
-                color = colors.coral,
-            )
-            Text(
-                text = trip.title,
-                style = MaterialTheme.typography.headlineMedium.copy(
-                    fontSize = 28.sp,
-                    fontWeight = FontWeight.ExtraBold,
-                    letterSpacing = (-0.5).sp,
-                ),
-                color = colors.onPhoto,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
+            // Floating glass toolbar over status bar
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .statusBarsPadding()
+                    .padding(horizontal = 12.dp, vertical = 6.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                province?.name?.let { name ->
-                    HeroMetaPill(
-                        icon = Icons.Rounded.LocationOn,
-                        label = localizedProvince(name),
-                    )
-                }
-                TripDateFormatter.formatRange(trip.startDateEpochDay, trip.days)?.let { range ->
-                    HeroMetaPill(
-                        icon = Icons.Rounded.CalendarMonth,
-                        label = range,
-                    )
-                }
-                HeroMetaPill(
-                    icon = Icons.Rounded.Group,
-                    label = if (trip.effectivePeopleCount == 1) {
-                        tr("1 person", "1 នាក់", "1人")
-                    } else {
-                        tr(
-                            "${trip.effectivePeopleCount} people",
-                            "${trip.effectivePeopleCount} នាក់",
-                            "${trip.effectivePeopleCount}人",
-                        )
-                    },
+                HeroCircleButton(
+                    icon = Icons.AutoMirrored.Rounded.ArrowBack,
+                    contentDescription = tr("Back", "ត្រឡប់", "返回"),
+                    onClick = onBack,
                 )
-                if (trip.budgetUsd > 0.0) {
-                    HeroMetaPill(
-                        icon = Icons.Rounded.AccountBalanceWallet,
-                        label = formatUsdShort(trip.budgetUsd),
+                Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                    HeroCircleButton(
+                        icon = Icons.Rounded.Share,
+                        contentDescription = tr("Share trip", "ចែករំលែកដំណើរ", "分享行程"),
+                        onClick = onShare,
+                    )
+                    HeroCircleButton(
+                        icon = Icons.Rounded.Map,
+                        contentDescription = stringResource(R.string.nav_map),
+                        onClick = onOpenMap,
+                    )
+                    HeroCircleButton(
+                        icon = Icons.Rounded.Home,
+                        contentDescription = stringResource(R.string.nav_home),
+                        onClick = onGoHome,
                     )
                 }
+            }
+
+            Spacer(Modifier.height(16.dp))
+
+            // Wrap-safe hero title + metadata pills + rounded sheet transition cap
+            Column(modifier = Modifier.fillMaxWidth()) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 20.dp, end = 20.dp, bottom = 16.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text(
+                        text = if (trip.days == 1) {
+                            tr("DAY TRIP ITINERARY", "កាលវិភាគដំណើរ 1 ថ្ងៃ", "一日游行程")
+                        } else {
+                            tr(
+                                "${trip.days}-DAY ITINERARY",
+                                "កាលវិភាគដំណើរ ${trip.days} ថ្ងៃ",
+                                "${trip.days}天行程",
+                            )
+                        },
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            letterSpacing = 1.4.sp,
+                            fontWeight = FontWeight.Bold,
+                        ),
+                        color = colors.photoGold,
+                    )
+                    Text(
+                        text = trip.title,
+                        style = MaterialTheme.typography.headlineMedium.copy(
+                            fontSize = 28.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            letterSpacing = (-0.5).sp,
+                        ),
+                        color = colors.onPhoto,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        province?.name?.let { name ->
+                            HeroMetaPill(
+                                icon = Icons.Rounded.LocationOn,
+                                label = localizedProvince(name),
+                            )
+                        }
+                        TripDateFormatter.formatRange(trip.startDateEpochDay, trip.days)?.let { range ->
+                            HeroMetaPill(
+                                icon = Icons.Rounded.CalendarMonth,
+                                label = range,
+                            )
+                        }
+                        HeroMetaPill(
+                            icon = Icons.Rounded.Group,
+                            label = if (trip.effectivePeopleCount == 1) {
+                                tr("1 person", "1 នាក់", "1人")
+                            } else {
+                                tr(
+                                    "${trip.effectivePeopleCount} people",
+                                    "${trip.effectivePeopleCount} នាក់",
+                                    "${trip.effectivePeopleCount}人",
+                                )
+                            },
+                        )
+                        if (trip.budgetUsd > 0.0) {
+                            HeroMetaPill(
+                                icon = Icons.Rounded.AccountBalanceWallet,
+                                label = formatUsdShort(trip.budgetUsd),
+                            )
+                        }
+                    }
+                }
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(20.dp)
+                        .clip(RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp))
+                        .background(MaterialTheme.colorScheme.background),
+                )
             }
         }
     }
@@ -426,18 +460,25 @@ private fun HeroCircleButton(
     val colors = TravelAppTheme.colors
     Box(
         modifier = Modifier
-            .size(40.dp)
+            .size(48.dp)
             .clip(CircleShape)
-            .background(colors.photoButtonBg)
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = contentDescription,
-            tint = colors.onPhoto,
-            modifier = Modifier.size(20.dp),
-        )
+        Box(
+            modifier = Modifier
+                .size(40.dp)
+                .clip(CircleShape)
+                .background(colors.photoButtonBg),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = contentDescription,
+                tint = colors.onPhoto,
+                modifier = Modifier.size(20.dp),
+            )
+        }
     }
 }
 
@@ -501,12 +542,15 @@ private fun UnifiedTripPlanContent(
         if (province == null) state.allPlaces.take(6)
         else state.allPlaces.filter { it.provinceId == province.id }
     }
+    val stopCountsByDay = remember(state.stops) {
+        state.stops.groupingBy { it.dayNumber }.eachCount()
+    }
 
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
             .navigationBarsPadding(),
-        contentPadding = PaddingValues(top = 16.dp, bottom = 104.dp),
+        contentPadding = PaddingValues(top = 4.dp, bottom = 104.dp),
     ) {
         // 1. Compact Trip Quick Stats Strip (no Expenses tab link)
         item(key = "quick_stats", contentType = "stats") {
@@ -518,19 +562,23 @@ private fun UnifiedTripPlanContent(
             ) {
                 QuickStatTile(
                     value = "${state.stops.size}",
-                    label = if (state.stops.size == 1) "Stop planned" else "Stops planned",
+                    label = if (state.stops.size == 1) {
+                        tr("Stop planned", "កន្លែងដែលបានគ្រោង", "已规划景点")
+                    } else {
+                        tr("Stops planned", "កន្លែងដែលបានគ្រោង", "已规划景点")
+                    },
                     accent = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.weight(1f),
                 )
                 QuickStatTile(
                     value = "${trip.days}",
-                    label = if (trip.days == 1) "Day" else "Days",
+                    label = if (trip.days == 1) tr("Day", "ថ្ងៃ", "天") else tr("Days", "ថ្ងៃ", "天"),
                     accent = colors.coral,
                     modifier = Modifier.weight(0.75f),
                 )
                 QuickStatTile(
-                    value = if (trip.budgetUsd > 0.0) formatUsdShort(trip.budgetUsd) else "Set",
-                    label = "Target budget",
+                    value = if (trip.budgetUsd > 0.0) formatUsdShort(trip.budgetUsd) else tr("Set", "កំណត់", "设置"),
+                    label = tr("Target budget", "ថវិកាគោលដៅ", "目标预算"),
                     accent = colors.freeText,
                     onClick = onEditBudget,
                     modifier = Modifier.weight(1f),
@@ -550,7 +598,7 @@ private fun UnifiedTripPlanContent(
                     contentType = { "day_card" },
                 ) { idx ->
                     val dayNum = idx + 1
-                    val count = state.stops.count { it.dayNumber == dayNum }
+                    val count = stopCountsByDay[dayNum] ?: 0
                     val selected = state.selectedDay == dayNum
                     val dateLabel = trip.startDateEpochDay?.let {
                         TripDateFormatter.formatShort(it + (dayNum - 1))
@@ -572,7 +620,7 @@ private fun UnifiedTripPlanContent(
                                 horizontalArrangement = Arrangement.spacedBy(5.dp),
                             ) {
                                 Text(
-                                    text = "DAY $dayNum",
+                                    text = tr("DAY $dayNum", "ថ្ងៃ $dayNum", "第 $dayNum 天"),
                                     style = MaterialTheme.typography.labelSmall.copy(
                                         fontWeight = FontWeight.Bold,
                                         letterSpacing = 0.6.sp,
@@ -622,7 +670,7 @@ private fun UnifiedTripPlanContent(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Column {
+                Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = tr(
                             "Day ${state.selectedDay} itinerary",
@@ -634,9 +682,13 @@ private fun UnifiedTripPlanContent(
                     )
                     Text(
                         text = when (dayStops.size) {
-                            0 -> "Ready to plan"
-                            1 -> "1 stop scheduled"
-                            else -> "${dayStops.size} stops scheduled"
+                            0 -> tr("Ready to plan", "ត្រៀមរៀបចំផែនការ", "准备开始规划")
+                            1 -> tr("1 stop scheduled", "បានកំណត់ 1 កន្លែង", "已安排 1 个景点")
+                            else -> tr(
+                                "${dayStops.size} stops scheduled",
+                                "បានកំណត់ ${dayStops.size} កន្លែង",
+                                "已安排 ${dayStops.size} 个景点",
+                            )
                         },
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -660,7 +712,7 @@ private fun UnifiedTripPlanContent(
                                 modifier = Modifier.size(15.dp),
                             )
                             Text(
-                                text = "Map",
+                                text = tr("Map", "ផែនទី", "地图"),
                                 style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
                                 color = colors.localText,
                             )
@@ -768,7 +820,7 @@ private fun UnifiedTripPlanContent(
                                 verticalArrangement = Arrangement.spacedBy(4.dp),
                             ) {
                                 Text(
-                                    text = place?.name ?: "Place removed",
+                                    text = place?.localizedTitle() ?: tr("Place removed", "កន្លែងត្រូវបានដកចេញ", "景点已移除"),
                                     style = MaterialTheme.typography.titleSmall.copy(
                                         fontSize = 16.sp,
                                         fontWeight = FontWeight.Bold,
@@ -789,7 +841,7 @@ private fun UnifiedTripPlanContent(
                                                 .padding(horizontal = 7.dp, vertical = 2.dp),
                                         ) {
                                             Text(
-                                                text = place.category.label,
+                                                text = place.category.localizedLabel(),
                                                 style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                                 maxLines = 1,
@@ -803,18 +855,22 @@ private fun UnifiedTripPlanContent(
                                                 .padding(horizontal = 7.dp, vertical = 2.dp),
                                         ) {
                                             Text(
-                                                text = if (isFree) "Free" else formatUsdShort(place.visitorPriceUsd),
+                                                text = if (isFree) {
+                                                    tr("Free", "ឥតគិតថ្លៃ", "免费")
+                                                } else {
+                                                    formatUsdShort(place.visitorPriceUsd)
+                                                },
                                                 style = MaterialTheme.typography.labelSmall.copy(
                                                     fontSize = 11.sp,
                                                     fontWeight = FontWeight.SemiBold,
                                                 ),
-                                                color = if (isFree) colors.freeText else colors.coral,
+                                                color = if (isFree) colors.freeText else colors.visitorText,
                                                 maxLines = 1,
                                             )
                                         }
                                     }
                                     Text(
-                                        text = place.provinceName,
+                                        text = localizedProvince(place.provinceName),
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         maxLines = 1,
@@ -833,35 +889,39 @@ private fun UnifiedTripPlanContent(
                             }
                             Column(
                                 horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(2.dp),
+                                verticalArrangement = Arrangement.spacedBy(0.dp),
                             ) {
                                 if (place != null) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(34.dp)
-                                            .clip(CircleShape)
-                                            .background(colors.localBg)
-                                            .clickable {
-                                                MapIntentHelper.openDirections(
-                                                    context = context,
-                                                    latitude = place.latitude,
-                                                    longitude = place.longitude,
-                                                    label = place.name,
-                                                )
-                                            },
-                                        contentAlignment = Alignment.Center,
+                                    IconButton(
+                                        onClick = {
+                                            MapIntentHelper.openDirections(
+                                                context = context,
+                                                latitude = place.latitude,
+                                                longitude = place.longitude,
+                                                label = place.name,
+                                            )
+                                        },
+                                        modifier = Modifier.size(48.dp),
                                     ) {
-                                        Icon(
-                                            imageVector = Icons.Rounded.Directions,
-                                            contentDescription = stringResource(R.string.action_directions),
-                                            tint = colors.localText,
-                                            modifier = Modifier.size(18.dp),
-                                        )
+                                        Box(
+                                            modifier = Modifier
+                                                .size(34.dp)
+                                                .clip(CircleShape)
+                                                .background(colors.localBg),
+                                            contentAlignment = Alignment.Center,
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.Directions,
+                                                contentDescription = stringResource(R.string.action_directions),
+                                                tint = colors.localText,
+                                                modifier = Modifier.size(18.dp),
+                                            )
+                                        }
                                     }
                                 }
                                 IconButton(
                                     onClick = { onDeleteStop(stop.id) },
-                                    modifier = Modifier.size(34.dp),
+                                    modifier = Modifier.size(48.dp),
                                 ) {
                                     Icon(
                                         imageVector = Icons.Rounded.DeleteOutline,
@@ -886,12 +946,16 @@ private fun UnifiedTripPlanContent(
                 ) {
                     Column(modifier = Modifier.padding(horizontal = 20.dp)) {
                         Text(
-                            text = "Where to go next",
+                            text = tr("Where to go next", "កន្លែងគួរទៅបន្ទាប់", "下一站去哪儿"),
                             style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
                             color = MaterialTheme.colorScheme.onBackground,
                         )
                         Text(
-                            text = "Smart picks for Day ${state.selectedDay}",
+                            text = tr(
+                                "Smart picks for Day ${state.selectedDay}",
+                                "ជម្រើសណែនាំសម្រាប់ថ្ងៃទី ${state.selectedDay}",
+                                "第 ${state.selectedDay} 天精选推荐",
+                            ),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -925,6 +989,7 @@ private fun UnifiedTripPlanContent(
         }
 
         item(key = "area_header", contentType = "area_header") {
+            val areaName = localizedProvince(areaGuide.provinceName)
             Column(
                 modifier = Modifier.padding(horizontal = 20.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -940,7 +1005,7 @@ private fun UnifiedTripPlanContent(
                         modifier = Modifier.size(16.dp),
                     )
                     Text(
-                        text = "DESTINATION GUIDE",
+                        text = tr("DESTINATION GUIDE", "មគ្គុទ្ទេសក៍តំបន់", "目的地攻略"),
                         style = MaterialTheme.typography.labelSmall.copy(
                             letterSpacing = 1.2.sp,
                             fontWeight = FontWeight.Bold,
@@ -949,7 +1014,7 @@ private fun UnifiedTripPlanContent(
                     )
                 }
                 Text(
-                    text = "Explore ${areaGuide.provinceName}",
+                    text = tr("Explore $areaName", "ស្វែងយល់ពី $areaName", "探索$areaName"),
                     style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
                     color = MaterialTheme.colorScheme.onBackground,
                 )
@@ -971,12 +1036,13 @@ private fun UnifiedTripPlanContent(
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 if (showRoutes) {
+                    val localizedCity = localizedProvince(routeCity)
                     AreaActionCard(
                         icon = Icons.Rounded.Route,
-                        iconTint = colors.coral,
+                        iconTint = colors.visitorText,
                         iconBg = colors.coralBg,
-                        title = "Get to $routeCity",
-                        subtitle = "Bus, van & taxi fares",
+                        title = tr("Get to $localizedCity", "ធ្វើដំណើរទៅ $localizedCity", "前往$localizedCity"),
+                        subtitle = tr("Bus, van & taxi fares", "តម្លៃឡានក្រុង ឡានវ៉ែន និងតាក់ស៊ី", "大巴、商务车与包车票价"),
                         onClick = { onOpenRoutesToCity(routeCity) },
                         modifier = Modifier.weight(1f),
                     )
@@ -985,7 +1051,7 @@ private fun UnifiedTripPlanContent(
                     icon = Icons.Rounded.TwoWheeler,
                     iconTint = colors.localText,
                     iconBg = colors.localBg,
-                    title = "Rent a motorbike",
+                    title = tr("Rent a motorbike", "ជួលម៉ូតូ", "租摩托车"),
                     subtitle = areaGuide.motorbikeRateNote,
                     onClick = onOpenEssentials,
                     modifier = Modifier.weight(1f),
@@ -1008,7 +1074,7 @@ private fun UnifiedTripPlanContent(
                 ) {
                     Icon(Icons.Rounded.Hotel, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
                     Text(
-                        text = "Where to stay",
+                        text = tr("Where to stay", "កន្លែងស្នាក់នៅ", "住宿推荐"),
                         style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                         color = MaterialTheme.colorScheme.onBackground,
                     )
@@ -1076,16 +1142,17 @@ private fun UnifiedTripPlanContent(
                                 .background(colors.coralBg),
                             contentAlignment = Alignment.Center,
                         ) {
-                            Icon(Icons.Rounded.Restaurant, null, tint = colors.coral, modifier = Modifier.size(18.dp))
+                            Icon(Icons.Rounded.Restaurant, null, tint = colors.visitorText, modifier = Modifier.size(18.dp))
                         }
                         Column {
+                            val areaName = localizedProvince(areaGuide.provinceName)
                             Text(
-                                text = "Local food to try",
+                                text = tr("Local food to try", "ម្ហូបក្នុងស្រុកគួរសាក", "当地必尝美食"),
                                 style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                                 color = MaterialTheme.colorScheme.onSurface,
                             )
                             Text(
-                                text = "Signature flavors in ${areaGuide.provinceName}",
+                                text = tr("Signature flavors in $areaName", "រសជាតិពិសេសនៅ $areaName", "$areaName 特色风味"),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -1113,17 +1180,117 @@ private fun UnifiedTripPlanContent(
             }
         }
 
+        // 9b. Best Season & Responsible Travel (Leave No Trace)
+        item(key = "area_responsible", contentType = "responsible_card") {
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 20.dp, end = 20.dp, bottom = 16.dp),
+                shape = RoundedCornerShape(20.dp),
+                color = MaterialTheme.colorScheme.surface,
+                border = BorderStroke(1.dp, colors.border),
+            ) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    province?.bestTimeToVisit?.takeIf { it.isNotBlank() }?.let { season ->
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(34.dp)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(colors.localBg),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(Icons.Rounded.WbSunny, null, tint = colors.localText, modifier = Modifier.size(18.dp))
+                            }
+                            Column {
+                                Text(
+                                    text = tr("Best time to visit", "ពេលវេលាល្អបំផុតដើម្បីទៅលេង", "最佳旅行季节"),
+                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                Text(
+                                    text = season,
+                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                )
+                            }
+                        }
+                        HorizontalDivider(color = colors.border)
+                    }
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(34.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(colors.freeBg),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(Icons.Rounded.Eco, null, tint = colors.freeText, modifier = Modifier.size(18.dp))
+                        }
+                        Column {
+                            Text(
+                                text = tr("Travel responsibly", "ទេសចរណ៍ប្រកបដោយការទទួលខុសត្រូវ", "负责任旅行"),
+                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                color = MaterialTheme.colorScheme.onSurface,
+                            )
+                            Text(
+                                text = tr("Leave No Trace across Cambodia", "កុំទុកសំរាមនៅគ្រប់ទីកន្លែងក្នុងកម្ពុជា", "在柬埔寨践行无痕旅行"),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        listOf(
+                            tr("Pack out all trash", "ប្រមូលសំរាមយកទៅវិញ", "带走所有垃圾"),
+                            tr("Support local guides", "គាំទ្រមគ្គុទ្ទេសក៍ក្នុងស្រុក", "支持当地向导"),
+                            tr("Respect temples & wildlife", "គោរពប្រាសាទ និងសត្វព្រៃ", "尊重寺庙与野生动物"),
+                        ).forEach { tip ->
+                            Surface(
+                                shape = RoundedCornerShape(50),
+                                color = colors.freeBg,
+                            ) {
+                                Text(
+                                    text = tip,
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                                    color = colors.freeText,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
         // 10. Top Places in this Province with 1-tap add
         if (localPlaces.isNotEmpty()) {
             item(key = "local_places_hdr", contentType = "header") {
+                val areaName = localizedProvince(areaGuide.provinceName)
                 Column(modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 10.dp)) {
                     Text(
-                        text = "Top places in ${areaGuide.provinceName}",
+                        text = tr("Top places in $areaName", "កន្លែងល្បីៗនៅ $areaName", "$areaName 热门景点"),
                         style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                         color = MaterialTheme.colorScheme.onBackground,
                     )
                     Text(
-                        text = "Tap + to add directly to Day ${state.selectedDay}",
+                        text = tr(
+                            "Tap + to add directly to Day ${state.selectedDay}",
+                            "ចុច + ដើម្បីបន្ថែមទៅថ្ងៃទី ${state.selectedDay}",
+                            "点击 + 直接添加到第 ${state.selectedDay} 天",
+                        ),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -1152,7 +1319,7 @@ private fun UnifiedTripPlanContent(
                             placeId = place.id,
                             category = place.category,
                             imageUri = place.imageUri,
-                            contentDescription = place.name,
+                            contentDescription = place.localizedTitle(),
                             iconSize = 24.dp,
                             modifier = Modifier
                                 .size(60.dp)
@@ -1160,29 +1327,41 @@ private fun UnifiedTripPlanContent(
                         )
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = place.name,
+                                text = place.localizedTitle(),
                                 style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
                                 color = MaterialTheme.colorScheme.onSurface,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
+                            val priceText = if (place.visitorPriceUsd <= 0.0) {
+                                tr("Free", "ឥតគិតថ្លៃ", "免费")
+                            } else {
+                                CurrencyFormatter.formatUsd(place.visitorPriceUsd)
+                            }
                             Text(
-                                text = "${place.category.label}  ${CurrencyFormatter.formatUsd(place.visitorPriceUsd)}",
+                                text = "${place.category.localizedLabel()}  $priceText",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                             )
                         }
                         Surface(
                             onClick = { onAddStop(place.id) },
                             shape = RoundedCornerShape(50),
                             color = colors.localBg,
+                            modifier = Modifier.heightIn(min = 40.dp),
                         ) {
-                            Text(
-                                text = "+ Day ${state.selectedDay}",
-                                modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp),
-                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                color = colors.localText,
-                            )
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                            ) {
+                                Text(
+                                    text = tr("+ Day ${state.selectedDay}", "+ ថ្ងៃ ${state.selectedDay}", "+ 第${state.selectedDay}天"),
+                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                    color = colors.localText,
+                                )
+                            }
                         }
                     }
                 }
@@ -1409,12 +1588,13 @@ private fun TripSuggestionCard(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(12.dp),
+                .padding(start = 12.dp, top = 4.dp, end = 4.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box(
                 modifier = Modifier
+                    .weight(1f, fill = false)
                     .clip(RoundedCornerShape(50))
                     .background(colors.photoTagBg)
                     .padding(horizontal = 10.dp, vertical = 4.dp),
@@ -1424,23 +1604,31 @@ private fun TripSuggestionCard(
                     style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
                     color = colors.onPhoto,
                     maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
             Box(
                 modifier = Modifier
-                    .size(34.dp)
+                    .size(48.dp)
                     .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.primary)
-                    .border(1.5.dp, colors.onPhoto.copy(alpha = 0.7f), CircleShape)
                     .clickable(onClick = onQuickAdd),
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(
-                    imageVector = Icons.Rounded.Add,
-                    contentDescription = "Add ${rec.place.name}",
-                    tint = MaterialTheme.colorScheme.onPrimary,
-                    modifier = Modifier.size(19.dp),
-                )
+                Box(
+                    modifier = Modifier
+                        .size(34.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.primary)
+                        .border(1.5.dp, colors.onPhoto.copy(alpha = 0.7f), CircleShape),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Add,
+                        contentDescription = tr("Add ${rec.place.name}", "បន្ថែម ${rec.place.localizedTitle()}", "添加${rec.place.localizedTitle()}"),
+                        tint = MaterialTheme.colorScheme.onPrimary,
+                        modifier = Modifier.size(19.dp),
+                    )
+                }
             }
         }
         Column(
@@ -1450,7 +1638,7 @@ private fun TripSuggestionCard(
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             Text(
-                text = rec.place.name,
+                text = rec.place.localizedTitle(),
                 style = MaterialTheme.typography.titleSmall.copy(
                     fontSize = 16.sp,
                     fontWeight = FontWeight.Bold,
@@ -1464,25 +1652,31 @@ private fun TripSuggestionCard(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 Text(
-                    text = rec.place.provinceName,
+                    text = localizedProvince(rec.place.provinceName),
                     style = MaterialTheme.typography.labelSmall,
                     color = colors.onPhoto.copy(alpha = 0.86f),
                     maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
                 )
                 val isFree = rec.place.visitorPriceUsd <= 0.0
                 Box(
                     modifier = Modifier
                         .clip(RoundedCornerShape(50))
-                        .background(if (isFree) colors.freeText.copy(alpha = 0.85f) else colors.coral.copy(alpha = 0.90f))
+                        .background(if (isFree) colors.freeBg else MaterialTheme.colorScheme.primary)
                         .padding(horizontal = 7.dp, vertical = 2.dp),
                 ) {
                     Text(
-                        text = if (isFree) "Free" else formatUsdShort(rec.place.visitorPriceUsd),
+                        text = if (isFree) {
+                            tr("Free", "ឥតគិតថ្លៃ", "免费")
+                        } else {
+                            formatUsdShort(rec.place.visitorPriceUsd)
+                        },
                         style = MaterialTheme.typography.labelSmall.copy(
                             fontSize = 10.sp,
                             fontWeight = FontWeight.Bold,
                         ),
-                        color = colors.onPhoto,
+                        color = if (isFree) colors.freeText else MaterialTheme.colorScheme.onPrimary,
                         maxLines = 1,
                     )
                 }

@@ -32,6 +32,7 @@ import com.example.travelapp.feature.calendar.CalendarScreen
 import com.example.travelapp.feature.editplace.EditPlaceScreen
 import com.example.travelapp.feature.expense.ExpenseHubScreen
 import com.example.travelapp.feature.explore.ExploreScreen
+import com.example.travelapp.feature.featuredmap.FeaturedArea3DScreen
 import com.example.travelapp.feature.food.FoodScreen
 import com.example.travelapp.feature.guide.PlatformsScreen
 import com.example.travelapp.feature.guide.TipsScreen
@@ -163,13 +164,17 @@ fun TravelNavHost(
                 )
             }
             composable<MapRoute> {
-                MapScreen(
-                    contentPadding = innerPadding,
+                FeaturedArea3DScreen(
+                    onBack = {},
                     onOpenPlace = { placeId -> navController.navigate(PlaceDetailRoute(placeId)) },
-                    onAddPlaceAt = { lat, lng -> navController.navigate(AddPlaceRoute(lat, lng)) },
-                    onOpenRoutesToCity = { city ->
-                        navController.navigate(RoutesRoute(initialToCity = city))
-                    },
+                    showBackButton = false,
+                    contentPadding = innerPadding,
+                )
+            }
+            composable<FeaturedArea3DRoute> {
+                FeaturedArea3DScreen(
+                    onBack = { navController.popBackStack() },
+                    onOpenPlace = { placeId -> navController.navigate(PlaceDetailRoute(placeId)) },
                 )
             }
             composable<SettingsRoute> {
@@ -270,6 +275,15 @@ fun TravelNavHost(
                     onOpenPlace = { placeId -> navController.navigate(PlaceDetailRoute(placeId)) },
                     onOpenHistoryProvince = { provinceId ->
                         navController.navigate(HistoryRoute(initialProvinceId = provinceId))
+                    },
+                    onOpen3DMap = { place ->
+                        navController.navigate(
+                            FeaturedArea3DRoute(
+                                initialPlaceId = place.id,
+                                initialLat = place.latitude,
+                                initialLng = place.longitude,
+                            ),
+                        )
                     },
                 )
             }

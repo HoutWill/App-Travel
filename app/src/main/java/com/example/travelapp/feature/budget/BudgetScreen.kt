@@ -1,5 +1,6 @@
 package com.example.travelapp.feature.budget
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -11,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -40,6 +42,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.travelapp.core.common.CurrencyFormatter
@@ -47,6 +50,7 @@ import com.example.travelapp.core.designsystem.component.AppButton
 import com.example.travelapp.core.designsystem.component.AppTopBar
 import com.example.travelapp.core.designsystem.component.SegmentedToggle
 import com.example.travelapp.core.designsystem.theme.TravelAppTheme
+import com.example.travelapp.core.i18n.tr
 import com.example.travelapp.data.local.travel.CambodiaEssentialsData
 import com.example.travelapp.data.local.travel.CategoryPriceGuide
 import com.example.travelapp.data.local.travel.ExpenseTier
@@ -58,7 +62,7 @@ fun BudgetScreen(
 ) {
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
-        topBar = { AppTopBar(title = "Expenses", onBack = onBack) },
+        topBar = { AppTopBar(title = tr("Expenses", "ចំណាយ", "费用估算"), onBack = onBack) },
     ) { innerPadding ->
         BudgetEstimatorContent(
             topPadding = innerPadding.calculateTopPadding() + 8.dp,
@@ -112,9 +116,9 @@ fun BudgetEstimatorContent(
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
                         Text(
-                            text = "ESTIMATED TRIP TOTAL",
+                            text = tr("ESTIMATED TRIP TOTAL", "ចំណាយដំណើរសរុបប៉ាន់ស្មាន", "预计行程总费用"),
                             style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 1.4.sp),
-                            color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.78f),
+                            color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.82f),
                         )
                         Text(
                             text = "$${grandTotal}",
@@ -122,13 +126,17 @@ fun BudgetEstimatorContent(
                             color = MaterialTheme.colorScheme.onPrimary,
                         )
                         Text(
-                            text = "${CurrencyFormatter.formatKhr(grandTotal.toDouble())}   $${perPerson} per person",
+                            text = tr(
+                                "${CurrencyFormatter.formatKhr(grandTotal.toDouble())}   $${perPerson} per person",
+                                "${CurrencyFormatter.formatKhr(grandTotal.toDouble())}   $${perPerson} ក្នុងម្នាក់",
+                                "${CurrencyFormatter.formatKhr(grandTotal.toDouble())}   人均 $${perPerson}",
+                            ),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.88f),
                         )
 
                         Spacer(Modifier.height(4.dp))
-                        // Proportional stacked breakdown bar
+                        // Proportional stacked breakdown bar (high-contrast onPrimary shades)
                         val safeTotal = grandTotal.coerceAtLeast(1).toFloat()
                         Row(
                             modifier = Modifier
@@ -141,19 +149,19 @@ fun BudgetEstimatorContent(
                                 modifier = Modifier
                                     .weight((foodTotal / safeTotal).coerceAtLeast(0.01f))
                                     .fillMaxHeight()
-                                    .background(colors.photoGold),
+                                    .background(MaterialTheme.colorScheme.onPrimary),
                             )
                             Box(
                                 modifier = Modifier
                                     .weight((hotelTotal / safeTotal).coerceAtLeast(0.01f))
                                     .fillMaxHeight()
-                                    .background(colors.onPhoto.copy(alpha = 0.90f)),
+                                    .background(MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.65f)),
                             )
                             Box(
                                 modifier = Modifier
                                     .weight((transportTotal / safeTotal).coerceAtLeast(0.01f))
                                     .fillMaxHeight()
-                                    .background(colors.onPhoto.copy(alpha = 0.50f)),
+                                    .background(MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.35f)),
                             )
                         }
                         Row(
@@ -161,19 +169,25 @@ fun BudgetEstimatorContent(
                             horizontalArrangement = Arrangement.SpaceBetween,
                         ) {
                             Text(
-                                text = "Food $$foodTotal",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = colors.photoGold,
-                            )
-                            Text(
-                                text = "Hotel $$hotelTotal",
+                                text = tr("Food $$foodTotal", "ម្ហូប $$foodTotal", "餐饮 $$foodTotal"),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onPrimary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                             )
                             Text(
-                                text = "Transport $$transportTotal",
+                                text = tr("Hotel $$hotelTotal", "សណ្ឋាគារ $$hotelTotal", "住宿 $$hotelTotal"),
                                 style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.80f),
+                                color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.88f),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Text(
+                                text = tr("Transport $$transportTotal", "ដឹកជញ្ជូន $$transportTotal", "交通 $$transportTotal"),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.82f),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                             )
                         }
                     }
@@ -187,17 +201,21 @@ fun BudgetEstimatorContent(
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     StepperCard(
-                        label = "Days",
+                        label = tr("Days", "ថ្ងៃ", "天数"),
                         value = days,
-                        subtitle = "$nights nights",
+                        subtitle = tr("$nights nights", "$nights យប់", "${nights}晚"),
                         onMinus = { if (days > 1) days-- },
                         onPlus = { if (days < 14) days++ },
                         modifier = Modifier.weight(1f),
                     )
                     StepperCard(
-                        label = "People",
+                        label = tr("People", "មនុស្ស", "人数"),
                         value = people,
-                        subtitle = "$rooms room${if (rooms > 1) "s" else ""}",
+                        subtitle = if (rooms == 1) {
+                            tr("1 room", "1 បន្ទប់", "1间房")
+                        } else {
+                            tr("$rooms rooms", "$rooms បន្ទប់", "${rooms}间房")
+                        },
                         onMinus = { if (people > 1) people-- },
                         onPlus = { if (people < 10) people++ },
                         modifier = Modifier.weight(1f),
@@ -207,16 +225,25 @@ fun BudgetEstimatorContent(
 
             // Quick Preset Tier row
             item(key = "presets", contentType = "presets") {
+                val budgetPresetLabel = tr("Budget", "សន្សំ", "经济")
+                val normalPresetLabel = tr("Normal", "ធម្មតា", "标准")
+                val premiumPresetLabel = tr("Premium", "ប្រណីត", "高端")
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
-                        text = "Travel style",
+                        text = tr("Travel style", "រចនាប័ទ្មដំណើរ", "旅行风格"),
                         style = MaterialTheme.typography.titleLarge,
                         color = MaterialTheme.colorScheme.onBackground,
                     )
                     SegmentedToggle(
                         options = ExpenseTier.entries,
                         selected = if (foodTier == hotelTier && hotelTier == transportTier) foodTier else ExpenseTier.NORMAL,
-                        labelOf = { it.subtitle },
+                        labelOf = { tier ->
+                            when (tier) {
+                                ExpenseTier.BUDGET -> budgetPresetLabel
+                                ExpenseTier.NORMAL -> normalPresetLabel
+                                ExpenseTier.PREMIUM -> premiumPresetLabel
+                            }
+                        },
                         onSelect = { tier ->
                             foodTier = tier
                             hotelTier = tier
@@ -232,6 +259,7 @@ fun BudgetEstimatorContent(
             item(key = "food", contentType = "tier_card") {
                 CategoryTierCard(
                     icon = Icons.Rounded.Restaurant,
+                    categoryTitle = tr("Food", "ម្ហូបអាហារ", "餐饮"),
                     guide = CambodiaEssentialsData.foodGuide,
                     selectedTier = foodTier,
                     computedTotal = foodTotal,
@@ -243,6 +271,7 @@ fun BudgetEstimatorContent(
             item(key = "hotel", contentType = "tier_card") {
                 CategoryTierCard(
                     icon = Icons.Rounded.Hotel,
+                    categoryTitle = tr("Hotel", "សណ្ឋាគារ", "住宿"),
                     guide = CambodiaEssentialsData.hotelGuide,
                     selectedTier = hotelTier,
                     computedTotal = hotelTotal,
@@ -254,6 +283,7 @@ fun BudgetEstimatorContent(
             item(key = "transport", contentType = "tier_card") {
                 CategoryTierCard(
                     icon = Icons.AutoMirrored.Rounded.DirectionsBike,
+                    categoryTitle = tr("Transport", "ការធ្វើដំណើរ", "交通"),
                     guide = CambodiaEssentialsData.transportGuide,
                     selectedTier = transportTier,
                     computedTotal = transportTotal,
@@ -263,15 +293,24 @@ fun BudgetEstimatorContent(
             }
 
             item(key = "note", contentType = "note") {
+                val rateLabel = CurrencyFormatter.formatKhr(1.0)
                 Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
                     Text(
-                        text = "Average USD rates (4,100៛ = $1), 2 people/room.",
+                        text = tr(
+                            "Average USD rates ($rateLabel = $1), 2 people/room.",
+                            "អត្រាជាមធ្យម ($rateLabel = $1), 2 នាក់/បន្ទប់។",
+                            "参考美元汇率 ($rateLabel = $1)，按2人/间计算。",
+                        ),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(horizontal = 4.dp),
                     )
                     AppButton(
-                        text = "Plan a trip with $$grandTotal",
+                        text = tr(
+                            "Plan a trip with $$grandTotal",
+                            "រៀបចំដំណើរដោយថវិកា $$grandTotal",
+                            "使用 $$grandTotal 预算规划行程",
+                        ),
                         onClick = { onPlanTripWithBudget(grandTotal.toDouble()) },
                     )
                 }
@@ -294,47 +333,74 @@ private fun StepperCard(
         color = TravelAppTheme.colors.mutedSurface,
     ) {
         Column(
-            modifier = Modifier.padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.padding(vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             Text(
                 text = label,
                 style = MaterialTheme.typography.labelLarge,
                 color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(horizontal = 14.dp),
             )
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 4.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 IconButton(
                     onClick = onMinus,
-                    modifier = Modifier
-                        .size(36.dp)
-                        .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.surface),
+                    modifier = Modifier.size(48.dp),
                 ) {
-                    Icon(Icons.Rounded.Remove, contentDescription = "Decrease $label", modifier = Modifier.size(18.dp))
+                    Box(
+                        modifier = Modifier
+                            .size(36.dp)
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.surface),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Remove,
+                            contentDescription = tr("Decrease $label", "បន្ថយ $label", "减少$label"),
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
                 }
                 Text(
                     text = "$value",
                     style = MaterialTheme.typography.titleLarge,
                     color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
                 )
                 IconButton(
                     onClick = onPlus,
-                    modifier = Modifier
-                        .size(36.dp)
-                        .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.surface),
+                    modifier = Modifier.size(48.dp),
                 ) {
-                    Icon(Icons.Rounded.Add, contentDescription = "Increase $label", modifier = Modifier.size(18.dp))
+                    Box(
+                        modifier = Modifier
+                            .size(36.dp)
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.surface),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Add,
+                            contentDescription = tr("Increase $label", "បង្កើន $label", "增加$label"),
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
                 }
             }
             Text(
                 text = subtitle,
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(horizontal = 14.dp),
             )
         }
     }
@@ -343,6 +409,7 @@ private fun StepperCard(
 @Composable
 private fun CategoryTierCard(
     icon: ImageVector,
+    categoryTitle: String,
     guide: CategoryPriceGuide,
     selectedTier: ExpenseTier,
     computedTotal: Int,
@@ -371,6 +438,7 @@ private fun CategoryTierCard(
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                     verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.weight(1f),
                 ) {
                     Box(
                         modifier = Modifier
@@ -383,14 +451,18 @@ private fun CategoryTierCard(
                     }
                     Column {
                         Text(
-                            text = guide.category,
+                            text = categoryTitle,
                             style = MaterialTheme.typography.titleMedium,
                             color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
                         Text(
                             text = guide.unitLabel,
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
                     }
                 }
@@ -401,14 +473,52 @@ private fun CategoryTierCard(
                 )
             }
 
-            SegmentedToggle(
-                options = ExpenseTier.entries,
-                selected = selectedTier,
-                labelOf = { tier -> "${tier.label} $${guide.amountFor(tier)}" },
-                onSelect = onSelectTier,
-                expandOptions = true,
+            // 2-line tier pills prevent truncation at 125% zoom & Khmer/Chinese
+            Row(
                 modifier = Modifier.fillMaxWidth(),
-            )
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                ExpenseTier.entries.forEach { tier ->
+                    val selected = tier == selectedTier
+                    val tierName = when (tier) {
+                        ExpenseTier.BUDGET -> tr("Budget", "សន្សំ", "经济")
+                        ExpenseTier.NORMAL -> tr("Normal", "ធម្មតា", "标准")
+                        ExpenseTier.PREMIUM -> tr("Premium", "ប្រណីត", "高端")
+                    }
+                    Surface(
+                        selected = selected,
+                        onClick = { onSelectTier(tier) },
+                        modifier = Modifier
+                            .weight(1f)
+                            .heightIn(min = 48.dp),
+                        shape = RoundedCornerShape(14.dp),
+                        color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface,
+                        border = if (selected) null else BorderStroke(1.dp, TravelAppTheme.colors.border),
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 6.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Center,
+                        ) {
+                            Text(
+                                text = tierName,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (selected) MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.88f)
+                                else MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Text(
+                                text = "$${guide.amountFor(tier)}",
+                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                                color = if (selected) MaterialTheme.colorScheme.onPrimary
+                                else MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                            )
+                        }
+                    }
+                }
+            }
 
             Text(
                 text = activeNote,
