@@ -9,10 +9,12 @@
 </p>
 
 <p align="center">
-  <a href="releases/TovNa-v1.0.apk"><strong>Download APK (v1.0)</strong></a>
-  ·
+  <a href="https://github.com/HoutWill/App-Travel/releases/latest/download/TovNa-debug.apk"><strong>Download APK (Latest)</strong></a>
+  |
+  <a href="https://github.com/HoutWill/App-Travel/releases">All Releases</a>
+  |
   <span>English / ខ្មែរ / 中文</span>
-  ·
+  |
   <span>Android 7.0+ (API 24+)</span>
 </p>
 
@@ -20,12 +22,12 @@
 
 ## Install on Android
 
-1. Download **[`releases/TovNa-v1.0.apk`](releases/TovNa-v1.0.apk)** directly on your Android phone.
-2. Tap the downloaded APK file.
+1. Tap **[Download APK (Latest)](https://github.com/HoutWill/App-Travel/releases/latest/download/TovNa-debug.apk)** (or pick a version from **[Releases](https://github.com/HoutWill/App-Travel/releases)**) on your Android phone.
+2. Open the downloaded `TovNa-debug.apk` file.
 3. If prompted, allow **Install unknown apps** for your browser / file manager.
 4. Tap **Install** and open **Tov Na**.
 
-> **Note:** Built as a ready-to-install signed debug APK (~38 MB) with bundled HD WebP photos so the app works offline out of the box.
+> **Note:** Signed installable debug APK (~141 MB) bundling offline 3D Phnom Penh, Siem Reap, and Phnom Kulen maps plus HD WebP photos so the app works offline out of the box.
 
 ---
 
