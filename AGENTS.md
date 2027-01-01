@@ -35,6 +35,7 @@ After code or resource changes and confirming `:app:assembleDebug` succeeds:
 - Use non-destructive Room migrations: bump `TravelDatabase` version and seed with `INSERT OR IGNORE` in `DatabaseModule.kt`.
 - Keep **Routes** (intercity vs local rides) and **Trips** cleanly separated without duplicated logic.
 - Keep `CurrencyFormatter.activeKhrRate` and `DistanceFormatter.useMiles` consistent across UI and settings.
+- **3D Map Roads & Bridges:** Always render **Google Maps-style layered bridges** (`Layer 0` ground → soft drop shadow → `Layer 1` deck → deeper drop shadow → `Layer 2` deck) using real `lanes` widths (`1 / 2 / 3`-lane), keeping `junction=roundabout` and short connector ways intact; **stop all lane markings (double-yellow, dashed dividers, shoulder edges) cleanly before intersections/merges** via the `lane_lines` layer — never draw markings straight across junctions.
 
 ## 7. Communication, Safety & Workflow Hygiene
 - **Short, meaningful content only** (chat & UI): no filler, no long recaps, no verbose helper text or extra sentences. Use the fewest clear words needed (e.g., 2–5 short bullets in replies; crisp labels in UI).

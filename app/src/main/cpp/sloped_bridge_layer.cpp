@@ -25,8 +25,7 @@ namespace {
 constexpr double kPi = 3.14159265358979323846;
 constexpr double kEarthCircumference = 40075016.68557849;
 
-constexpr const char* kBridgeVertSrc = R"GLSL(
-#version 300 es
+constexpr const char* kBridgeVertSrc = R"GLSL(#version 300 es
 precision highp float;
 
 layout(location = 0) in vec2 aPosXY;
@@ -53,8 +52,7 @@ void main() {
 }
 )GLSL";
 
-constexpr const char* kBridgeFragSrc = R"GLSL(
-#version 300 es
+constexpr const char* kBridgeFragSrc = R"GLSL(#version 300 es
 precision mediump float;
 
 in vec3 vNormal;
@@ -78,17 +76,17 @@ void main() {
     float hemi = clamp(n.z * 0.5 + 0.5, 0.0, 1.0);
     vec3 ambient = mix(uAmbientGround, uAmbientSky, hemi);
 
-    // Subtle specular sheen along top concrete caps & matte asphalt
+    // Subtle specular sheen only on sun-catching concrete rims (keeps matte asphalt rich dark charcoal!)
     vec3 viewDir = normalize(vec3(0.25, -0.45, 0.85));
     vec3 halfVec = normalize(normalize(uSunDir) + viewDir);
-    float spec = pow(max(dot(n, halfVec), 0.0), 18.0) * (uIsDark > 0.5 ? 0.08 : 0.14);
+    float spec = pow(max(dot(n, halfVec), 0.0), 22.0) * (uIsDark > 0.5 ? 0.03 : 0.05);
 
-    // Ambient occlusion grounding near road level (0..1.2m)
-    float ao = mix(0.84, 1.0, clamp(vHeightM / 1.8, 0.0, 1.0));
+    // Ambient occlusion grounding near road level (0..1.6m)
+    float ao = mix(0.86, 1.0, clamp(vHeightM / 1.6, 0.0, 1.0));
 
     // Dark theme pulls bright concrete tones down gracefully to match night palette
     vec3 baseCol = mix(vColor, vColor * vec3(0.50, 0.58, 0.68), uIsDark);
-    vec3 lit = baseCol * (ambient + uSunColor * ndl * 0.72) * ao + uSunColor * spec * ndl;
+    vec3 lit = baseCol * (ambient + uSunColor * ndl * 0.48) * ao + uSunColor * spec * ndl;
 
     // Atmospheric distance depth fog matching MapLibre horizon haze
     if (uFogEnabled > 0.5) {
@@ -100,8 +98,7 @@ void main() {
 }
 )GLSL";
 
-constexpr const char* kShadowVertSrc = R"GLSL(
-#version 300 es
+constexpr const char* kShadowVertSrc = R"GLSL(#version 300 es
 precision highp float;
 
 layout(location = 0) in vec2 aPosXY;
@@ -122,8 +119,7 @@ void main() {
 }
 )GLSL";
 
-constexpr const char* kShadowFragSrc = R"GLSL(
-#version 300 es
+constexpr const char* kShadowFragSrc = R"GLSL(#version 300 es
 precision mediump float;
 
 in float vAlpha;
@@ -314,14 +310,14 @@ public:
             glUseProgram(shadowProg_);
             glUniformMatrix4fv(uShadowMvp_, 1, GL_FALSE, mvp);
             glUniform1f(uShadowHeightScale_, heightScale);
-            // SW 225 deg sun -> NE cast shadow (+east, +north)
-            glUniform2f(uShadowOffsetRatio_, 0.96f, 0.96f);
+            // SW 225 deg sun -> clear, readable Google/Apple Maps NE cast shadow (+east, +north)
+            glUniform2f(uShadowOffsetRatio_, 1.65f, 1.45f);
             if (isDark) {
                 glUniform3f(uShadowColor_, 0.01f, 0.03f, 0.06f);
                 glUniform1f(uShadowMult_, 1.55f);
             } else {
-                glUniform3f(uShadowColor_, 0.30f, 0.39f, 0.48f);
-                glUniform1f(uShadowMult_, 0.95f);
+                glUniform3f(uShadowColor_, 0.16f, 0.24f, 0.34f);
+                glUniform1f(uShadowMult_, 1.15f);
             }
 
             glBindVertexArray(sVao_);
@@ -341,14 +337,14 @@ public:
         glUniform3f(uSunDir_, -0.58f, -0.58f, 0.56f);
         if (isDark) {
             glUniform3f(uSunColor_, 0.72f, 0.84f, 1.0f);
-            glUniform3f(uAmbientSky_, 0.44f, 0.56f, 0.70f);
-            glUniform3f(uAmbientGround_, 0.24f, 0.28f, 0.34f);
+            glUniform3f(uAmbientSky_, 0.38f, 0.48f, 0.60f);
+            glUniform3f(uAmbientGround_, 0.22f, 0.26f, 0.32f);
             glUniform3f(uFogColor_, 0.031f, 0.063f, 0.102f); // #08101A
             glUniform1f(uIsDark_, 1.0f);
         } else {
-            glUniform3f(uSunColor_, 1.0f, 0.965f, 0.90f); // #FFF6E8
-            glUniform3f(uAmbientSky_, 0.62f, 0.70f, 0.78f);
-            glUniform3f(uAmbientGround_, 0.40f, 0.44f, 0.48f);
+            glUniform3f(uSunColor_, 1.0f, 0.955f, 0.88f); // warm SW afternoon sun
+            glUniform3f(uAmbientSky_, 0.68f, 0.72f, 0.76f);
+            glUniform3f(uAmbientGround_, 0.46f, 0.48f, 0.50f);
             glUniform3f(uFogColor_, 0.847f, 0.894f, 0.855f); // #D8E4DA
             glUniform1f(uIsDark_, 0.0f);
         }

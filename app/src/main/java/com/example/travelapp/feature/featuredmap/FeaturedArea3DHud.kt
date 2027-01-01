@@ -27,19 +27,35 @@ import androidx.compose.material.icons.automirrored.rounded.DirectionsWalk
 import androidx.compose.material.icons.automirrored.rounded.RotateLeft
 import androidx.compose.material.icons.automirrored.rounded.RotateRight
 import androidx.compose.material.icons.rounded.Apartment
+import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Directions
+import androidx.compose.material.icons.rounded.ForkLeft
+import androidx.compose.material.icons.rounded.ForkRight
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Hotel
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.LocationCity
 import androidx.compose.material.icons.rounded.LocationOn
+import androidx.compose.material.icons.rounded.MyLocation
 import androidx.compose.material.icons.rounded.Navigation
+import androidx.compose.material.icons.rounded.Place
+import androidx.compose.material.icons.rounded.RoundaboutLeft
+import androidx.compose.material.icons.rounded.Route
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Storefront
+import androidx.compose.material.icons.rounded.Straight
 import androidx.compose.material.icons.rounded.TempleBuddhist
+import androidx.compose.material.icons.rounded.TurnLeft
 import androidx.compose.material.icons.rounded.TurnRight
+import androidx.compose.material.icons.rounded.TurnSharpLeft
+import androidx.compose.material.icons.rounded.TurnSharpRight
+import androidx.compose.material.icons.rounded.TurnSlightLeft
+import androidx.compose.material.icons.rounded.TurnSlightRight
+import androidx.compose.material.icons.rounded.UTurnLeft
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -100,10 +116,16 @@ internal data class ProjectedDrivingSign(
 internal fun SkyHorizonOverlay(
     tilt: Float,
     palette: FeaturedMapPalette,
+    weather: EffectiveWeather = EffectiveWeather.CLEAR,
     modifier: Modifier = Modifier,
 ) {
-    val alpha = ((tilt - 28f) / 34f).coerceIn(0f, 1f) * 0.92f
+    val alpha = ((tilt - 24f) / 34f).coerceIn(0f, 1f) * if (weather == EffectiveWeather.RAIN) 0.96f else 0.92f
     if (alpha <= 0.01f) return
+    val topColor = when (weather) {
+        EffectiveWeather.RAIN -> Color(0xFF475569)
+        EffectiveWeather.CLOUDY -> Color(palette.skyTopHex).copy(alpha = 0.72f)
+        EffectiveWeather.CLEAR -> Color(palette.skyTopHex)
+    }
     // Smooth atmospheric perspective sky + horizon mist dissolving distant city blocks into depth fog
     Box(
         modifier = modifier
@@ -113,8 +135,8 @@ internal fun SkyHorizonOverlay(
             .background(
                 Brush.verticalGradient(
                     colorStops = arrayOf(
-                        0.0f to Color(palette.skyTopHex).copy(alpha = 0.56f),
-                        0.24f to Color(palette.skyHorizonHex).copy(alpha = 0.52f),
+                        0.0f to topColor.copy(alpha = 0.62f),
+                        0.24f to Color(palette.skyHorizonHex).copy(alpha = 0.54f),
                         0.52f to Color(palette.fogMistHex).copy(alpha = 0.48f),
                         0.76f to Color(palette.fogMistHex).copy(alpha = 0.22f),
                         1.0f to Color.Transparent,
@@ -271,189 +293,54 @@ internal fun ProjectedMapSignsOverlay(
                         }
                     }
                 }
-            }
-        }
-    }
-}
-
-@Composable
-internal fun ProjectedDrivingSignsOverlay(
-    signs: List<ProjectedDrivingSign>,
-    modifier: Modifier = Modifier,
-) {
-    val density = LocalDensity.current
-    BoxWithConstraints(modifier = modifier.fillMaxSize()) {
-        val maxW = with(density) { maxWidth.toPx() }
-        val maxH = with(density) { maxHeight.toPx() }
-        val topSafe = with(density) { 126.dp.toPx() }
-        val bottomSafe = maxH - with(density) { 165.dp.toPx() }
-        val placed = ArrayList<Pair<Float, Float>>(signs.size)
-        val minSpacing = 68f * density.density
-
-        signs.forEach { sign ->
-            if (sign.xPx !in (32f * density.density)..(maxW - 32f * density.density) || sign.yPx !in topSafe..bottomSafe) return@forEach
-            if (placed.any { kotlin.math.abs(it.first - sign.xPx) < minSpacing && kotlin.math.abs(it.second - sign.yPx) < minSpacing }) return@forEach
-            placed.add(sign.xPx to sign.yPx)
-
-            val mod = Modifier
-                .offset {
-                    IntOffset(
-                        x = (sign.xPx - 13f * density.density).roundToInt(),
-                        y = (sign.yPx - 13f * density.density).roundToInt(),
-                    )
-                }
-                .shadow(3.dp, CircleShape)
-
-            when (sign.kind) {
-                DrivingSignKind.SPEED_60, DrivingSignKind.SPEED_40, DrivingSignKind.SPEED -> {
-                    val label = when (sign.kind) {
-                        DrivingSignKind.SPEED_60 -> "60"
-                        DrivingSignKind.SPEED_40 -> "40"
-                        else -> if (sign.value > 0) sign.value.toString() else "40"
+                DrivingSignKind.NO_LEFT_TURN,
+                DrivingSignKind.NO_RIGHT_TURN,
+                DrivingSignKind.NO_U_TURN,
+                DrivingSignKind.NO_STRAIGHT -> {
+                    val signIcon = when (sign.kind) {
+                        DrivingSignKind.NO_LEFT_TURN -> Icons.Rounded.TurnLeft
+                        DrivingSignKind.NO_RIGHT_TURN -> Icons.Rounded.TurnRight
+                        DrivingSignKind.NO_U_TURN -> Icons.Rounded.UTurnLeft
+                        else -> Icons.Rounded.ArrowUpward
                     }
                     Surface(
                         shape = CircleShape,
                         color = Color.White,
-                        border = BorderStroke(2.5.dp, Color(0xFFDC2626)),
-                        modifier = mod.size(26.dp),
+                        border = BorderStroke(2.2.dp, Color(0xFFDC2626)),
+                        modifier = mod.size(24.dp).drawWithContent {
+                            drawContent()
+                            drawLine(
+                                color = Color(0xFFDC2626),
+                                start = Offset(size.width * 0.22f, size.height * 0.22f),
+                                end = Offset(size.width * 0.78f, size.height * 0.78f),
+                                strokeWidth = 2.4.dp.toPx(),
+                            )
+                        },
                     ) {
                         Box(contentAlignment = Alignment.Center) {
-                            Text(
-                                text = label,
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.ExtraBold,
-                                color = Color(0xFF0F172A),
-                                maxLines = 1,
-                            )
+                            Icon(signIcon, contentDescription = null, tint = Color(0xFF0F172A), modifier = Modifier.size(14.dp))
                         }
                     }
                 }
-                DrivingSignKind.SIGNAL -> {
-                    Surface(
-                        shape = RoundedCornerShape(5.dp),
-                        color = Color(0xFF0F172A),
-                        border = BorderStroke(1.2.dp, Color.White),
-                        modifier = mod.size(width = 14.dp, height = 26.dp),
-                    ) {
-                        Column(
-                            modifier = Modifier.fillMaxSize().padding(vertical = 2.dp),
-                            verticalArrangement = Arrangement.SpaceEvenly,
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                        ) {
-                            Box(Modifier.size(5.dp).background(Color(0xFFEF4444), CircleShape))
-                            Box(Modifier.size(5.dp).background(Color(0xFFF59E0B), CircleShape))
-                            Box(Modifier.size(5.dp).background(Color(0xFF22C55E), CircleShape))
-                        }
+                DrivingSignKind.ONLY_STRAIGHT,
+                DrivingSignKind.ONLY_RIGHT,
+                DrivingSignKind.ONLY_LEFT -> {
+                    val signIcon = when (sign.kind) {
+                        DrivingSignKind.ONLY_RIGHT -> Icons.Rounded.TurnRight
+                        DrivingSignKind.ONLY_LEFT -> Icons.Rounded.TurnLeft
+                        else -> Icons.Rounded.ArrowUpward
                     }
-                }
-                DrivingSignKind.STOP -> {
                     Surface(
-                        shape = androidx.compose.foundation.shape.CutCornerShape(30),
-                        color = Color(0xFFDC2626),
-                        border = BorderStroke(1.5.dp, Color.White),
-                        modifier = mod.heightIn(min = 24.dp),
-                    ) {
-                        Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp)) {
-                            Text(
-                                text = "STOP",
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.ExtraBold,
-                                color = Color.White,
-                                maxLines = 1,
-                            )
-                        }
-                    }
-                }
-                DrivingSignKind.CROSSWALK -> {
-                    Surface(
-                        shape = RoundedCornerShape(5.dp),
+                        shape = CircleShape,
                         color = Color(0xFF2563EB),
                         border = BorderStroke(1.5.dp, Color.White),
-                        modifier = mod.size(24.dp),
+                        modifier = mod.size(23.dp),
                     ) {
                         Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Rounded.DirectionsWalk,
-                                contentDescription = null,
-                                tint = Color.White,
-                                modifier = Modifier.size(15.dp),
-                            )
+                            Icon(signIcon, contentDescription = null, tint = Color.White, modifier = Modifier.size(14.dp))
                         }
                     }
                 }
-                DrivingSignKind.POLICE -> {
-                    Surface(
-                        shape = RoundedCornerShape(6.dp),
-                        color = Color(0xFF1E3A8A),
-                        border = BorderStroke(1.5.dp, Color(0xFFFACC15)),
-                        modifier = mod.size(24.dp),
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Text(
-                                text = "P",
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.ExtraBold,
-                                color = Color(0xFFFACC15),
-                                maxLines = 1,
-                            )
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-internal fun ProjectedRoadSignsOverlay(
-    signs: List<ProjectedRoadSignLabel>,
-    modifier: Modifier = Modifier,
-) {
-    val density = LocalDensity.current
-    BoxWithConstraints(modifier = modifier.fillMaxSize()) {
-        val maxW = with(density) { maxWidth.toPx() }
-        val maxH = with(density) { maxHeight.toPx() }
-        val topSafe = with(density) { 150.dp.toPx() }
-        val bottomSafe = maxH - with(density) { 165.dp.toPx() }
-
-        // Simple screen-space collision culling so street signs stay crisp and never overlap
-        val placed = ArrayList<Pair<Float, Float>>(signs.size)
-        val minDx = 128f * density.density
-        val minDy = 34f * density.density
-
-        signs.forEach { sign ->
-            if (sign.xPx !in (48f * density.density)..(maxW - 48f * density.density) || sign.yPx !in topSafe..bottomSafe) return@forEach
-            val collides = placed.any { kotlin.math.abs(it.first - sign.xPx) < minDx && kotlin.math.abs(it.second - sign.yPx) < minDy }
-            if (collides) return@forEach
-            placed.add(sign.xPx to sign.yPx)
-
-            val bg = when (sign.tier) {
-                1 -> Color(0xFF0F766E) // Primary Cambodian boulevard sign teal-green
-                2 -> Color(0xFF0E7490) // Secondary avenue ocean teal
-                else -> Color(0xFF334155) // Local named street slate
-            }
-            Surface(
-                shape = RoundedCornerShape(6.dp),
-                color = bg.copy(alpha = 0.94f),
-                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.85f)),
-                modifier = Modifier
-                    .offset {
-                        IntOffset(
-                            x = (sign.xPx - 52f * density.density).roundToInt(),
-                            y = (sign.yPx - 12f * density.density).roundToInt(),
-                        )
-                    }
-                    .shadow(3.dp, RoundedCornerShape(6.dp)),
-            ) {
-                Text(
-                    text = sign.name,
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = FontWeight.SemiBold,
-                    color = Color.White,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
-                )
             }
         }
     }
@@ -843,10 +730,52 @@ internal fun AvatarSelectorRow(
     }
 }
 
+internal fun maneuverIcon(type: ManeuverType): androidx.compose.ui.graphics.vector.ImageVector = when (type) {
+    ManeuverType.STRAIGHT -> Icons.Rounded.Straight
+    ManeuverType.SLIGHT_LEFT -> Icons.Rounded.TurnSlightLeft
+    ManeuverType.LEFT -> Icons.Rounded.TurnLeft
+    ManeuverType.SHARP_LEFT -> Icons.Rounded.TurnSharpLeft
+    ManeuverType.SLIGHT_RIGHT -> Icons.Rounded.TurnSlightRight
+    ManeuverType.RIGHT -> Icons.Rounded.TurnRight
+    ManeuverType.SHARP_RIGHT -> Icons.Rounded.TurnSharpRight
+    ManeuverType.U_TURN -> Icons.Rounded.UTurnLeft
+    ManeuverType.KEEP_LEFT -> Icons.Rounded.ForkLeft
+    ManeuverType.KEEP_RIGHT -> Icons.Rounded.ForkRight
+    ManeuverType.ROUNDABOUT -> Icons.Rounded.RoundaboutLeft
+    ManeuverType.LANE_SWITCH -> Icons.Rounded.ArrowUpward
+    ManeuverType.ARRIVE -> Icons.Rounded.Place
+}
+
+@Composable
+internal fun localizedManeuverLabel(hint: RouteTurnHint): String = when (hint.maneuver) {
+    ManeuverType.LEFT -> tr(hint.instruction, "បត់ឆ្វេង", "左转")
+    ManeuverType.SLIGHT_LEFT -> tr(hint.instruction, "បត់ឆ្វេងបន្តិច", "向左前方")
+    ManeuverType.SHARP_LEFT -> tr(hint.instruction, "បត់ឆ្វេងកោងខ្លាំង", "急左转")
+    ManeuverType.RIGHT -> tr(hint.instruction, "បត់ស្តាំ", "右转")
+    ManeuverType.SLIGHT_RIGHT -> tr(hint.instruction, "បត់ស្តាំបន្តិច", "向右前方")
+    ManeuverType.SHARP_RIGHT -> tr(hint.instruction, "បត់ស្តាំកោងខ្លាំង", "急右转")
+    ManeuverType.U_TURN -> tr(hint.instruction, "បត់ត្រឡប់ក្រោយ", "掉头")
+    ManeuverType.KEEP_LEFT -> tr(hint.instruction, "រក្សាគន្លងឆ្វេង", "靠左行驶")
+    ManeuverType.KEEP_RIGHT -> tr(hint.instruction, "រក្សាគន្លងស្តាំ", "靠右行驶")
+    ManeuverType.ROUNDABOUT -> tr(hint.instruction, "ចេញច្រកទី ${hint.roundaboutExit.coerceAtLeast(1)} នៅរង្វង់មូល", "环岛第 ${hint.roundaboutExit.coerceAtLeast(1)} 出口")
+    ManeuverType.ARRIVE -> tr(hint.instruction, "ដល់គោលដៅ", "已到达目的地")
+    else -> tr(hint.instruction, "បន្តទៅមុខ", "继续直行")
+}
+
+private fun laneKindIcon(kind: String): androidx.compose.ui.graphics.vector.ImageVector = when (kind) {
+    "l" -> Icons.Rounded.TurnLeft
+    "r" -> Icons.Rounded.TurnRight
+    "sl" -> Icons.Rounded.ForkLeft
+    "sr" -> Icons.Rounded.ForkRight
+    "lr" -> Icons.Rounded.UTurnLeft
+    else -> Icons.Rounded.ArrowUpward
+}
+
 @Composable
 internal fun TurnHintBanner(
     hint: RouteTurnHint,
     accentColor: Color,
+    onClick: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val distLabel = if (hint.distanceMeters >= 1000) {
@@ -854,40 +783,345 @@ internal fun TurnHintBanner(
     } else {
         "${hint.distanceMeters.roundToInt()} m"
     }
-    Surface(
+    Column(
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = 14.dp),
-        shape = RoundedCornerShape(16.dp),
-        color = accentColor,
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Surface(
+            onClick = onClick,
+            shape = RoundedCornerShape(16.dp),
+            color = accentColor,
+            shadowElevation = 8.dp,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Column(
+                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Icon(
+                        imageVector = maneuverIcon(hint.maneuver),
+                        contentDescription = null,
+                        tint = Color.White,
+                        modifier = Modifier.size(28.dp),
+                    )
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = distLabel,
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = Color.White,
+                            maxLines = 1,
+                        )
+                        Text(
+                            text = localizedManeuverLabel(hint),
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Medium,
+                            color = Color.White.copy(alpha = 0.94f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    // Google Maps-style Lane Guidance Strip showing exact target lane(s)!
+                    if (hint.lanes.size >= 2) {
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = Color.Black.copy(alpha = 0.24f),
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp),
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                hint.lanes.forEach { lane ->
+                                    Box(
+                                        modifier = Modifier
+                                            .size(24.dp)
+                                            .clip(RoundedCornerShape(6.dp))
+                                            .background(
+                                                if (lane.isRecommended) Color.White.copy(alpha = 0.28f) else Color.Transparent,
+                                            ),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Icon(
+                                            imageVector = laneKindIcon(lane.kind),
+                                            contentDescription = null,
+                                            tint = if (lane.isRecommended) Color.White else Color.White.copy(alpha = 0.36f),
+                                            modifier = Modifier.size(18.dp),
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        // Secondary "Then..." preview chip when another maneuver follows within 150 m
+        hint.thenHint?.let { then ->
+            Surface(
+                shape = RoundedCornerShape(10.dp),
+                color = accentColor.copy(alpha = 0.88f),
+                shadowElevation = 4.dp,
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Text(
+                        text = tr("Then", "បន្ទាប់", "然后"),
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = Color.White.copy(alpha = 0.9f),
+                    )
+                    Icon(
+                        imageVector = maneuverIcon(then.maneuver),
+                        contentDescription = null,
+                        tint = Color.White,
+                        modifier = Modifier.size(16.dp),
+                    )
+                    if (then.streetName.isNotBlank()) {
+                        Text(
+                            text = then.streetName,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = Color.White,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun RouteStepsSheet(
+    route: ActiveRoadRoute,
+    accentColor: Color,
+    onDismiss: () -> Unit,
+) {
+    val colors = TravelAppTheme.colors
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = MaterialTheme.colorScheme.surface,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp)
+                .padding(bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Text(
+                    text = tr("Route Steps", "ជំហាននាំផ្លូវ", "路线详情"),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                if (route.signalCount > 0) {
+                    Surface(shape = RoundedCornerShape(50), color = colors.localBg) {
+                        Text(
+                            text = tr("${route.signalCount} signals", "ភ្លើងស្តុប ${route.signalCount}", "${route.signalCount} 个红绿灯"),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = accentColor,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                        )
+                    }
+                }
+            }
+            LazyColumn(
+                modifier = Modifier.fillMaxWidth().heightIn(max = 360.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                items(items = route.steps.indices.toList(), key = { it }, contentType = { "step" }) { idx ->
+                    val step = route.steps[idx]
+                    val distLabel = if (step.distanceMeters >= 1000) {
+                        DistanceFormatter.formatKm(step.distanceMeters / 1000.0)
+                    } else {
+                        "${step.distanceMeters.roundToInt()} m"
+                    }
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                        border = BorderStroke(1.dp, colors.border),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            Icon(
+                                imageVector = maneuverIcon(step.maneuver),
+                                contentDescription = null,
+                                tint = accentColor,
+                                modifier = Modifier.size(22.dp),
+                            )
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = step.instruction,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = FontWeight.Medium,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                if (step.lanes.size >= 2) {
+                                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                        step.lanes.forEach { l ->
+                                            Icon(
+                                                imageVector = laneKindIcon(l.kind),
+                                                contentDescription = null,
+                                                tint = if (l.isRecommended) accentColor else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f),
+                                                modifier = Modifier.size(14.dp),
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                            Text(
+                                text = distLabel,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun DroppedPinCard(
+    pin: DroppedPinInfo,
+    onNavigateHere: () -> Unit,
+    onSetAsHome: () -> Unit,
+    onSetAsStart: () -> Unit,
+    onOpenExternalMaps: () -> Unit,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = TravelAppTheme.colors
+    val satUrl = FeaturedRoadRouter.satelliteTileUrl(pin.lat, pin.lng, zoom = 18)
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(20.dp),
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, colors.border),
         shadowElevation = 8.dp,
     ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        Column(
+            modifier = Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Icon(
-                imageVector = Icons.Rounded.TurnRight,
-                contentDescription = null,
-                tint = Color.White,
-                modifier = Modifier.size(22.dp),
-            )
-            Text(
-                text = hint.instruction,
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.SemiBold,
-                color = Color.White,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f),
-            )
-            Text(
-                text = distLabel,
-                style = MaterialTheme.typography.labelMedium,
-                color = Color.White.copy(alpha = 0.92f),
-                maxLines = 1,
-            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(56.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(colors.coralBg),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(Icons.Rounded.Place, contentDescription = null, tint = MaterialTheme.colorScheme.secondary, modifier = Modifier.size(26.dp))
+                    AsyncImage(
+                        model = satUrl,
+                        contentDescription = pin.label,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = pin.label,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        text = if (pin.isOutsideCity) {
+                            tr("Outside offline city  Open Google Maps", "ក្រៅផែនទី  បើក Google Maps", "离线范围外  可使用 Google Maps")
+                        } else {
+                            String.format(Locale.US, "Dropped pin  %.5f, %.5f", pin.lat, pin.lng)
+                        },
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                Surface(
+                    onClick = onDismiss,
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.surfaceVariant,
+                    modifier = Modifier.size(30.dp),
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(Icons.Rounded.Close, contentDescription = "Close", tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(16.dp))
+                    }
+                }
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Button(
+                    onClick = if (pin.isOutsideCity) onOpenExternalMaps else onNavigateHere,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.weight(1.2f).heightIn(min = 42.dp),
+                ) {
+                    Icon(Icons.Rounded.Navigation, contentDescription = null, modifier = Modifier.size(17.dp))
+                    Text(
+                        text = if (pin.isOutsideCity) "Google Maps" else tr("Navigate", "នាំផ្លូវ", "导航"),
+                        modifier = Modifier.padding(start = 5.dp),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                OutlinedButton(
+                    onClick = onSetAsHome,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.weight(1f).heightIn(min = 42.dp),
+                ) {
+                    Icon(Icons.Rounded.Home, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Text(
+                        text = tr("Home", "ផ្ទះ", "设为家"),
+                        modifier = Modifier.padding(start = 4.dp),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                if (!pin.isOutsideCity) {
+                    OutlinedButton(
+                        onClick = onSetAsStart,
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.weight(0.9f).heightIn(min = 42.dp),
+                    ) {
+                        Text(text = tr("Start", "ចាប់ផ្តើម", "起点"), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+            }
         }
     }
 }
@@ -903,6 +1137,7 @@ internal fun ActiveNavigationCard(
     voiceEnabled: Boolean,
     onToggleSimulate: () -> Unit,
     onToggleVoice: () -> Unit,
+    onSelectAlternate: () -> Unit = {},
     onOpenExternalMaps: () -> Unit,
     onStop: () -> Unit,
     modifier: Modifier = Modifier,
@@ -910,15 +1145,21 @@ internal fun ActiveNavigationCard(
     val colors = TravelAppTheme.colors
     val accent = Color(android.graphics.Color.parseColor(selectedAvatar.accentHex))
     val distText = DistanceFormatter.formatKm(remainingMeters / 1000.0)
-    // Blend real smoothed speed with avatar average so stopping at a red light doesn't spike ETA
-    val avatarMpm = selectedAvatar.speedMetersPerMin
+    val baseEtaMin = route.etaMinutes(selectedAvatar)
+    val fracRem = if (route.distanceMeters > 1.0) (remainingMeters / route.distanceMeters).coerceIn(0.0, 1.0) else 1.0
     val liveMpm = liveSpeedKmh * 1000.0 / 60.0
-    val effMpm = if (liveSpeedKmh >= 4.0) (0.65 * liveMpm + 0.35 * avatarMpm) else avatarMpm
-    val etaMin = ((remainingMeters / effMpm).roundToInt()).coerceAtLeast(1)
+    val etaMin = if (liveSpeedKmh >= 6.0 && route.etaSeconds > 1.0) {
+        val avgMpm = (route.distanceMeters / (route.etaSeconds / 60.0)).coerceAtLeast(60.0)
+        val effMpm = 0.55 * liveMpm + 0.45 * avgMpm
+        (remainingMeters / effMpm).roundToInt().coerceAtLeast(1)
+    } else {
+        (baseEtaMin * fracRem).roundToInt().coerceAtLeast(1)
+    }
     val arrivalTime = java.text.SimpleDateFormat("HH:mm", Locale.US).format(
         java.util.Date(System.currentTimeMillis() + etaMin * 60_000L),
     )
     val overLimit = speedLimitKmh != null && liveSpeedKmh > speedLimitKmh + 2.0
+    val altRoute = route.alternateRoute
 
     Surface(
         modifier = modifier.fillMaxWidth(),
@@ -935,7 +1176,6 @@ internal fun ActiveNavigationCard(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                // Live speedometer badge (real GPS or simulated)
                 Surface(
                     shape = RoundedCornerShape(14.dp),
                     color = if (overLimit) Color(0xFFDC2626) else accent,
@@ -969,21 +1209,20 @@ internal fun ActiveNavigationCard(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
+                    val sigText = if (route.signalCount > 0) "  ${route.signalCount} sig" else ""
                     Text(
                         text = tr(
-                            "$distText  Arrive $arrivalTime",
+                            "$distText  Arrive $arrivalTime$sigText",
                             "$distText  ដល់ $arrivalTime",
                             "$distText  $arrivalTime 到达",
                         ),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
-                Surface(
-                    shape = RoundedCornerShape(50),
-                    color = colors.localBg,
-                ) {
+                Surface(shape = RoundedCornerShape(50), color = colors.localBg) {
                     Text(
                         text = "${etaMin}m",
                         style = MaterialTheme.typography.titleSmall,
@@ -991,6 +1230,36 @@ internal fun ActiveNavigationCard(
                         color = accent,
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
                     )
+                }
+            }
+            if (altRoute != null) {
+                val deltaMin = (altRoute.etaMinutes(selectedAvatar) - baseEtaMin)
+                val deltaStr = if (deltaMin > 0) "+${deltaMin} min" else if (deltaMin < 0) "${deltaMin} min" else tr("Same time", "ពេលស្មើ", "耗时相同")
+                Surface(
+                    onClick = onSelectAlternate,
+                    shape = RoundedCornerShape(10.dp),
+                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f),
+                    border = BorderStroke(1.dp, colors.border),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Icon(Icons.Rounded.Route, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(16.dp))
+                        Text(
+                            text = tr(
+                                "Alternate route  $deltaStr  ${DistanceFormatter.formatKm(altRoute.distanceMeters / 1000.0)}",
+                                "ផ្លូវជំនួស  $deltaStr",
+                                "备选路线  $deltaStr",
+                            ),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                 }
             }
             Row(
@@ -1040,24 +1309,40 @@ internal fun MapSettingsSheet(
     showStreetSigns: Boolean,
     showDrivingSigns: Boolean,
     voiceEnabled: Boolean,
+    avoidDirtRoads: Boolean,
+    homePlace: SavedHomePlace?,
     graphicsQuality: MapGraphicsQuality,
     slopedBridges3d: Boolean,
     bridgeHeight: MapBridgeHeight,
     showParkTrees: Boolean,
     showShadows: Boolean,
     showAtmosphere: Boolean,
+    timeOfDay: MapTimeOfDay,
+    weatherMode: MapWeatherMode,
+    showCityLights: Boolean,
+    showClouds: Boolean,
+    showSandAndDetails: Boolean,
     onSelectCameraMode: (FeaturedCameraMode) -> Unit,
     onSelectMapStyleMode: (FeaturedMapStyleMode) -> Unit,
     onSelectAvatar: (TravelAvatar) -> Unit,
     onToggleStreetSigns: (Boolean) -> Unit,
     onToggleDrivingSigns: (Boolean) -> Unit,
     onToggleVoice: (Boolean) -> Unit,
+    onToggleAvoidDirtRoads: (Boolean) -> Unit,
+    onPickHomeOnMap: () -> Unit,
+    onSetHomeToGps: () -> Unit,
+    onClearHome: () -> Unit,
     onSelectGraphicsQuality: (MapGraphicsQuality) -> Unit,
     onToggleSlopedBridges3d: (Boolean) -> Unit,
     onSelectBridgeHeight: (MapBridgeHeight) -> Unit,
     onToggleParkTrees: (Boolean) -> Unit,
     onToggleShadows: (Boolean) -> Unit,
     onToggleAtmosphere: (Boolean) -> Unit,
+    onSelectTimeOfDay: (MapTimeOfDay) -> Unit,
+    onSelectWeatherMode: (MapWeatherMode) -> Unit,
+    onToggleCityLights: (Boolean) -> Unit,
+    onToggleClouds: (Boolean) -> Unit,
+    onToggleSandAndDetails: (Boolean) -> Unit,
     onDismiss: () -> Unit,
 ) {
     val colors = TravelAppTheme.colors
@@ -1146,11 +1431,31 @@ internal fun MapSettingsSheet(
                 }
             }
 
-            Text(
-                text = tr("Graphics", "ក្រាហ្វិក", "画质"),
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Text(
+                    text = tr("Graphics", "ក្រាហ្វិក", "画质"),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                if (graphicsQuality == MapGraphicsQuality.CUSTOM) {
+                    Surface(
+                        shape = RoundedCornerShape(8.dp),
+                        color = primaryColor.copy(alpha = 0.14f),
+                    ) {
+                        Text(
+                            text = tr("Custom", "ផ្ទាល់ខ្លួន", "自定义"),
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = primaryColor,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                        )
+                    }
+                }
+            }
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf(
                     MapGraphicsQuality.LOW to tr("Low", "ទាប", "低"),
@@ -1178,7 +1483,7 @@ internal fun MapSettingsSheet(
                 }
             }
             SettingsToggleRow(
-                label = tr("Sloped 3D Bridges", "ស្ពាន 3D ជម្រាល", "立体斜坡桥梁"),
+                label = tr("3D Raised Bridges (Beta)", "ស្ពាន 3D ខ្ពស់ (សាកល្បង)", "立体抬高桥梁（测试）"),
                 checked = slopedBridges3d,
                 onCheckedChange = onToggleSlopedBridges3d,
             )
@@ -1232,6 +1537,77 @@ internal fun MapSettingsSheet(
             )
 
             Text(
+                text = tr("Time of Day", "ពេលវេលា", "时间光线"),
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                MapTimeOfDay.entries.forEach { mode ->
+                    val active = timeOfDay == mode
+                    Surface(
+                        onClick = { onSelectTimeOfDay(mode) },
+                        shape = RoundedCornerShape(10.dp),
+                        color = if (active) primaryColor else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
+                        border = BorderStroke(1.dp, if (active) primaryColor else colors.border),
+                        modifier = Modifier.weight(1f).heightIn(min = 36.dp),
+                    ) {
+                        Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 4.dp)) {
+                            Text(
+                                text = tr(mode.labelEn, mode.labelKm, mode.labelZh),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = if (active) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                }
+            }
+
+            Text(
+                text = tr("Weather", "អាកាសធាតុ", "天气效果"),
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                MapWeatherMode.entries.forEach { mode ->
+                    val active = weatherMode == mode
+                    Surface(
+                        onClick = { onSelectWeatherMode(mode) },
+                        shape = RoundedCornerShape(10.dp),
+                        color = if (active) primaryColor else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
+                        border = BorderStroke(1.dp, if (active) primaryColor else colors.border),
+                        modifier = Modifier.weight(1f).heightIn(min = 36.dp),
+                    ) {
+                        Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 4.dp)) {
+                            Text(
+                                text = tr(mode.labelEn, mode.labelKm, mode.labelZh),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = if (active) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                }
+            }
+            SettingsToggleRow(
+                label = tr("Night City Lights", "ភ្លើងទីក្រុងពេលយប់", "夜间城市灯光"),
+                checked = showCityLights,
+                onCheckedChange = onToggleCityLights,
+            )
+            SettingsToggleRow(
+                label = tr("Clouds & Sky FX", "ពពក និងផ្ទៃមេឃ", "云层与天气"),
+                checked = showClouds,
+                onCheckedChange = onToggleClouds,
+            )
+            SettingsToggleRow(
+                label = tr("Sand, Parks & Ground Color", "ខ្សាច់ សួន និងពណ៌ដី", "沙滩、公园与地面色"),
+                checked = showSandAndDetails,
+                onCheckedChange = onToggleSandAndDetails,
+            )
+
+            Text(
                 text = tr("Vehicle Avatar", "យានជំនិះ", "出行图标"),
                 style = MaterialTheme.typography.labelLarge,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -1249,13 +1625,69 @@ internal fun MapSettingsSheet(
                 onCheckedChange = onToggleDrivingSigns,
             )
             SettingsToggleRow(
-                label = tr("Voice Navigation (English)", "សំឡេងនាំផ្លូវ", "语音导航"),
+                label = tr("Voice Navigation", "សំឡេងនាំផ្លូវ", "语音导航"),
                 checked = voiceEnabled,
                 onCheckedChange = onToggleVoice,
             )
+            SettingsToggleRow(
+                label = tr("Avoid Dirt Roads", "ជៀសវាងផ្លូវដី", "避开土路"),
+                checked = avoidDirtRoads,
+                onCheckedChange = onToggleAvoidDirtRoads,
+            )
 
             Text(
-                text = tr("Long-press anywhere on map to pin My House", "ចុចសង្កត់លើផែនទីដើម្បីរក្សាទុកផ្ទះ", "长按地图可设置我的家"),
+                text = tr("My Home Place", "ទីតាំងផ្ទះខ្ញុំ", "我的家"),
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(
+                    onClick = { onPickHomeOnMap(); onDismiss() },
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.weight(1f).heightIn(min = 38.dp),
+                ) {
+                    Icon(Icons.Rounded.Place, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Text(text = tr("Pick on Map", "ជ្រើសលើផែនទី", "地图选点"), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 4.dp))
+                }
+                OutlinedButton(
+                    onClick = { onSetHomeToGps(); onDismiss() },
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.weight(1f).heightIn(min = 38.dp),
+                ) {
+                    Icon(Icons.Rounded.MyLocation, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Text(text = tr("Use GPS", "ប្រើ GPS", "用当前位置"), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 4.dp))
+                }
+            }
+            if (homePlace != null) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Text(
+                        text = "${homePlace.label}  ${String.format(Locale.US, "%.4f, %.4f", homePlace.lat, homePlace.lng)}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Surface(
+                        onClick = onClearHome,
+                        shape = RoundedCornerShape(8.dp),
+                        color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.7f),
+                    ) {
+                        Text(
+                            text = tr("Clear", "លុប", "清除"),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onErrorContainer,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                        )
+                    }
+                }
+            }
+            Text(
+                text = tr("Long-press anywhere on map to drop a pin & navigate", "ចុចសង្កត់លើផែនទីដើម្បីដាក់ម្ជុល និងនាំផ្លូវ", "长按地图任意位置即可放置图钉并导航"),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -1292,6 +1724,10 @@ internal fun FeaturedSearchSheet(
     query: String,
     onQueryChange: (String) -> Unit,
     results: List<MapSearchResult>,
+    routeOriginOverride: RouteOriginOverride?,
+    homePlace: SavedHomePlace?,
+    onSetOriginOverride: (RouteOriginOverride?) -> Unit,
+    onSearchExternalMaps: (String) -> Unit,
     onSelect: (MapSearchResult) -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -1307,14 +1743,67 @@ internal fun FeaturedSearchSheet(
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp)
                 .padding(bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
+            // Origin selector pill (From My Location / My House / Pinned spot)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = tr("From", "ចេញពី", "起点"),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Surface(
+                    onClick = { onSetOriginOverride(null) },
+                    shape = RoundedCornerShape(50),
+                    color = if (routeOriginOverride == null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
+                ) {
+                    Text(
+                        text = tr("My Location", "ទីតាំងខ្ញុំ", "我的位置"),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (routeOriginOverride == null) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                        maxLines = 1,
+                    )
+                }
+                homePlace?.let { h ->
+                    val isHomeStart = routeOriginOverride?.label == h.label
+                    Surface(
+                        onClick = { onSetOriginOverride(RouteOriginOverride(h.label, RoutePoint(h.lat, h.lng))) },
+                        shape = RoundedCornerShape(50),
+                        color = if (isHomeStart) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.surfaceVariant,
+                    ) {
+                        Text(
+                            text = h.label,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (isHomeStart) MaterialTheme.colorScheme.onSecondary else MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                            maxLines = 1,
+                        )
+                    }
+                }
+                if (routeOriginOverride != null && routeOriginOverride.label != homePlace?.label) {
+                    Surface(shape = RoundedCornerShape(50), color = MaterialTheme.colorScheme.secondary) {
+                        Text(
+                            text = routeOriginOverride.label,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSecondary,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+            }
             OutlinedTextField(
                 value = query,
                 onValueChange = onQueryChange,
                 placeholder = {
                     Text(
-                        text = tr("Search My House, places, buildings", "ស្វែងរកផ្ទះ ទីតាំង អគារ", "搜索我的家、景点、建筑"),
+                        text = tr("Search place, street, Home, or lat, lng", "ស្វែងរកទីតាំង ផ្លូវ ផ្ទះ ឬកូអរដោនេ", "搜索地点、街道、家或坐标"),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -1372,10 +1861,12 @@ internal fun FeaturedSearchSheet(
                                         "home" -> Icons.Rounded.Home
                                         "building" -> Icons.Rounded.Apartment
                                         "spot" -> Icons.Rounded.LocationCity
+                                        "street" -> Icons.Rounded.Route
+                                        "pin" -> Icons.Rounded.Place
                                         else -> Icons.Rounded.LocationOn
                                     },
                                     contentDescription = null,
-                                    tint = if (item.kind == "home") MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.primary,
+                                    tint = if (item.kind == "home" || item.kind == "pin") MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.primary,
                                     modifier = Modifier.size(20.dp),
                                 )
                                 Column(modifier = Modifier.weight(1f)) {
@@ -1394,6 +1885,33 @@ internal fun FeaturedSearchSheet(
                                         maxLines = 1,
                                     )
                                 }
+                            }
+                        }
+                    }
+                }
+                if (query.trim().length >= 2) {
+                    item(key = "external_maps", contentType = "external") {
+                        Surface(
+                            onClick = { onSearchExternalMaps(query.trim()) },
+                            shape = RoundedCornerShape(14.dp),
+                            color = colors.localBg,
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                Icon(Icons.Rounded.Directions, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
+                                Text(
+                                    text = tr("Search \"${query.trim()}\" in Google Maps", "ស្វែងរកក្នុង Google Maps", "在 Google Maps 中搜索"),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = FontWeight.Medium,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
                             }
                         }
                     }

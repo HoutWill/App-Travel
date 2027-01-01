@@ -27,6 +27,9 @@ data class FeaturedArea3DRoute(
 )
 
 @Serializable
+data object PhnomKulenTerrainRoute
+
+@Serializable
 data object SavedRoute
 
 @Serializable

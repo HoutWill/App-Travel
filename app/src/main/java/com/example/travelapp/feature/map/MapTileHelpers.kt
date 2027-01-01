@@ -35,7 +35,8 @@ import kotlin.math.sin
 import kotlin.math.sqrt
 
 internal const val LABEL_ZOOM_THRESHOLD = 9.3
-private const val FRESH_FIX_MAX_AGE_MS = 120_000L
+private const val FRESH_FIX_MAX_AGE_MS = 25_000L
+private const val TWO_MINUTES_MS = 120_000L
 
 internal enum class MapLayerType(
     val label: String,
@@ -233,6 +234,30 @@ internal fun hasLocationPermission(context: Context): Boolean {
     return hasFine || hasCoarse
 }
 
+/** Standard Android accuracy+recency filter so blurry cell-tower fixes never overwrite crisp GPS fixes. */
+internal fun isBetterLocation(candidate: Location, currentBest: Location?): Boolean {
+    if (currentBest == null) return true
+    val timeDelta = candidate.time - currentBest.time
+    val isSignificantlyNewer = timeDelta > TWO_MINUTES_MS
+    val isSignificantlyOlder = timeDelta < -TWO_MINUTES_MS
+    if (isSignificantlyNewer) return true
+    if (isSignificantlyOlder) return false
+
+    val isNewer = timeDelta > 0L
+    val accDelta = (candidate.accuracy - currentBest.accuracy).toInt()
+    val isMoreAccurate = accDelta < 0
+    val isLessAccurate = accDelta > 0
+    val isSignificantlyLessAccurate = accDelta > 35
+    val isFromSameProvider = candidate.provider == currentBest.provider
+
+    return when {
+        isMoreAccurate -> true
+        isNewer && !isLessAccurate -> true
+        isNewer && !isSignificantlyLessAccurate && isFromSameProvider -> true
+        else -> false
+    }
+}
+
 @SuppressLint("MissingPermission")
 internal fun readLastKnownLocation(context: Context): Location? {
     if (!hasLocationPermission(context)) return null
@@ -245,7 +270,7 @@ internal fun readLastKnownLocation(context: Context): Location? {
     var best: Location? = null
     for (p in providers) {
         val loc = runCatching { lm.getLastKnownLocation(p) }.getOrNull() ?: continue
-        if (best == null || loc.time > best.time || (loc.time == best.time && loc.accuracy < best.accuracy)) {
+        if (isBetterLocation(loc, best)) {
             best = loc
         }
     }
@@ -253,7 +278,7 @@ internal fun readLastKnownLocation(context: Context): Location? {
 }
 
 /**
- * Returns a fresh GPS/network fix via LocationManagerCompat.getCurrentLocation when lastKnown is missing or stale.
+ * Returns a fresh GPS/network fix via LocationManagerCompat.getCurrentLocation when lastKnown is missing, stale, or blurry.
  */
 @SuppressLint("MissingPermission")
 internal fun fetchFreshLocation(
@@ -267,7 +292,10 @@ internal fun fetchFreshLocation(
     }
     val cached = readLastKnownLocation(context)
     val now = System.currentTimeMillis()
-    if (cached != null && (now - cached.time) <= FRESH_FIX_MAX_AGE_MS) {
+    val sharpAndFresh = cached != null &&
+        (now - cached.time) <= FRESH_FIX_MAX_AGE_MS &&
+        (!cached.hasAccuracy() || cached.accuracy <= 35f)
+    if (sharpAndFresh) {
         onResult(GeoPoint(cached.latitude, cached.longitude))
         return
     }
@@ -298,11 +326,14 @@ internal fun fetchFreshLocation(
             cancellationSignal,
             ContextCompat.getMainExecutor(context),
         ) { fresh ->
+            if (cancellationSignal.isCanceled) return@getCurrentLocation
             val target = fresh ?: cached
             onResult(target?.let { GeoPoint(it.latitude, it.longitude) })
         }
     }.onFailure {
-        onResult(cached?.let { GeoPoint(it.latitude, it.longitude) })
+        if (!cancellationSignal.isCanceled) {
+            onResult(cached?.let { GeoPoint(it.latitude, it.longitude) })
+        }
     }
 }
 

@@ -65,7 +65,7 @@ internal fun createVehicle3DGeoJson(
     lng: Double,
     bearingDeg: Float,
     avatar: TravelAvatar,
-    scale: Double = 2.6,
+    scale: Double = 1.25,
 ): String {
     val rad = Math.toRadians(bearingDeg.toDouble())
     val sinB = sin(rad)

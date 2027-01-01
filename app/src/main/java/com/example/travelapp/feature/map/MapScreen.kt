@@ -421,7 +421,15 @@ fun MapScreen(
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
                 Lifecycle.Event.ON_RESUME -> mapView.onResume()
-                Lifecycle.Event.ON_PAUSE -> mapView.onPause()
+                Lifecycle.Event.ON_PAUSE -> {
+                    activeLocationCancel?.cancel()
+                    isLocating = false
+                    mapView.onPause()
+                }
+                Lifecycle.Event.ON_STOP -> {
+                    activeLocationCancel?.cancel()
+                    isLocating = false
+                }
                 else -> Unit
             }
         }

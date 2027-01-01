@@ -289,7 +289,7 @@ fun PlaceDetailScreen(
                                         )
                                     }
                                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        if (onOpen3DMap != null && FeaturedAreaRegistry.supports3D(place.latitude, place.longitude)) {
+                                        if (onOpen3DMap != null && (place.id == 5L || FeaturedAreaRegistry.supports3D(place.latitude, place.longitude))) {
                                             OverlayIconButton(
                                                 onClick = { onOpen3DMap(place) },
                                                 contentDescription = tr("View in 3D", "មើល 3D", "3D 查看"),

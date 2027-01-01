@@ -23,7 +23,9 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileOutputStream
+import java.util.Locale
 import javax.inject.Inject
+import kotlin.math.abs
 
 data class SelectedBuildingInfo(
     val bid: String,
@@ -36,6 +38,25 @@ data class SelectedBuildingInfo(
     val lng: Double,
     val highlightGeoJson: String,
     val matchedPlaceId: Long? = null,
+)
+
+data class DroppedPinInfo(
+    val lat: Double,
+    val lng: Double,
+    val label: String,
+    val isOutsideCity: Boolean = false,
+)
+
+data class SavedHomePlace(
+    val lat: Double,
+    val lng: Double,
+    val label: String,
+    val areaId: String?,
+)
+
+data class RouteOriginOverride(
+    val label: String,
+    val point: RoutePoint,
 )
 
 data class MapSearchResult(
@@ -57,23 +78,37 @@ data class FeaturedArea3DUiState(
     val places: List<Place> = emptyList(),
     val selectedPlaceId: Long? = null,
     val selectedBuilding: SelectedBuildingInfo? = null,
+    val droppedPin: DroppedPinInfo? = null,
     val activeRoute: ActiveRoadRoute? = null,
     val selectedAvatar: TravelAvatar = TravelAvatar.MOTOR,
     val userLocation: RoutePoint? = null,
+    val userDisplayLocation: RoutePoint? = null,
+    val userAccuracyMeters: Float = 0f,
     val userBearingDeg: Float = 0f,
     val liveSpeedKmh: Double = 0.0,
     val activeSpeedLimitKmh: Int? = null,
+    val lastSnappedSegIndex: Int = 0,
+    val lastSnappedT: Double = 0.0,
     val isSimulating: Boolean = false,
     val showStreetSigns: Boolean = true,
     val showDrivingSigns: Boolean = true,
     val voiceEnabled: Boolean = true,
+    val avoidDirtRoads: Boolean = true,
     val graphicsQuality: MapGraphicsQuality = MapGraphicsQuality.HIGH,
-    val slopedBridges3d: Boolean = true,
+    val slopedBridges3d: Boolean = false,
     val bridgeHeight: MapBridgeHeight = MapBridgeHeight.REAL,
     val showParkTrees: Boolean = true,
     val showShadows: Boolean = true,
     val showAtmosphere: Boolean = true,
-    val homeLocation: RoutePoint? = null,
+    val timeOfDay: MapTimeOfDay = MapTimeOfDay.AUTO,
+    val weatherMode: MapWeatherMode = MapWeatherMode.AUTO,
+    val liveWeather: EffectiveWeather? = null,
+    val showCityLights: Boolean = true,
+    val showClouds: Boolean = true,
+    val showSandAndDetails: Boolean = true,
+    val homePlace: SavedHomePlace? = null,
+    val isPickingHomeOnMap: Boolean = false,
+    val routeOriginOverride: RouteOriginOverride? = null,
     val followUser: Boolean = false,
     val cameraMode: FeaturedCameraMode = FeaturedCameraMode.VIEW_3D,
     val mapStyleMode: FeaturedMapStyleMode = FeaturedMapStyleMode.VECTOR,
@@ -83,6 +118,9 @@ data class FeaturedArea3DUiState(
     val initialLat: Double? = null,
     val initialLng: Double? = null,
 ) {
+    val homeLocation: RoutePoint?
+        get() = homePlace?.let { RoutePoint(it.lat, it.lng) }
+
     val is3DEnabled: Boolean
         get() = cameraMode != FeaturedCameraMode.VIEW_2D
 
@@ -97,23 +135,37 @@ private data class FeaturedLocalControls(
     val geoData: FeaturedAreaGeoData? = null,
     val selectedPlaceId: Long? = null,
     val selectedBuilding: SelectedBuildingInfo? = null,
+    val droppedPin: DroppedPinInfo? = null,
     val activeRoute: ActiveRoadRoute? = null,
     val selectedAvatar: TravelAvatar = TravelAvatar.MOTOR,
     val userLocation: RoutePoint? = null,
+    val userDisplayLocation: RoutePoint? = null,
+    val userAccuracyMeters: Float = 0f,
     val userBearingDeg: Float = 0f,
     val liveSpeedKmh: Double = 0.0,
     val activeSpeedLimitKmh: Int? = null,
+    val lastSnappedSegIndex: Int = 0,
+    val lastSnappedT: Double = 0.0,
     val isSimulating: Boolean = false,
     val showStreetSigns: Boolean = true,
     val showDrivingSigns: Boolean = true,
     val voiceEnabled: Boolean = true,
+    val avoidDirtRoads: Boolean = true,
     val graphicsQuality: MapGraphicsQuality = MapGraphicsQuality.HIGH,
-    val slopedBridges3d: Boolean = true,
+    val slopedBridges3d: Boolean = false,
     val bridgeHeight: MapBridgeHeight = MapBridgeHeight.REAL,
     val showParkTrees: Boolean = true,
     val showShadows: Boolean = true,
     val showAtmosphere: Boolean = true,
-    val homeLocation: RoutePoint? = null,
+    val timeOfDay: MapTimeOfDay = MapTimeOfDay.AUTO,
+    val weatherMode: MapWeatherMode = MapWeatherMode.AUTO,
+    val liveWeather: EffectiveWeather? = null,
+    val showCityLights: Boolean = true,
+    val showClouds: Boolean = true,
+    val showSandAndDetails: Boolean = true,
+    val homePlace: SavedHomePlace? = null,
+    val isPickingHomeOnMap: Boolean = false,
+    val routeOriginOverride: RouteOriginOverride? = null,
     val followUser: Boolean = false,
     val cameraMode: FeaturedCameraMode = FeaturedCameraMode.VIEW_3D,
     val mapStyleMode: FeaturedMapStyleMode = FeaturedMapStyleMode.VECTOR,
@@ -134,8 +186,9 @@ class FeaturedArea3DViewModel @Inject constructor(
     private val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
     private val routeArgs = runCatching { savedStateHandle.toRoute<FeaturedArea3DRoute>() }.getOrNull()
 
-    // Synchronously read cached GPS so frame 1 opens in the user's ACTUAL city!
-    private val cachedGps = readLastKnownLocation(context)?.let { RoutePoint(it.latitude, it.longitude) }
+    private val lastLoc = readLastKnownLocation(context)
+    private val cachedGps = lastLoc?.let { RoutePoint(it.latitude, it.longitude) }
+    private val cachedAcc = lastLoc?.takeIf { it.hasAccuracy() }?.accuracy ?: 0f
     private val startingAreaId = routeArgs?.areaId
         ?: run {
             val lat = routeArgs?.initialLat
@@ -145,32 +198,46 @@ class FeaturedArea3DViewModel @Inject constructor(
         ?: cachedGps?.let { FeaturedAreaRegistry.areaFor(it.lat, it.lng) }
         ?: DEFAULT_AREA_ID
 
-    private val controls = MutableStateFlow(
-        FeaturedLocalControls(
-            activeAreaId = startingAreaId,
-            selectedPlaceId = routeArgs?.initialPlaceId,
-            userLocation = cachedGps,
-            homeLocation = loadSavedHome(startingAreaId),
-            showStreetSigns = prefs.getBoolean("show_street_signs", true),
-            showDrivingSigns = prefs.getBoolean("show_driving_signs", true),
-            voiceEnabled = prefs.getBoolean("voice_enabled", true),
-            graphicsQuality = runCatching {
-                MapGraphicsQuality.valueOf(prefs.getString("graphics_quality", MapGraphicsQuality.HIGH.name)!!)
-            }.getOrDefault(MapGraphicsQuality.HIGH),
-            slopedBridges3d = prefs.getBoolean("sloped_bridges_3d", true),
-            bridgeHeight = runCatching {
-                MapBridgeHeight.valueOf(prefs.getString("bridge_height", MapBridgeHeight.REAL.name)!!)
-            }.getOrDefault(MapBridgeHeight.REAL),
-            showParkTrees = prefs.getBoolean("show_park_trees", true),
-            showShadows = prefs.getBoolean("show_shadows", true),
-            showAtmosphere = prefs.getBoolean("show_atmosphere", true),
-            mapStyleMode = runCatching {
-                FeaturedMapStyleMode.valueOf(prefs.getString("map_style_mode", FeaturedMapStyleMode.VECTOR.name)!!)
-            }.getOrDefault(FeaturedMapStyleMode.VECTOR),
-        ),
+    private val initialControls = FeaturedLocalControls(
+        activeAreaId = startingAreaId,
+        selectedPlaceId = routeArgs?.initialPlaceId,
+        userLocation = cachedGps,
+        userDisplayLocation = cachedGps,
+        userAccuracyMeters = cachedAcc,
+        homePlace = loadSavedHomeGlobal(startingAreaId),
+        showStreetSigns = prefs.getBoolean("show_street_signs", true),
+        showDrivingSigns = prefs.getBoolean("show_driving_signs", true),
+        voiceEnabled = prefs.getBoolean("voice_enabled", true),
+        avoidDirtRoads = prefs.getBoolean("avoid_dirt_roads", true),
+        graphicsQuality = runCatching {
+            MapGraphicsQuality.valueOf(prefs.getString("graphics_quality", null) ?: MapGraphicsQuality.HIGH.name)
+        }.getOrDefault(MapGraphicsQuality.HIGH),
+        slopedBridges3d = prefs.getBoolean("sloped_bridges_3d_beta", false),
+        bridgeHeight = runCatching {
+            MapBridgeHeight.valueOf(prefs.getString("bridge_height", null) ?: MapBridgeHeight.REAL.name)
+        }.getOrDefault(MapBridgeHeight.REAL),
+        showParkTrees = prefs.getBoolean("show_park_trees", true),
+        showShadows = prefs.getBoolean("show_shadows", true),
+        showAtmosphere = prefs.getBoolean("show_atmosphere", true),
+        timeOfDay = runCatching {
+            MapTimeOfDay.valueOf(prefs.getString("time_of_day", null) ?: MapTimeOfDay.AUTO.name)
+        }.getOrDefault(MapTimeOfDay.AUTO),
+        weatherMode = runCatching {
+            MapWeatherMode.valueOf(prefs.getString("weather_mode", null) ?: MapWeatherMode.AUTO.name)
+        }.getOrDefault(MapWeatherMode.AUTO),
+        showCityLights = prefs.getBoolean("show_city_lights", true),
+        showClouds = prefs.getBoolean("show_clouds", true),
+        showSandAndDetails = prefs.getBoolean("show_sand_details", true),
+        mapStyleMode = runCatching {
+            FeaturedMapStyleMode.valueOf(prefs.getString("map_style_mode", null) ?: FeaturedMapStyleMode.VECTOR.name)
+        }.getOrDefault(FeaturedMapStyleMode.VECTOR),
     )
 
+    private val controls = MutableStateFlow(initialControls)
+
     private var offRouteSinceMs: Long = 0L
+    private var lastGpsFixMs: Long = 0L
+    private var pendingNavigateHomeAfterSwitch: Boolean = false
 
     val uiState: StateFlow<FeaturedArea3DUiState> = combine(
         getPlacesUseCase.observeAll(),
@@ -195,23 +262,37 @@ class FeaturedArea3DViewModel @Inject constructor(
             places = areaPlaces,
             selectedPlaceId = local.selectedPlaceId,
             selectedBuilding = local.selectedBuilding,
+            droppedPin = local.droppedPin,
             activeRoute = local.activeRoute,
             selectedAvatar = local.selectedAvatar,
             userLocation = local.userLocation,
+            userDisplayLocation = local.userDisplayLocation,
+            userAccuracyMeters = local.userAccuracyMeters,
             userBearingDeg = local.userBearingDeg,
             liveSpeedKmh = local.liveSpeedKmh,
             activeSpeedLimitKmh = local.activeSpeedLimitKmh,
+            lastSnappedSegIndex = local.lastSnappedSegIndex,
+            lastSnappedT = local.lastSnappedT,
             isSimulating = local.isSimulating,
             showStreetSigns = local.showStreetSigns,
             showDrivingSigns = local.showDrivingSigns,
             voiceEnabled = local.voiceEnabled,
+            avoidDirtRoads = local.avoidDirtRoads,
             graphicsQuality = local.graphicsQuality,
             slopedBridges3d = local.slopedBridges3d,
             bridgeHeight = local.bridgeHeight,
             showParkTrees = local.showParkTrees,
             showShadows = local.showShadows,
             showAtmosphere = local.showAtmosphere,
-            homeLocation = local.homeLocation,
+            timeOfDay = local.timeOfDay,
+            weatherMode = local.weatherMode,
+            liveWeather = local.liveWeather,
+            showCityLights = local.showCityLights,
+            showClouds = local.showClouds,
+            showSandAndDetails = local.showSandAndDetails,
+            homePlace = local.homePlace,
+            isPickingHomeOnMap = local.isPickingHomeOnMap,
+            routeOriginOverride = local.routeOriginOverride,
             followUser = local.followUser,
             cameraMode = local.cameraMode,
             mapStyleMode = local.mapStyleMode,
@@ -227,7 +308,25 @@ class FeaturedArea3DViewModel @Inject constructor(
         initialValue = FeaturedArea3DUiState(
             activeAreaId = startingAreaId,
             userLocation = cachedGps,
-            homeLocation = loadSavedHome(startingAreaId),
+            userDisplayLocation = cachedGps,
+            userAccuracyMeters = cachedAcc,
+            homePlace = initialControls.homePlace,
+            showStreetSigns = initialControls.showStreetSigns,
+            showDrivingSigns = initialControls.showDrivingSigns,
+            voiceEnabled = initialControls.voiceEnabled,
+            avoidDirtRoads = initialControls.avoidDirtRoads,
+            graphicsQuality = initialControls.graphicsQuality,
+            slopedBridges3d = initialControls.slopedBridges3d,
+            bridgeHeight = initialControls.bridgeHeight,
+            showParkTrees = initialControls.showParkTrees,
+            showShadows = initialControls.showShadows,
+            showAtmosphere = initialControls.showAtmosphere,
+            timeOfDay = initialControls.timeOfDay,
+            weatherMode = initialControls.weatherMode,
+            showCityLights = initialControls.showCityLights,
+            showClouds = initialControls.showClouds,
+            showSandAndDetails = initialControls.showSandAndDetails,
+            mapStyleMode = initialControls.mapStyleMode,
         ),
     )
 
@@ -235,23 +334,40 @@ class FeaturedArea3DViewModel @Inject constructor(
         loadArea(startingAreaId)
     }
 
-    private fun loadSavedHome(areaId: String): RoutePoint? {
-        val raw = prefs.getString("home_$areaId", null) ?: return null
-        val parts = raw.split(',')
-        val lat = parts.getOrNull(0)?.toDoubleOrNull() ?: return null
-        val lng = parts.getOrNull(1)?.toDoubleOrNull() ?: return null
-        return RoutePoint(lat, lng)
+    private fun loadSavedHomeGlobal(fallbackAreaId: String): SavedHomePlace? {
+        val raw = prefs.getString("home_global", null)
+        if (!raw.isNullOrBlank()) {
+            val parts = raw.split('|')
+            val lat = parts.getOrNull(0)?.toDoubleOrNull()
+            val lng = parts.getOrNull(1)?.toDoubleOrNull()
+            if (lat != null && lng != null) {
+                val label = parts.getOrNull(2).orEmpty().ifBlank { "My House" }
+                val area = parts.getOrNull(3)?.takeIf { it.isNotBlank() } ?: FeaturedAreaRegistry.areaFor(lat, lng)
+                return SavedHomePlace(lat, lng, label, area)
+            }
+        }
+        // Migrate legacy per-city home pin seamlessly
+        for (aid in listOf(fallbackAreaId, "phnom_penh", "siem_reap")) {
+            val leg = prefs.getString("home_$aid", null) ?: continue
+            val parts = leg.split(',')
+            val lat = parts.getOrNull(0)?.toDoubleOrNull() ?: continue
+            val lng = parts.getOrNull(1)?.toDoubleOrNull() ?: continue
+            return SavedHomePlace(lat, lng, "My House", aid)
+        }
+        return null
     }
 
-    private fun saveHome(areaId: String, lat: Double, lng: Double) {
-        prefs.edit().putString("home_$areaId", "$lat,$lng").apply()
+    private fun saveHomeGlobal(place: SavedHomePlace) {
+        val safeLabel = place.label.replace('|', ' ').trim().ifBlank { "My House" }
+        prefs.edit()
+            .putString("home_global", "${place.lat}|${place.lng}|$safeLabel|${place.areaId.orEmpty()}")
+            .apply()
     }
 
     private fun ensureMbtilesFile(areaId: String): File {
         val outDir = File(context.filesDir, "maps").apply { mkdirs() }
         val outFile = File(outDir, "${areaId}_v$MBTILES_VERSION.mbtiles")
         if (!outFile.exists() || outFile.length() == 0L) {
-            // Remove older versions for this city to save device storage
             outDir.listFiles()?.forEach { f ->
                 if (f.name.startsWith("${areaId}_v") && f.name != outFile.name) {
                     f.delete()
@@ -273,12 +389,19 @@ class FeaturedArea3DViewModel @Inject constructor(
 
     fun onSwitchArea(areaId: String) {
         if (areaId == controls.value.activeAreaId && controls.value.geoData?.manifest?.id == areaId) return
+        offRouteSinceMs = 0L
         controls.value = controls.value.copy(
             activeAreaId = areaId,
             selectedPlaceId = null,
             selectedBuilding = null,
+            droppedPin = null,
             activeRoute = null,
-            homeLocation = loadSavedHome(areaId),
+            isSimulating = false,
+            followUser = false,
+            liveSpeedKmh = 0.0,
+            activeSpeedLimitKmh = null,
+            lastSnappedSegIndex = 0,
+            lastSnappedT = 0.0,
         )
         loadArea(areaId)
     }
@@ -291,26 +414,26 @@ class FeaturedArea3DViewModel @Inject constructor(
                 geoData = cached,
                 errorMessage = null,
             )
+            if (pendingNavigateHomeAfterSwitch) {
+                pendingNavigateHomeAfterSwitch = false
+                controls.value.homePlace?.let { h ->
+                    val fallback = FeaturedAreaRegistry.getArea(areaId)
+                    onStartNavigation(h.lat, h.lng, h.label, fallback?.fallbackStartLat ?: h.lat, fallback?.fallbackStartLng ?: h.lng)
+                }
+            }
             return
         }
         viewModelScope.launch {
             controls.value = controls.value.copy(isLoading = true, errorMessage = null)
-            // Phase 1 (< 150 ms after first copy): show 3D map IMMEDIATELY with tiny metadata + labels + real OSM signs!
             val fastResult = withContext(Dispatchers.IO) {
                 runCatching {
                     val base = "maps/$areaId"
                     val mbtilesFile = ensureMbtilesFile(areaId)
                     val manifestRaw = context.assets.open("$base/manifest.json").bufferedReader().use { it.readText() }
                     val manifest = FeaturedArea3DStyle.json.decodeFromString<FeaturedAreaManifest>(manifestRaw)
-
-                    val labelsRaw = runCatching {
-                        context.assets.open("$base/street_labels.json").bufferedReader().use { it.readText() }
-                    }.getOrDefault("[]")
+                    val labelsRaw = runCatching { context.assets.open("$base/street_labels.json").bufferedReader().use { it.readText() } }.getOrDefault("[]")
                     val labels = FeaturedRoadRouter.parseStreetLabels(labelsRaw)
-
-                    val realSignsRaw = runCatching {
-                        context.assets.open("$base/road_signs.json").bufferedReader().use { it.readText() }
-                    }.getOrDefault("[]")
+                    val realSignsRaw = runCatching { context.assets.open("$base/road_signs.json").bufferedReader().use { it.readText() } }.getOrDefault("[]")
                     val realSigns = FeaturedRoadRouter.parseRealOsmSigns(realSignsRaw)
 
                     FeaturedAreaGeoData(
@@ -327,73 +450,108 @@ class FeaturedArea3DViewModel @Inject constructor(
                 }
             }
             val baseData = fastResult.getOrElse { err ->
-                controls.value = controls.value.copy(
-                    isLoading = false,
-                    errorMessage = err.message ?: "Failed to load map tiles",
-                )
+                controls.value = controls.value.copy(isLoading = false, errorMessage = err.message ?: "Failed to load map tiles")
                 return@launch
             }
             if (controls.value.activeAreaId == areaId) {
-                controls.value = controls.value.copy(
-                    isLoading = false,
-                    geoData = baseData,
-                    errorMessage = null,
-                )
+                controls.value = controls.value.copy(isLoading = false, geoData = baseData, errorMessage = null)
             }
 
-            // Phase 2 (background, zero UI block): load search index + fast binary A* routing graph!
             val enriched = withContext(Dispatchers.IO) {
                 val base = "maps/$areaId"
-                val namedRaw = runCatching {
-                    context.assets.open("$base/search_index.json").bufferedReader().use { it.readText() }
-                }.getOrDefault("[]")
-                val named = runCatching {
-                    FeaturedArea3DStyle.json.decodeFromString<List<NamedBuildingEntry>>(namedRaw)
-                }.getOrDefault(emptyList())
-
-                val router = runCatching {
-                    context.assets.open("$base/routing_graph.bin").use { FeaturedRoadRouter.fromBinaryStream(it) }
-                }.getOrElse {
-                    // Fallback strictly if binary graph is ever missing
-                    runCatching {
-                        val raw = context.assets.open("$base/roads.geojson").bufferedReader().use { r -> r.readText() }
-                        FeaturedRoadRouter.fromGeoJson(raw)
-                    }.getOrDefault(FeaturedRoadRouter.empty())
+                val namedRaw = runCatching { context.assets.open("$base/search_index.json").bufferedReader().use { it.readText() } }.getOrDefault("[]")
+                val named = runCatching { FeaturedArea3DStyle.json.decodeFromString<List<NamedBuildingEntry>>(namedRaw) }.getOrDefault(emptyList())
+                val router = runCatching { context.assets.open("$base/routing_graph.bin").use { FeaturedRoadRouter.fromBinaryStream(it) } }.getOrDefault(FeaturedRoadRouter.empty())
+                val treesRaw = runCatching { context.assets.open("$base/trees_3d.geojson").bufferedReader().use { it.readText() } }.getOrDefault(FeaturedArea3DStyle.EMPTY_FEATURE_COLLECTION)
+                val cityDetailsRaw = runCatching { context.assets.open("$base/city_details.geojson").bufferedReader().use { it.readText() } }.getOrDefault(FeaturedArea3DStyle.EMPTY_FEATURE_COLLECTION)
+                val worldEnvRaw = runCatching { context.assets.open("$base/world_env.json").bufferedReader().use { it.readText() } }.getOrDefault("{}")
+                val worldEnv = WorldEnvironmentEngine.parseWorldEnv(worldEnvRaw, cityDetailsRaw)
+                val curbSignalsJson = if (worldEnv.trafficSignals.isNotEmpty()) {
+                    WorldEnvironmentEngine.buildCurbTrafficSignalsGeoJson(worldEnv.trafficSignals, phase = 0)
+                } else {
+                    baseData.trafficLightsGeoJson
                 }
-
-                val treesRaw = runCatching {
-                    context.assets.open("$base/trees_3d.geojson").bufferedReader().use { it.readText() }
-                }.getOrDefault(FeaturedArea3DStyle.EMPTY_FEATURE_COLLECTION)
-
-                val bridgesBin = runCatching {
-                    context.assets.open("$base/bridges_3d.bin").use { it.readBytes() }
-                }.getOrNull()
+                val bridgesBin = runCatching { context.assets.open("$base/bridges_3d.bin").use { it.readBytes() } }.getOrNull()
 
                 baseData.copy(
                     namedBuildings = named,
                     roadRouter = router,
                     treesGeoJson = treesRaw,
                     bridgesMeshBytes = bridgesBin,
+                    trafficLightsGeoJson = curbSignalsJson,
+                    worldEnv = worldEnv,
                 ).also { FeaturedAreaCache.areas[areaId] = it }
             }
             if (controls.value.activeAreaId == areaId) {
                 controls.value = controls.value.copy(geoData = enriched)
+                if (pendingNavigateHomeAfterSwitch) {
+                    pendingNavigateHomeAfterSwitch = false
+                    controls.value.homePlace?.let { h ->
+                        val fallback = FeaturedAreaRegistry.getArea(areaId)
+                        onStartNavigation(h.lat, h.lng, h.label, fallback?.fallbackStartLat ?: h.lat, fallback?.fallbackStartLng ?: h.lng)
+                    }
+                }
+            }
+            // Optional online live weather check (silent offline fallback to CLEAR)
+            if (controls.value.weatherMode == MapWeatherMode.AUTO && controls.value.liveWeather == null) {
+                val c = enriched.manifest.defaultCenter
+                val fetched = withContext(Dispatchers.IO) { WorldEnvironmentEngine.fetchLiveWeather(c.lat, c.lng) }
+                if (fetched != null) controls.value = controls.value.copy(liveWeather = fetched)
             }
         }
+    }
+
+    /** Finds nearest street name or district label for any dropped pin or Home location. */
+    private fun nearestLabelFor(lat: Double, lng: Double): String {
+        val geo = controls.value.geoData
+        val nearestRoad = geo?.roadSigns
+            ?.asSequence()
+            ?.map { it.name to FeaturedRoadRouter.distanceMeters(lat, lng, it.lat, it.lng) }
+            ?.filter { it.second <= 180.0 }
+            ?.minByOrNull { it.second }
+            ?.first
+        if (!nearestRoad.isNullOrBlank()) return nearestRoad
+        val nearestSpot = geo?.manifest?.spots
+            ?.asSequence()
+            ?.map { it.name to FeaturedRoadRouter.distanceMeters(lat, lng, it.lat, it.lng) }
+            ?.filter { it.second <= 1200.0 }
+            ?.minByOrNull { it.second }
+            ?.first
+        if (!nearestSpot.isNullOrBlank()) return nearestSpot
+        return String.format(Locale.US, "%.4f, %.4f", lat, lng)
     }
 
     fun search(query: String): List<MapSearchResult> {
         val q = query.trim().lowercase()
         val state = uiState.value
-        val results = ArrayList<MapSearchResult>(24)
+        val results = ArrayList<MapSearchResult>(28)
 
-        state.homeLocation?.let { home ->
-            if (q.isEmpty() || "home".contains(q) || "house".contains(q) || "ផ្ទះ".contains(q) || "家".contains(q)) {
+        // Direct coordinate entry (e.g. "11.556, 104.928") lets users navigate anywhere!
+        val coordMatch = Regex("^(-?\\d{1,2}(?:\\.\\d+)?)\\s*[,\\s]\\s*(-?\\d{1,3}(?:\\.\\d+)?)$").find(query.trim())
+        if (coordMatch != null) {
+            val lat = coordMatch.groupValues[1].toDoubleOrNull()
+            val lng = coordMatch.groupValues[2].toDoubleOrNull()
+            if (lat != null && lng != null && lat in -85.0..85.0 && lng in -180.0..180.0) {
+                results.add(
+                    MapSearchResult(
+                        id = "coord_${lat}_$lng",
+                        title = String.format(Locale.US, "%.5f, %.5f", lat, lng),
+                        subtitle = if (FeaturedAreaRegistry.areaFor(lat, lng) != null) "Dropped coordinates" else "Outside offline city (Google Maps)",
+                        lat = lat,
+                        lng = lng,
+                        kind = "pin",
+                    ),
+                )
+            }
+        }
+
+        state.homePlace?.let { home ->
+            if (q.isEmpty() || "home".contains(q) || "house".contains(q) || "my house".contains(q) || "ផ្ទះ".contains(q) || "家".contains(q) || home.label.lowercase().contains(q)) {
                 results.add(
                     MapSearchResult(
                         id = "home",
-                        title = "My House",
-                        subtitle = "Saved home pin",
+                        title = home.label,
+                        subtitle = "Saved Home  ${String.format(Locale.US, "%.4f, %.4f", home.lat, home.lng)}",
                         lat = home.lat,
                         lng = home.lng,
                         kind = "home",
@@ -438,6 +596,25 @@ class FeaturedArea3DViewModel @Inject constructor(
             }
 
         if (q.isNotEmpty()) {
+            // Search real street names!
+            state.geoData?.roadSigns.orEmpty()
+                .asSequence()
+                .filter { it.name.lowercase().contains(q) }
+                .distinctBy { it.name.lowercase() }
+                .take(8)
+                .forEach { st ->
+                    results.add(
+                        MapSearchResult(
+                            id = "st_${st.name}_${st.lat}",
+                            title = st.name,
+                            subtitle = "Street",
+                            lat = st.lat,
+                            lng = st.lng,
+                            kind = "street",
+                        ),
+                    )
+                }
+
             state.geoData?.namedBuildings.orEmpty()
                 .asSequence()
                 .filter { it.n.lowercase().contains(q) }
@@ -460,6 +637,76 @@ class FeaturedArea3DViewModel @Inject constructor(
         return results
     }
 
+    fun onDropPin(lat: Double, lng: Double, labelOverride: String? = null) {
+        val label = labelOverride?.takeIf { it.isNotBlank() } ?: nearestLabelFor(lat, lng)
+        val b = controls.value.geoData?.manifest?.bounds
+        val outside = b != null && !(lat in b.south..b.north && lng in b.west..b.east)
+        controls.value = controls.value.copy(
+            selectedPlaceId = null,
+            selectedBuilding = null,
+            droppedPin = DroppedPinInfo(lat = lat, lng = lng, label = label, isOutsideCity = outside),
+        )
+    }
+
+    fun onStartPickHome() {
+        controls.value = controls.value.copy(isPickingHomeOnMap = true)
+    }
+
+    fun onCancelPickHome() {
+        controls.value = controls.value.copy(isPickingHomeOnMap = false)
+    }
+
+    fun onSetHomeLocation(lat: Double, lng: Double, labelOverride: String? = null) {
+        val label = labelOverride?.takeIf { it.isNotBlank() } ?: "My House"
+        val areaId = FeaturedAreaRegistry.areaFor(lat, lng) ?: controls.value.activeAreaId
+        val saved = SavedHomePlace(lat = lat, lng = lng, label = label, areaId = areaId)
+        saveHomeGlobal(saved)
+        controls.value = controls.value.copy(
+            homePlace = saved,
+            isPickingHomeOnMap = false,
+            droppedPin = null,
+        )
+    }
+
+    fun onClearHome() {
+        prefs.edit().remove("home_global").remove("home_phnom_penh").remove("home_siem_reap").apply()
+        controls.value = controls.value.copy(homePlace = null, isPickingHomeOnMap = false)
+    }
+
+    fun onNavigateHome(): Boolean {
+        val home = controls.value.homePlace ?: return false
+        val homeArea = home.areaId ?: FeaturedAreaRegistry.areaFor(home.lat, home.lng)
+        if (homeArea != null && homeArea != controls.value.activeAreaId) {
+            pendingNavigateHomeAfterSwitch = true
+            onSwitchArea(homeArea)
+            return true
+        }
+        val fallback = FeaturedAreaRegistry.getArea(controls.value.activeAreaId)
+        onStartNavigation(
+            destLat = home.lat,
+            destLng = home.lng,
+            destName = home.label,
+            fallbackStartLat = fallback?.fallbackStartLat ?: home.lat,
+            fallbackStartLng = fallback?.fallbackStartLng ?: home.lng,
+        )
+        return true
+    }
+
+    fun onSetRouteOriginOverride(origin: RouteOriginOverride?) {
+        controls.value = controls.value.copy(routeOriginOverride = origin)
+    }
+
+    fun onSelectAlternateRoute() {
+        val cur = controls.value
+        val active = cur.activeRoute ?: return
+        val alt = active.alternateRoute ?: return
+        controls.value = cur.copy(
+            activeRoute = alt.copy(alternateRoute = active.copy(alternateRoute = null)),
+            lastSnappedSegIndex = 0,
+            lastSnappedT = 0.0,
+        )
+    }
+
     fun onSetCameraMode(mode: FeaturedCameraMode) {
         controls.value = controls.value.copy(cameraMode = mode)
     }
@@ -479,13 +726,21 @@ class FeaturedArea3DViewModel @Inject constructor(
     }
 
     fun onSelectAvatar(avatar: TravelAvatar) {
-        controls.value = controls.value.copy(selectedAvatar = avatar)
-    }
-
-    fun onSetHomeLocation(lat: Double, lng: Double) {
-        val areaId = controls.value.activeAreaId
-        saveHome(areaId, lat, lng)
-        controls.value = controls.value.copy(homeLocation = RoutePoint(lat, lng))
+        val cur = controls.value
+        controls.value = cur.copy(selectedAvatar = avatar)
+        // Dynamically re-route with the newly selected vehicle's optimal lanes & speeds!
+        val active = cur.activeRoute
+        if (active != null && !cur.isSimulating) {
+            val fallback = FeaturedAreaRegistry.getArea(cur.activeAreaId)
+            onStartNavigation(
+                destLat = active.destLat,
+                destLng = active.destLng,
+                destName = active.destinationName,
+                fallbackStartLat = fallback?.fallbackStartLat ?: active.points.first().lat,
+                fallbackStartLng = fallback?.fallbackStartLng ?: active.points.first().lng,
+                isReroute = true,
+            )
+        }
     }
 
     fun onSetShowStreetSigns(enabled: Boolean) {
@@ -503,41 +758,33 @@ class FeaturedArea3DViewModel @Inject constructor(
         controls.value = controls.value.copy(voiceEnabled = enabled)
     }
 
+    fun onSetAvoidDirtRoads(enabled: Boolean) {
+        prefs.edit().putBoolean("avoid_dirt_roads", enabled).apply()
+        controls.value = controls.value.copy(avoidDirtRoads = enabled)
+    }
+
     fun onSetGraphicsQuality(quality: MapGraphicsQuality) {
-        val (bridges, trees, shadows, atmo) = when (quality) {
-            MapGraphicsQuality.LOW -> arrayOf(false, false, false, false)
-            MapGraphicsQuality.BALANCED -> arrayOf(true, true, false, true)
-            MapGraphicsQuality.HIGH -> arrayOf(true, true, true, true)
+        val (trees, shadows, atmo) = when (quality) {
+            MapGraphicsQuality.LOW -> arrayOf(false, false, false)
+            MapGraphicsQuality.BALANCED -> arrayOf(true, false, true)
+            MapGraphicsQuality.HIGH -> arrayOf(true, true, true)
             MapGraphicsQuality.CUSTOM -> {
                 val c = controls.value
-                arrayOf(c.slopedBridges3d, c.showParkTrees, c.showShadows, c.showAtmosphere)
+                arrayOf(c.showParkTrees, c.showShadows, c.showAtmosphere)
             }
         }
         prefs.edit()
             .putString("graphics_quality", quality.name)
-            .putBoolean("sloped_bridges_3d", bridges)
             .putBoolean("show_park_trees", trees)
             .putBoolean("show_shadows", shadows)
             .putBoolean("show_atmosphere", atmo)
             .apply()
-        controls.value = controls.value.copy(
-            graphicsQuality = quality,
-            slopedBridges3d = bridges,
-            showParkTrees = trees,
-            showShadows = shadows,
-            showAtmosphere = atmo,
-        )
+        controls.value = controls.value.copy(graphicsQuality = quality, showParkTrees = trees, showShadows = shadows, showAtmosphere = atmo)
     }
 
     fun onSetSlopedBridges3d(enabled: Boolean) {
-        prefs.edit()
-            .putBoolean("sloped_bridges_3d", enabled)
-            .putString("graphics_quality", MapGraphicsQuality.CUSTOM.name)
-            .apply()
-        controls.value = controls.value.copy(
-            slopedBridges3d = enabled,
-            graphicsQuality = MapGraphicsQuality.CUSTOM,
-        )
+        prefs.edit().putBoolean("sloped_bridges_3d_beta", enabled).putString("graphics_quality", MapGraphicsQuality.CUSTOM.name).apply()
+        controls.value = controls.value.copy(slopedBridges3d = enabled, graphicsQuality = MapGraphicsQuality.CUSTOM)
     }
 
     fun onSetBridgeHeight(height: MapBridgeHeight) {
@@ -546,36 +793,50 @@ class FeaturedArea3DViewModel @Inject constructor(
     }
 
     fun onSetShowParkTrees(enabled: Boolean) {
-        prefs.edit()
-            .putBoolean("show_park_trees", enabled)
-            .putString("graphics_quality", MapGraphicsQuality.CUSTOM.name)
-            .apply()
-        controls.value = controls.value.copy(
-            showParkTrees = enabled,
-            graphicsQuality = MapGraphicsQuality.CUSTOM,
-        )
+        prefs.edit().putBoolean("show_park_trees", enabled).putString("graphics_quality", MapGraphicsQuality.CUSTOM.name).apply()
+        controls.value = controls.value.copy(showParkTrees = enabled, graphicsQuality = MapGraphicsQuality.CUSTOM)
     }
 
     fun onSetShowShadows(enabled: Boolean) {
-        prefs.edit()
-            .putBoolean("show_shadows", enabled)
-            .putString("graphics_quality", MapGraphicsQuality.CUSTOM.name)
-            .apply()
-        controls.value = controls.value.copy(
-            showShadows = enabled,
-            graphicsQuality = MapGraphicsQuality.CUSTOM,
-        )
+        prefs.edit().putBoolean("show_shadows", enabled).putString("graphics_quality", MapGraphicsQuality.CUSTOM.name).apply()
+        controls.value = controls.value.copy(showShadows = enabled, graphicsQuality = MapGraphicsQuality.CUSTOM)
     }
 
     fun onSetShowAtmosphere(enabled: Boolean) {
-        prefs.edit()
-            .putBoolean("show_atmosphere", enabled)
-            .putString("graphics_quality", MapGraphicsQuality.CUSTOM.name)
-            .apply()
-        controls.value = controls.value.copy(
-            showAtmosphere = enabled,
-            graphicsQuality = MapGraphicsQuality.CUSTOM,
-        )
+        prefs.edit().putBoolean("show_atmosphere", enabled).putString("graphics_quality", MapGraphicsQuality.CUSTOM.name).apply()
+        controls.value = controls.value.copy(showAtmosphere = enabled, graphicsQuality = MapGraphicsQuality.CUSTOM)
+    }
+
+    fun onSetTimeOfDay(mode: MapTimeOfDay) {
+        prefs.edit().putString("time_of_day", mode.name).apply()
+        controls.value = controls.value.copy(timeOfDay = mode)
+    }
+
+    fun onSetWeatherMode(mode: MapWeatherMode) {
+        prefs.edit().putString("weather_mode", mode.name).apply()
+        controls.value = controls.value.copy(weatherMode = mode)
+        if (mode == MapWeatherMode.AUTO && controls.value.liveWeather == null) {
+            val c = controls.value.geoData?.manifest?.defaultCenter ?: return
+            viewModelScope.launch {
+                val fetched = withContext(Dispatchers.IO) { WorldEnvironmentEngine.fetchLiveWeather(c.lat, c.lng) }
+                if (fetched != null) controls.value = controls.value.copy(liveWeather = fetched)
+            }
+        }
+    }
+
+    fun onSetShowCityLights(enabled: Boolean) {
+        prefs.edit().putBoolean("show_city_lights", enabled).apply()
+        controls.value = controls.value.copy(showCityLights = enabled)
+    }
+
+    fun onSetShowClouds(enabled: Boolean) {
+        prefs.edit().putBoolean("show_clouds", enabled).apply()
+        controls.value = controls.value.copy(showClouds = enabled)
+    }
+
+    fun onSetShowSandAndDetails(enabled: Boolean) {
+        prefs.edit().putBoolean("show_sand_details", enabled).apply()
+        controls.value = controls.value.copy(showSandAndDetails = enabled)
     }
 
     fun onSetFollowUser(follow: Boolean) {
@@ -585,47 +846,122 @@ class FeaturedArea3DViewModel @Inject constructor(
     fun onToggleSimulate() {
         val cur = controls.value
         val next = !cur.isSimulating
-        controls.value = cur.copy(isSimulating = next, followUser = if (next) true else cur.followUser)
+        controls.value = cur.copy(
+            isSimulating = next,
+            followUser = if (next) true else cur.followUser,
+            liveSpeedKmh = if (!next) 0.0 else cur.liveSpeedKmh,
+            lastSnappedSegIndex = if (next) 0 else cur.lastSnappedSegIndex,
+            lastSnappedT = if (next) 0.0 else cur.lastSnappedT,
+        )
     }
 
-    fun onUpdateUserLocation(lat: Double, lng: Double, bearingDeg: Float? = null, speedMps: Float? = null) {
+    fun onStopSimulation() {
         val cur = controls.value
-        val route = cur.activeRoute
-        val rawKmh = if (speedMps != null && speedMps >= 0.4f) speedMps * 3.6 else 0.0
-        val smoothedKmh = if (rawKmh > 0.0) {
-            if (cur.liveSpeedKmh <= 0.5) rawKmh else (0.35 * rawKmh + 0.65 * cur.liveSpeedKmh)
-        } else {
-            cur.liveSpeedKmh * 0.7
+        if (!cur.isSimulating && cur.liveSpeedKmh == 0.0) return
+        controls.value = cur.copy(isSimulating = false, liveSpeedKmh = 0.0)
+    }
+
+    /** Compass-only heading update when standing still (`speed < 1.2 m/s`) or walking (`HUMAN`). */
+    fun onUpdateCompassBearing(azimuthDeg: Float) {
+        val cur = controls.value
+        if (cur.isSimulating) return
+        if (cur.activeRoute != null && cur.liveSpeedKmh >= 4.5 && cur.selectedAvatar != TravelAvatar.HUMAN) return
+        val smooth = smoothAngleDeg(cur.userBearingDeg, azimuthDeg, alpha = 0.25f)
+        if (abs(FeaturedRoadRouter.normalizeSignedAngleDeg((smooth - cur.userBearingDeg).toDouble())) >= 3.5) {
+            controls.value = cur.copy(userBearingDeg = smooth)
+        }
+    }
+
+    fun onUpdateUserLocation(
+        lat: Double,
+        lng: Double,
+        bearingDeg: Float? = null,
+        speedMps: Float? = null,
+        accuracyMeters: Float? = null,
+        fromNetworkProvider: Boolean = false,
+    ) {
+        val cur = controls.value
+        val now = System.currentTimeMillis()
+        // Accuracy gate: ignore blurry cell-tower jumps when a crisp GPS fix arrived recently!
+        if (fromNetworkProvider && !cur.isSimulating) {
+            val recentGps = (now - lastGpsFixMs) < 8_000L
+            if (recentGps || (accuracyMeters != null && accuracyMeters > 55f)) return
+        } else if (!cur.isSimulating && (accuracyMeters == null || accuracyMeters <= 60f)) {
+            lastGpsFixMs = now
         }
 
-        val snap = route?.snapToRoute(lat, lng)
-        val finalLat = if (snap != null && snap.distanceFromRouteMeters < 35.0) snap.snappedLat else lat
-        val finalLng = if (snap != null && snap.distanceFromRouteMeters < 35.0) snap.snappedLng else lng
-        val nextBearing = bearingDeg
-            ?: snap?.segmentBearingDeg?.toFloat()
-            ?: cur.activeRoute?.startBearingDeg?.toFloat()
-            ?: cur.userBearingDeg
+        val route = cur.activeRoute
+        val smoothedKmh = if (speedMps != null) {
+            if (speedMps >= 0.45f) {
+                val rawKmh = speedMps * 3.6
+                if (cur.liveSpeedKmh <= 0.5) rawKmh else (0.35 * rawKmh + 0.65 * cur.liveSpeedKmh)
+            } else {
+                cur.liveSpeedKmh * 0.65
+            }
+        } else {
+            cur.liveSpeedKmh
+        }
+        val curSpeedMps = smoothedKmh / 3.6
 
-        val nearLimit = cur.geoData?.drivingSigns
-            ?.firstOrNull {
-                it.kind == DrivingSignKind.SPEED && it.value > 0 &&
-                    FeaturedRoadRouter.distanceMeters(finalLat, finalLng, it.lat, it.lng) < 120.0
-            }?.value
+        // Heading-aware monotonic snap (never snaps onto opposing carriageway of divided boulevards!)
+        val snap = route?.snapToRoute(
+            lat = lat,
+            lng = lng,
+            headingDeg = bearingDeg ?: cur.userBearingDeg,
+            lastSegIndex = if (cur.isSimulating || cur.lastSnappedSegIndex > 0) cur.lastSnappedSegIndex else null,
+            speedMps = curSpeedMps,
+        )
+        val onRoute = snap != null && snap.distanceFromRouteMeters < 35.0
+        val finalLat = if (onRoute) snap.snappedLat else lat
+        val finalLng = if (onRoute) snap.snappedLng else lng
+        val dispLat = if (onRoute) snap.displayLat else lat
+        val dispLng = if (onRoute) snap.displayLng else lng
+
+        // Smooth bearing: trust S-curve lane tangent when locked on route; ignore noisy GPS bearing when stopped!
+        val rawBearing = when {
+            onRoute -> snap.displayBearingDeg.toFloat()
+            bearingDeg != null && (cur.isSimulating || curSpeedMps >= 1.2) -> bearingDeg
+            else -> cur.userBearingDeg
+        }
+        val nextBearing = if (cur.isSimulating) rawBearing else smoothAngleDeg(cur.userBearingDeg, rawBearing, alpha = 0.35f)
+
+        // Speed limit strictly from current routed edge `maxspeed` first, then heading-matched sign!
+        val edgeLimit = if (onRoute) route.speedLimitKmhAt(snap.nearestSegIndex) else null
+        val nearLimit = edgeLimit ?: cur.geoData?.drivingSigns
+            ?.asSequence()
+            ?.filter { it.kind == DrivingSignKind.SPEED && it.value > 0 }
+            ?.map { it.value to FeaturedRoadRouter.distanceMeters(finalLat, finalLng, it.lat, it.lng) }
+            ?.filter { it.second < 65.0 }
+            ?.minByOrNull { it.second }
+            ?.first
+
+        val updatedRoute = if (route != null && onRoute) {
+            val dynamicTurn = route.nextTurnFrom(snap.nearestSegIndex, finalLat, finalLng)
+            if (dynamicTurn != null) route.copy(nextTurn = dynamicTurn) else route
+        } else {
+            route
+        }
 
         controls.value = cur.copy(
+            activeRoute = updatedRoute,
             userLocation = RoutePoint(finalLat, finalLng),
+            userDisplayLocation = RoutePoint(dispLat, dispLng),
+            userAccuracyMeters = accuracyMeters ?: cur.userAccuracyMeters,
             userBearingDeg = nextBearing,
             liveSpeedKmh = if (smoothedKmh < 0.8) 0.0 else smoothedKmh,
             activeSpeedLimitKmh = nearLimit,
+            lastSnappedSegIndex = snap?.nearestSegIndex ?: 0,
+            lastSnappedT = snap?.tOnSegment ?: 0.0,
         )
 
+        // Off-route reroute hysteresis: require moving off-route > 38m for >= 4s (no bogus red-light reroutes!)
         if (route != null && !cur.isSimulating && route.usedLiveGps && snap != null) {
-            val now = System.currentTimeMillis()
-            if (snap.distanceFromRouteMeters > 35.0) {
+            val farOff = snap.distanceFromRouteMeters > 38.0 && (curSpeedMps >= 1.2 || snap.distanceFromRouteMeters > 65.0)
+            if (farOff) {
                 if (offRouteSinceMs == 0L) offRouteSinceMs = now
                 else if (now - offRouteSinceMs >= 4_000L) {
                     offRouteSinceMs = 0L
-                    onStartNavigation(route.destLat, route.destLng, route.destinationName, lat, lng)
+                    onStartNavigation(route.destLat, route.destLng, route.destinationName, lat, lng, isReroute = true)
                 }
             } else {
                 offRouteSinceMs = 0L
@@ -637,6 +973,7 @@ class FeaturedArea3DViewModel @Inject constructor(
         controls.value = controls.value.copy(
             selectedPlaceId = placeId,
             selectedBuilding = if (placeId != null) null else controls.value.selectedBuilding,
+            droppedPin = if (placeId != null) null else controls.value.droppedPin,
         )
     }
 
@@ -644,12 +981,14 @@ class FeaturedArea3DViewModel @Inject constructor(
         controls.value = controls.value.copy(
             selectedPlaceId = null,
             selectedBuilding = info,
+            droppedPin = null,
         )
     }
 
     fun onSelectNamedBuilding(entry: NamedBuildingEntry) {
         controls.value = controls.value.copy(
             selectedPlaceId = null,
+            droppedPin = null,
             selectedBuilding = SelectedBuildingInfo(
                 bid = entry.bid,
                 name = entry.n,
@@ -670,16 +1009,20 @@ class FeaturedArea3DViewModel @Inject constructor(
         destName: String,
         fallbackStartLat: Double,
         fallbackStartLng: Double,
+        isReroute: Boolean = false,
     ) {
-        val geo = controls.value.geoData ?: return
+        val curSnap = controls.value
+        val geo = curSnap.geoData ?: return
         val bounds = geo.manifest.bounds
-        val gps = controls.value.userLocation
-        val gpsInsideArea = gps != null &&
-            gps.lat in bounds.south..bounds.north &&
-            gps.lng in bounds.west..bounds.east
+        val originOverride = curSnap.routeOriginOverride?.point?.takeIf {
+            it.lat in bounds.south..bounds.north && it.lng in bounds.west..bounds.east
+        }
+        val gps = curSnap.userLocation
+        val gpsInsideArea = gps != null && gps.lat in bounds.south..bounds.north && gps.lng in bounds.west..bounds.east
 
-        val startLat = if (gpsInsideArea) gps.lat else (controls.value.homeLocation?.lat ?: fallbackStartLat)
-        val startLng = if (gpsInsideArea) gps.lng else (controls.value.homeLocation?.lng ?: fallbackStartLng)
+        val startLat = originOverride?.lat ?: if (gpsInsideArea) gps.lat else (curSnap.homePlace?.takeIf { it.lat in bounds.south..bounds.north && it.lng in bounds.west..bounds.east }?.lat ?: fallbackStartLat)
+        val startLng = originOverride?.lng ?: if (gpsInsideArea) gps.lng else (curSnap.homePlace?.takeIf { it.lat in bounds.south..bounds.north && it.lng in bounds.west..bounds.east }?.lng ?: fallbackStartLng)
+        val usedLive = originOverride == null && gpsInsideArea
 
         viewModelScope.launch {
             val route = withContext(Dispatchers.Default) {
@@ -689,35 +1032,60 @@ class FeaturedArea3DViewModel @Inject constructor(
                     endLat = destLat,
                     endLng = destLng,
                     destinationName = destName,
-                    usedLiveGps = gpsInsideArea,
+                    usedLiveGps = usedLive,
+                    avatar = curSnap.selectedAvatar,
+                    startHeadingDeg = if (usedLive && curSnap.liveSpeedKmh >= 4.0) curSnap.userBearingDeg else null,
+                    avoidDirt = curSnap.avoidDirtRoads,
+                    computeAlternate = true,
                 )
             }
-            controls.value = controls.value.copy(
+            val cur = controls.value
+            val startDisp = route.displayPoints.firstOrNull() ?: route.points.firstOrNull()
+            controls.value = cur.copy(
                 activeRoute = route,
+                userLocation = route.points.firstOrNull() ?: cur.userLocation,
+                userDisplayLocation = startDisp ?: cur.userDisplayLocation,
                 userBearingDeg = route.startBearingDeg.toFloat(),
+                lastSnappedSegIndex = 0,
+                lastSnappedT = 0.0,
                 followUser = true,
                 selectedPlaceId = null,
                 selectedBuilding = null,
-                cameraMode = FeaturedCameraMode.VIEW_3D,
+                droppedPin = null,
+                cameraMode = if (isReroute) cur.cameraMode else FeaturedCameraMode.VIEW_3D,
             )
         }
     }
 
     fun onStopNavigation() {
         offRouteSinceMs = 0L
-        controls.value = controls.value.copy(activeRoute = null, followUser = false, isSimulating = false, liveSpeedKmh = 0.0)
+        controls.value = controls.value.copy(
+            activeRoute = null,
+            followUser = false,
+            isSimulating = false,
+            liveSpeedKmh = 0.0,
+            lastSnappedSegIndex = 0,
+            lastSnappedT = 0.0,
+            userDisplayLocation = controls.value.userLocation,
+        )
     }
 
     fun onClearSelection() {
         controls.value = controls.value.copy(
             selectedPlaceId = null,
             selectedBuilding = null,
+            droppedPin = null,
         )
+    }
+
+    private fun smoothAngleDeg(fromDeg: Float, toDeg: Float, alpha: Float): Float {
+        val delta = FeaturedRoadRouter.normalizeSignedAngleDeg((toDeg - fromDeg).toDouble()).toFloat()
+        return ((fromDeg + delta * alpha) + 360f) % 360f
     }
 
     private companion object {
         const val PREFS_NAME = "featured_3d_prefs"
         const val DEFAULT_AREA_ID = "phnom_penh"
-        const val MBTILES_VERSION = 11
+        const val MBTILES_VERSION = 16
     }
 }

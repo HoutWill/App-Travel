@@ -1,0 +1,78 @@
+{
+  "id": "phnom_kulen",
+  "name": "Phnom Kulen National Park",
+  "nameKm": "ឧទ្យានជាតិភ្នំគូលែន",
+  "south": 13.48,
+  "west": 103.98,
+  "north": 13.66,
+  "east": 104.22,
+  "gridWidth": 192,
+  "gridHeight": 192,
+  "minElevationM": 32.0,
+  "maxElevationM": 496.0,
+  "landmarks": [
+    {
+      "id": "kulen_waterfall",
+      "name": "Phnom Kulen Waterfall",
+      "nameKm": "ទឹកជ្រោះភ្នំគូលែន",
+      "kind": "waterfall",
+      "lat": 13.5681,
+      "lng": 104.1066,
+      "elevationM": 286.4
+    },
+    {
+      "id": "preah_ang_thom",
+      "name": "Preah Ang Thom",
+      "nameKm": "ព្រះអង្គធំ",
+      "kind": "pagoda",
+      "lat": 13.5752,
+      "lng": 104.1139,
+      "elevationM": 320.2
+    },
+    {
+      "id": "river_lingas",
+      "name": "River of 1000 Lingas",
+      "nameKm": "ស្ទឹងលិង្គ១០០០",
+      "kind": "historic",
+      "lat": 13.5673,
+      "lng": 104.1079,
+      "elevationM": 280.9
+    },
+    {
+      "id": "srah_damrei",
+      "name": "Srah Damrei (Elephant)",
+      "nameKm": "ស្រះដំរី",
+      "kind": "historic",
+      "lat": 13.562,
+      "lng": 104.1422,
+      "elevationM": 348.6
+    },
+    {
+      "id": "peung_ta_kho",
+      "name": "Peung Ta Kho Cliff",
+      "nameKm": "ពើងតាខូ",
+      "kind": "viewpoint",
+      "lat": 13.5415,
+      "lng": 104.1322,
+      "elevationM": 364.8
+    },
+    {
+      "id": "kbal_spean",
+      "name": "Kbal Spean",
+      "nameKm": "ក្បាលស្ពាន",
+      "kind": "waterfall",
+      "lat": 13.6531,
+      "lng": 104.0067,
+      "elevationM": 66.3
+    },
+    {
+      "id": "kulen_summit",
+      "name": "Kulen Plateau Peak",
+      "nameKm": "កំពូលភ្នំគូលែន",
+      "kind": "peak",
+      "lat": 13.5535,
+      "lng": 104.129,
+      "elevationM": 312.4
+    }
+  ]
+}

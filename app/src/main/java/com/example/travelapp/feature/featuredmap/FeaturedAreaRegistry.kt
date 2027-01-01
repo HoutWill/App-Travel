@@ -50,8 +50,12 @@ object FeaturedAreaRegistry {
 
     fun getArea(areaId: String): AreaInfo? = areas.firstOrNull { it.areaId == areaId }
 
-    fun areaFor(lat: Double, lng: Double): String? =
-        areas.firstOrNull { lat in it.south..it.north && lng in it.west..it.east }?.areaId
+    fun areaFor(lat: Double, lng: Double): String? {
+        areas.firstOrNull { lat in it.south..it.north && lng in it.west..it.east }?.let { return it.areaId }
+        // Phnom Kulen 3D terrain mesh sits just NE of Siem Reap city tiles (hosted inside siem_reap).
+        if (lat in 13.46..13.68 && lng in 103.94..104.25) return "siem_reap"
+        return null
+    }
 
     fun supports3D(lat: Double, lng: Double): Boolean = areaFor(lat, lng) != null
 }

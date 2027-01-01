@@ -33,12 +33,12 @@ import com.example.travelapp.feature.editplace.EditPlaceScreen
 import com.example.travelapp.feature.expense.ExpenseHubScreen
 import com.example.travelapp.feature.explore.ExploreScreen
 import com.example.travelapp.feature.featuredmap.FeaturedArea3DScreen
+import com.example.travelapp.feature.kulenmap.PhnomKulenTerrainScreen
 import com.example.travelapp.feature.food.FoodScreen
 import com.example.travelapp.feature.guide.PlatformsScreen
 import com.example.travelapp.feature.guide.TipsScreen
 import com.example.travelapp.feature.history.HistoryScreen
 import com.example.travelapp.feature.home.HomeScreen
-import com.example.travelapp.feature.map.MapScreen
 import com.example.travelapp.feature.placedetail.PlaceDetailScreen
 import com.example.travelapp.feature.rent.RentScreen
 import com.example.travelapp.feature.routes.RoutesScreen
@@ -81,17 +81,10 @@ fun TravelNavHost(
     } ?: true
 
     fun navigateToTopLevel(item: BottomNavItem) {
-        if (item == BottomNavItem.HOME) {
-            navController.navigate(HomeRoute) {
-                popUpTo<HomeRoute> { inclusive = false }
-                launchSingleTop = true
-            }
-        } else {
-            navController.navigate(item.route) {
-                popUpTo<HomeRoute> { saveState = true }
-                launchSingleTop = true
-                restoreState = true
-            }
+        navController.navigate(item.route) {
+            popUpTo(navController.graph.id) { saveState = true }
+            launchSingleTop = true
+            restoreState = true
         }
     }
 
@@ -124,7 +117,8 @@ fun TravelNavHost(
     ) { innerPadding ->
         NavHost(
             navController = navController,
-            startDestination = HomeRoute,
+            // Temporary dev start screen: switch back to HomeRoute when done iterating on the 3D map
+            startDestination = MapRoute,
         ) {
             composable<HomeRoute> {
                 HomeScreen(
@@ -175,6 +169,11 @@ fun TravelNavHost(
                 FeaturedArea3DScreen(
                     onBack = { navController.popBackStack() },
                     onOpenPlace = { placeId -> navController.navigate(PlaceDetailRoute(placeId)) },
+                )
+            }
+            composable<PhnomKulenTerrainRoute> {
+                PhnomKulenTerrainScreen(
+                    onBack = { navController.popBackStack() },
                 )
             }
             composable<SettingsRoute> {
