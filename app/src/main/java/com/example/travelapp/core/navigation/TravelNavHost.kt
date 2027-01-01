@@ -14,6 +14,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -33,7 +34,6 @@ import com.example.travelapp.feature.editplace.EditPlaceScreen
 import com.example.travelapp.feature.expense.ExpenseHubScreen
 import com.example.travelapp.feature.explore.ExploreScreen
 import com.example.travelapp.feature.featuredmap.FeaturedArea3DScreen
-import com.example.travelapp.feature.kulenmap.PhnomKulenTerrainScreen
 import com.example.travelapp.feature.food.FoodScreen
 import com.example.travelapp.feature.guide.PlatformsScreen
 import com.example.travelapp.feature.guide.TipsScreen
@@ -73,12 +73,15 @@ fun TravelNavHost(
         }
     }
 
-    val showBottomBar = currentDestination?.let { dest ->
+    var hideBottomBarForMap by rememberSaveable { mutableStateOf(false) }
+
+    val onMapRoute = currentDestination?.hasRoute<MapRoute>() == true
+    val showBottomBar = !(onMapRoute && hideBottomBarForMap) && (currentDestination?.let { dest ->
         dest.hasRoute<HomeRoute>() ||
             dest.hasRoute<ExploreRoute>() ||
             dest.hasRoute<MapRoute>() ||
             dest.hasRoute<SettingsRoute>()
-    } ?: true
+    } ?: true)
 
     fun navigateToTopLevel(item: BottomNavItem) {
         navController.navigate(item.route) {
@@ -163,17 +166,13 @@ fun TravelNavHost(
                     onOpenPlace = { placeId -> navController.navigate(PlaceDetailRoute(placeId)) },
                     showBackButton = false,
                     contentPadding = innerPadding,
+                    onFullscreenChange = { hideBottomBarForMap = it },
                 )
             }
             composable<FeaturedArea3DRoute> {
                 FeaturedArea3DScreen(
                     onBack = { navController.popBackStack() },
                     onOpenPlace = { placeId -> navController.navigate(PlaceDetailRoute(placeId)) },
-                )
-            }
-            composable<PhnomKulenTerrainRoute> {
-                PhnomKulenTerrainScreen(
-                    onBack = { navController.popBackStack() },
                 )
             }
             composable<SettingsRoute> {

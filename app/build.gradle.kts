@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
@@ -19,6 +21,19 @@ android {
         targetSdk = 37
         versionCode = 1
         versionName = "1.0 beta"
+
+        val localProps = Properties().apply {
+            val f = rootProject.file("local.properties")
+            if (f.exists()) f.inputStream().use { load(it) }
+        }
+        val placesKey = (localProps.getProperty("GOOGLE_PLACES_API_KEY") ?: "")
+            .trim()
+            .replace("\"", "")
+        buildConfigField("String", "GOOGLE_PLACES_API_KEY", "\"$placesKey\"")
+        val tomtomKey = (localProps.getProperty("TOMTOM_API_KEY") ?: "")
+            .trim()
+            .replace("\"", "")
+        buildConfigField("String", "TOMTOM_API_KEY", "\"$tomtomKey\"")
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
@@ -59,6 +74,7 @@ android {
     buildFeatures {
         compose = true
         prefab = true
+        buildConfig = true
     }
     bundle {
         language {

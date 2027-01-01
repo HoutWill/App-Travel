@@ -68,6 +68,10 @@ data class MapSearchResult(
     val kind: String,
     val placeId: Long? = null,
     val buildingBid: String? = null,
+    val poiId: String? = null,
+    val provinceId: String? = null,
+    val distanceLabel: String = "",
+    val hours: String? = null,
 )
 
 data class UpcomingRoadAlert(
@@ -84,6 +88,12 @@ data class FeaturedArea3DUiState(
     val places: List<Place> = emptyList(),
     val selectedPlaceId: Long? = null,
     val selectedBuilding: SelectedBuildingInfo? = null,
+    val selectedPoi: MapPoiEntry? = null,
+    val selectedProvince: CambodiaProvinceEntry? = null,
+    val selectedPoiCategory: MapPoiCategory? = null,
+    val recentSearches: List<String> = emptyList(),
+    val cambodiaBasePath: String? = null,
+    val cambodiaDemPath: String? = null,
     val droppedPin: DroppedPinInfo? = null,
     val activeRoute: ActiveRoadRoute? = null,
     val selectedAvatar: TravelAvatar = TravelAvatar.MOTOR,
@@ -98,12 +108,10 @@ data class FeaturedArea3DUiState(
     val lastSnappedT: Double = 0.0,
     val isSimulating: Boolean = false,
     val showStreetSigns: Boolean = true,
-    val showDrivingSigns: Boolean = true,
+    val showDrivingSigns: Boolean = false,
     val voiceEnabled: Boolean = true,
     val avoidDirtRoads: Boolean = true,
     val graphicsQuality: MapGraphicsQuality = MapGraphicsQuality.HIGH,
-    val slopedBridges3d: Boolean = false,
-    val bridgeHeight: MapBridgeHeight = MapBridgeHeight.REAL,
     val showParkTrees: Boolean = true,
     val showShadows: Boolean = true,
     val showAtmosphere: Boolean = true,
@@ -111,6 +119,10 @@ data class FeaturedArea3DUiState(
     val showCityLights: Boolean = true,
     val showClouds: Boolean = false,
     val showSandAndDetails: Boolean = true,
+    val showTraffic: Boolean = false,
+    val showShopLabels: Boolean = true,
+    val packCatalog: List<MapPackCatalogEntry> = MapPackManager.defaultCatalog,
+    val packStates: Map<String, PackInstallState> = emptyMap(),
     val deviceProfile: DevicePerformanceProfile? = null,
     val homePlace: SavedHomePlace? = null,
     val isPickingHomeOnMap: Boolean = false,
@@ -141,6 +153,12 @@ private data class FeaturedLocalControls(
     val geoData: FeaturedAreaGeoData? = null,
     val selectedPlaceId: Long? = null,
     val selectedBuilding: SelectedBuildingInfo? = null,
+    val selectedPoi: MapPoiEntry? = null,
+    val selectedProvince: CambodiaProvinceEntry? = null,
+    val selectedPoiCategory: MapPoiCategory? = null,
+    val recentSearches: List<String> = emptyList(),
+    val cambodiaBasePath: String? = null,
+    val cambodiaDemPath: String? = null,
     val droppedPin: DroppedPinInfo? = null,
     val activeRoute: ActiveRoadRoute? = null,
     val selectedAvatar: TravelAvatar = TravelAvatar.MOTOR,
@@ -155,12 +173,10 @@ private data class FeaturedLocalControls(
     val lastSnappedT: Double = 0.0,
     val isSimulating: Boolean = false,
     val showStreetSigns: Boolean = true,
-    val showDrivingSigns: Boolean = true,
+    val showDrivingSigns: Boolean = false,
     val voiceEnabled: Boolean = true,
     val avoidDirtRoads: Boolean = true,
     val graphicsQuality: MapGraphicsQuality = MapGraphicsQuality.HIGH,
-    val slopedBridges3d: Boolean = false,
-    val bridgeHeight: MapBridgeHeight = MapBridgeHeight.REAL,
     val showParkTrees: Boolean = true,
     val showShadows: Boolean = true,
     val showAtmosphere: Boolean = true,
@@ -168,6 +184,10 @@ private data class FeaturedLocalControls(
     val showCityLights: Boolean = true,
     val showClouds: Boolean = false,
     val showSandAndDetails: Boolean = true,
+    val showTraffic: Boolean = false,
+    val showShopLabels: Boolean = true,
+    val packCatalog: List<MapPackCatalogEntry> = MapPackManager.defaultCatalog,
+    val packStates: Map<String, PackInstallState> = emptyMap(),
     val homePlace: SavedHomePlace? = null,
     val isPickingHomeOnMap: Boolean = false,
     val routeOriginOverride: RouteOriginOverride? = null,
@@ -219,15 +239,12 @@ class FeaturedArea3DViewModel @Inject constructor(
         userDisplayLocation = cachedGps,
         userAccuracyMeters = cachedAcc,
         homePlace = loadSavedHomeGlobal(startingAreaId),
+        recentSearches = loadRecentSearches(),
         showStreetSigns = prefs.getBoolean("show_street_signs", true),
-        showDrivingSigns = prefs.getBoolean("show_driving_signs", true),
+        showDrivingSigns = prefs.getBoolean("show_driving_signs", false),
         voiceEnabled = prefs.getBoolean("voice_enabled", true),
         avoidDirtRoads = prefs.getBoolean("avoid_dirt_roads", true),
         graphicsQuality = savedQuality,
-        slopedBridges3d = prefs.getBoolean("sloped_bridges_3d_beta", false),
-        bridgeHeight = runCatching {
-            MapBridgeHeight.valueOf(prefs.getString("bridge_height", null) ?: MapBridgeHeight.REAL.name)
-        }.getOrDefault(MapBridgeHeight.REAL),
         showParkTrees = prefs.getBoolean("show_park_trees", defaultTrees),
         showShadows = prefs.getBoolean("show_shadows", defaultShadows),
         showAtmosphere = prefs.getBoolean("show_atmosphere", defaultAtmo),
@@ -237,6 +254,8 @@ class FeaturedArea3DViewModel @Inject constructor(
         showCityLights = prefs.getBoolean("show_city_lights", true),
         showClouds = prefs.getBoolean("show_clouds", false),
         showSandAndDetails = prefs.getBoolean("show_sand_details", true),
+        showTraffic = false,
+        showShopLabels = prefs.getBoolean("show_shop_labels", true),
         mapStyleMode = runCatching {
             FeaturedMapStyleMode.valueOf(prefs.getString("map_style_mode", null) ?: FeaturedMapStyleMode.VECTOR.name)
         }.getOrDefault(FeaturedMapStyleMode.VECTOR),
@@ -271,6 +290,12 @@ class FeaturedArea3DViewModel @Inject constructor(
             places = areaPlaces,
             selectedPlaceId = local.selectedPlaceId,
             selectedBuilding = local.selectedBuilding,
+            selectedPoi = local.selectedPoi,
+            selectedProvince = local.selectedProvince,
+            selectedPoiCategory = local.selectedPoiCategory,
+            recentSearches = local.recentSearches,
+            cambodiaBasePath = local.cambodiaBasePath,
+            cambodiaDemPath = local.cambodiaDemPath,
             droppedPin = local.droppedPin,
             activeRoute = local.activeRoute,
             selectedAvatar = local.selectedAvatar,
@@ -289,8 +314,6 @@ class FeaturedArea3DViewModel @Inject constructor(
             voiceEnabled = local.voiceEnabled,
             avoidDirtRoads = local.avoidDirtRoads,
             graphicsQuality = local.graphicsQuality,
-            slopedBridges3d = local.slopedBridges3d,
-            bridgeHeight = local.bridgeHeight,
             showParkTrees = local.showParkTrees,
             showShadows = local.showShadows,
             showAtmosphere = local.showAtmosphere,
@@ -298,6 +321,10 @@ class FeaturedArea3DViewModel @Inject constructor(
             showCityLights = local.showCityLights,
             showClouds = local.showClouds,
             showSandAndDetails = local.showSandAndDetails,
+            showTraffic = local.showTraffic,
+            showShopLabels = local.showShopLabels,
+            packCatalog = local.packCatalog,
+            packStates = local.packStates,
             deviceProfile = deviceProfile,
             homePlace = local.homePlace,
             isPickingHomeOnMap = local.isPickingHomeOnMap,
@@ -320,13 +347,12 @@ class FeaturedArea3DViewModel @Inject constructor(
             userDisplayLocation = cachedGps,
             userAccuracyMeters = cachedAcc,
             homePlace = initialControls.homePlace,
+            recentSearches = initialControls.recentSearches,
             showStreetSigns = initialControls.showStreetSigns,
             showDrivingSigns = initialControls.showDrivingSigns,
             voiceEnabled = initialControls.voiceEnabled,
             avoidDirtRoads = initialControls.avoidDirtRoads,
             graphicsQuality = initialControls.graphicsQuality,
-            slopedBridges3d = initialControls.slopedBridges3d,
-            bridgeHeight = initialControls.bridgeHeight,
             showParkTrees = initialControls.showParkTrees,
             showShadows = initialControls.showShadows,
             showAtmosphere = initialControls.showAtmosphere,
@@ -334,13 +360,58 @@ class FeaturedArea3DViewModel @Inject constructor(
             showCityLights = initialControls.showCityLights,
             showClouds = initialControls.showClouds,
             showSandAndDetails = initialControls.showSandAndDetails,
+            showTraffic = initialControls.showTraffic,
+            showShopLabels = initialControls.showShopLabels,
+            packCatalog = initialControls.packCatalog,
+            packStates = initialControls.packStates,
             deviceProfile = deviceProfile,
             mapStyleMode = initialControls.mapStyleMode,
         ),
     )
 
     init {
+        viewModelScope.launch(Dispatchers.IO) {
+            val baseFile = ensureAssetMbtiles("maps/cambodia_base.mbtiles", "cambodia_base_v$CAMBODIA_BASE_VERSION.mbtiles", "cambodia_base_v")
+            val demFile = ensureAssetMbtiles("maps/cambodia_dem.mbtiles", "cambodia_dem_v$CAMBODIA_DEM_VERSION.mbtiles", "cambodia_dem_v")
+            val localStates = MapPackManager.inspectStates(context, MapPackManager.defaultCatalog)
+            controls.value = controls.value.copy(
+                cambodiaBasePath = baseFile?.absolutePath,
+                cambodiaDemPath = demFile?.absolutePath,
+                packStates = localStates,
+            )
+        }
         loadArea(startingAreaId)
+    }
+
+    private fun ensureAssetMbtiles(assetPath: String, outName: String, cleanupPrefix: String): File? = runCatching {
+        val outDir = File(context.filesDir, "maps").apply { mkdirs() }
+        val outFile = File(outDir, outName)
+        if (!outFile.exists() || outFile.length() == 0L) {
+            outDir.listFiles()?.forEach { f ->
+                if (f.name.startsWith(cleanupPrefix) && f.name != outFile.name) f.delete()
+            }
+            val tmpFile = File(outDir, "$outName.tmp")
+            context.assets.open(assetPath).use { input ->
+                FileOutputStream(tmpFile).use { output -> input.copyTo(output, bufferSize = 32 * 1024) }
+            }
+            if (!tmpFile.renameTo(outFile)) {
+                tmpFile.copyTo(outFile, overwrite = true)
+                tmpFile.delete()
+            }
+        }
+        outFile
+    }.getOrNull()
+
+    private fun loadRecentSearches(): List<String> =
+        prefs.getString("recent_searches", null)
+            ?.split("\n")
+            ?.map { it.trim() }
+            ?.filter { it.length >= 2 }
+            ?.take(10)
+            .orEmpty()
+
+    private fun saveRecentSearches(items: List<String>) {
+        prefs.edit().putString("recent_searches", items.joinToString("\n")).apply()
     }
 
     private fun loadSavedHomeGlobal(fallbackAreaId: String): SavedHomePlace? {
@@ -374,6 +445,10 @@ class FeaturedArea3DViewModel @Inject constructor(
     }
 
     private fun ensureMbtilesFile(areaId: String): File {
+        val packMbtiles = File(MapPackManager.packDir(context, areaId), "tiles.mbtiles")
+        if (packMbtiles.exists() && packMbtiles.length() > 10_000L) {
+            return packMbtiles
+        }
         val outDir = File(context.filesDir, "maps").apply { mkdirs() }
         val outFile = File(outDir, "${areaId}_v$MBTILES_VERSION.mbtiles")
         if (!outFile.exists() || outFile.length() == 0L) {
@@ -403,6 +478,9 @@ class FeaturedArea3DViewModel @Inject constructor(
             activeAreaId = areaId,
             selectedPlaceId = null,
             selectedBuilding = null,
+            selectedPoi = null,
+            selectedProvince = null,
+            selectedPoiCategory = null,
             droppedPin = null,
             activeRoute = null,
             isSimulating = false,
@@ -439,13 +517,15 @@ class FeaturedArea3DViewModel @Inject constructor(
                 runCatching {
                     val base = "maps/$areaId"
                     val mbtilesFile = ensureMbtilesFile(areaId)
-                    val manifestRaw = context.assets.open("$base/manifest.json").bufferedReader().use { it.readText() }
+                    val manifestRaw = MapPackManager.readPackText(context, areaId, "manifest.json")
+                        ?: error("Missing manifest for $areaId")
                     val manifest = FeaturedArea3DStyle.json.decodeFromString<FeaturedAreaManifest>(manifestRaw)
-                    val labelsRaw = runCatching { context.assets.open("$base/street_labels.json").bufferedReader().use { it.readText() } }.getOrDefault("[]")
+                    val labelsRaw = MapPackManager.readPackText(context, areaId, "street_labels.json") ?: "[]"
                     val labels = FeaturedRoadRouter.parseStreetLabels(labelsRaw)
-                    val realSignsRaw = runCatching { context.assets.open("$base/road_signs.json").bufferedReader().use { it.readText() } }.getOrDefault("[]")
+                    val realSignsRaw = MapPackManager.readPackText(context, areaId, "road_signs.json") ?: "[]"
                     val realSigns = FeaturedRoadRouter.parseRealOsmSigns(realSignsRaw)
-                    val medianSignsRaw = runCatching { context.assets.open("$base/median_signs.geojson").bufferedReader().use { it.readText() } }.getOrDefault(FeaturedArea3DStyle.EMPTY_FEATURE_COLLECTION)
+                    val medianSignsRaw = MapPackManager.readPackText(context, areaId, "median_signs.geojson")
+                        ?: FeaturedArea3DStyle.EMPTY_FEATURE_COLLECTION
 
                     FeaturedAreaGeoData(
                         manifest = manifest,
@@ -483,22 +563,18 @@ class FeaturedArea3DViewModel @Inject constructor(
                 } else {
                     baseData.trafficLightsGeoJson
                 }
-                // Lazy-load 11.8 MB C++ sloped bridges mesh ONLY when Beta toggle is enabled (saves heap on low-RAM phones!)
-                val bridgesBin = if (controls.value.slopedBridges3d) {
-                    runCatching { context.assets.open("$base/bridges_3d.bin").use { it.readBytes() } }.getOrNull()
-                } else {
-                    null
-                }
-                val heroBridgesBin = runCatching { context.assets.open("$base/hero_bridges_3d.bin").use { it.readBytes() } }.getOrNull()
+                val heroBridgesBin = MapPackManager.readPackBytes(context, areaId, "hero_bridges_3d.bin")
+                val poisRaw = MapPackManager.readPackText(context, areaId, "pois.json") ?: "[]"
+                val pois = MapPoiHelper.parsePoisJson(poisRaw)
 
                 baseData.copy(
                     namedBuildings = named,
                     roadRouter = router,
                     treesGeoJson = treesRaw,
-                    bridgesMeshBytes = bridgesBin,
                     heroBridgesMeshBytes = heroBridgesBin,
                     trafficLightsGeoJson = curbSignalsJson,
                     worldEnv = worldEnv,
+                    pois = pois,
                 ).also { FeaturedAreaCache.areas[areaId] = it }
             }
             if (controls.value.activeAreaId == areaId) {
@@ -537,7 +613,11 @@ class FeaturedArea3DViewModel @Inject constructor(
     fun search(query: String): List<MapSearchResult> {
         val q = query.trim().lowercase()
         val state = uiState.value
-        val results = ArrayList<MapSearchResult>(28)
+        val results = ArrayList<MapSearchResult>(40)
+        val refLat = state.userLocation?.lat ?: state.geoData?.manifest?.defaultCenter?.lat ?: 11.5564
+        val refLng = state.userLocation?.lng ?: state.geoData?.manifest?.defaultCenter?.lng ?: 104.9282
+        fun distLabel(lat: Double, lng: Double): String =
+            MapPoiHelper.formatDistance(MapPoiHelper.distanceMeters(refLat, refLng, lat, lng))
 
         // Direct coordinate entry (e.g. "11.556, 104.928") lets users navigate anywhere!
         val coordMatch = Regex("^(-?\\d{1,2}(?:\\.\\d+)?)\\s*[,\\s]\\s*(-?\\d{1,3}(?:\\.\\d+)?)$").find(query.trim())
@@ -553,6 +633,7 @@ class FeaturedArea3DViewModel @Inject constructor(
                         lat = lat,
                         lng = lng,
                         kind = "pin",
+                        distanceLabel = distLabel(lat, lng),
                     ),
                 )
             }
@@ -564,13 +645,42 @@ class FeaturedArea3DViewModel @Inject constructor(
                     MapSearchResult(
                         id = "home",
                         title = home.label,
-                        subtitle = "Saved Home  ${String.format(Locale.US, "%.4f, %.4f", home.lat, home.lng)}",
+                        subtitle = "Saved Home",
                         lat = home.lat,
                         lng = home.lng,
                         kind = "home",
+                        distanceLabel = distLabel(home.lat, home.lng),
                     ),
                 )
             }
+        }
+
+        // All 25 Cambodia provinces searchable from anywhere!
+        if (q.isNotEmpty()) {
+            CambodiaProvincesRegistry.all
+                .filter {
+                    it.nameEn.lowercase().contains(q) ||
+                        it.capitalEn.lowercase().contains(q) ||
+                        it.nameKm.contains(q, ignoreCase = true) ||
+                        it.nameZh.contains(q, ignoreCase = true) ||
+                        it.regionEn.lowercase().contains(q)
+                }
+                .take(8)
+                .forEach { prov ->
+                    val badge = if (prov.builtIn3dAreaId != null) "3D city ready" else "${prov.regionEn} province"
+                    results.add(
+                        MapSearchResult(
+                            id = "prov_${prov.id}",
+                            title = prov.nameEn,
+                            subtitle = if (prov.nameKm.isNotBlank()) "${prov.nameKm}  $badge" else badge,
+                            lat = prov.lat,
+                            lng = prov.lng,
+                            kind = "province",
+                            provinceId = prov.id,
+                            distanceLabel = distLabel(prov.lat, prov.lng),
+                        ),
+                    )
+                }
         }
 
         state.places
@@ -586,9 +696,32 @@ class FeaturedArea3DViewModel @Inject constructor(
                         lng = place.longitude,
                         kind = "place",
                         placeId = place.id,
+                        distanceLabel = distLabel(place.latitude, place.longitude),
                     ),
                 )
             }
+
+        // Real offline OSM POIs sorted nearest-first!
+        val activePois = state.geoData?.pois.orEmpty()
+        if (activePois.isNotEmpty() && (q.isNotEmpty() || state.selectedPoiCategory != null)) {
+            MapPoiHelper.filterPois(activePois, if (q.isEmpty()) state.selectedPoiCategory else null, q, refLat, refLng, limit = 18)
+                .forEach { (poi, meters) ->
+                    val catLabel = poi.category?.labelEn ?: poi.c
+                    results.add(
+                        MapSearchResult(
+                            id = "poi_${poi.id}",
+                            title = poi.n,
+                            subtitle = if (!poi.nk.isNullOrBlank()) "$catLabel  ${poi.nk}" else catLabel,
+                            lat = poi.lat,
+                            lng = poi.lng,
+                            kind = "poi",
+                            poiId = poi.id,
+                            distanceLabel = MapPoiHelper.formatDistance(meters),
+                            hours = poi.oh,
+                        ),
+                    )
+                }
+        }
 
         state.geoData?.manifest?.spots.orEmpty()
             .filter { q.isEmpty() || it.name.lowercase().contains(q) || it.nameKm.contains(q, ignoreCase = true) }
@@ -603,18 +736,18 @@ class FeaturedArea3DViewModel @Inject constructor(
                             lat = spot.lat,
                             lng = spot.lng,
                             kind = "spot",
+                            distanceLabel = distLabel(spot.lat, spot.lng),
                         ),
                     )
                 }
             }
 
         if (q.isNotEmpty()) {
-            // Search real street names!
             state.geoData?.roadSigns.orEmpty()
                 .asSequence()
                 .filter { it.name.lowercase().contains(q) }
                 .distinctBy { it.name.lowercase() }
-                .take(8)
+                .take(6)
                 .forEach { st ->
                     results.add(
                         MapSearchResult(
@@ -624,6 +757,7 @@ class FeaturedArea3DViewModel @Inject constructor(
                             lat = st.lat,
                             lng = st.lng,
                             kind = "street",
+                            distanceLabel = distLabel(st.lat, st.lng),
                         ),
                     )
                 }
@@ -632,7 +766,7 @@ class FeaturedArea3DViewModel @Inject constructor(
                 .asSequence()
                 .filter { it.n.lowercase().contains(q) }
                 .sortedByDescending { it.h }
-                .take(12)
+                .take(8)
                 .forEach { b ->
                     results.add(
                         MapSearchResult(
@@ -643,6 +777,7 @@ class FeaturedArea3DViewModel @Inject constructor(
                             lng = b.lng,
                             kind = "building",
                             buildingBid = b.bid,
+                            distanceLabel = distLabel(b.lat, b.lng),
                         ),
                     )
                 }
@@ -795,34 +930,6 @@ class FeaturedArea3DViewModel @Inject constructor(
         controls.value = controls.value.copy(graphicsQuality = quality, showParkTrees = trees, showShadows = shadows, showAtmosphere = atmo)
     }
 
-    fun onSetSlopedBridges3d(enabled: Boolean) {
-        prefs.edit().putBoolean("sloped_bridges_3d_beta", enabled).putString("graphics_quality", MapGraphicsQuality.CUSTOM.name).apply()
-        controls.value = controls.value.copy(slopedBridges3d = enabled, graphicsQuality = MapGraphicsQuality.CUSTOM)
-        // Lazy-load bridges_3d.bin on demand the first time Beta is toggled ON
-        val geo = controls.value.geoData
-        if (enabled && geo != null && geo.bridgesMeshBytes == null) {
-            val areaId = geo.manifest.id
-            viewModelScope.launch {
-                val bytes = withContext(Dispatchers.IO) {
-                    runCatching { context.assets.open("maps/$areaId/bridges_3d.bin").use { it.readBytes() } }.getOrNull()
-                }
-                if (bytes != null) {
-                    val curGeo = controls.value.geoData
-                    if (curGeo?.manifest?.id == areaId) {
-                        val updated = curGeo.copy(bridgesMeshBytes = bytes)
-                        FeaturedAreaCache.areas[areaId] = updated
-                        controls.value = controls.value.copy(geoData = updated)
-                    }
-                }
-            }
-        }
-    }
-
-    fun onSetBridgeHeight(height: MapBridgeHeight) {
-        prefs.edit().putString("bridge_height", height.name).apply()
-        controls.value = controls.value.copy(bridgeHeight = height)
-    }
-
     fun onSetShowParkTrees(enabled: Boolean) {
         prefs.edit().putBoolean("show_park_trees", enabled).putString("graphics_quality", MapGraphicsQuality.CUSTOM.name).apply()
         controls.value = controls.value.copy(showParkTrees = enabled, graphicsQuality = MapGraphicsQuality.CUSTOM)
@@ -848,6 +955,34 @@ class FeaturedArea3DViewModel @Inject constructor(
         controls.value = controls.value.copy(showCityLights = enabled)
     }
 
+    fun syncSignPrefs() {
+        val street = prefs.getBoolean("show_street_signs", true)
+        val driving = prefs.getBoolean("show_driving_signs", false)
+        val cur = controls.value
+        if (cur.showStreetSigns != street || cur.showDrivingSigns != driving) {
+            controls.value = cur.copy(showStreetSigns = street, showDrivingSigns = driving)
+        }
+    }
+
+    fun onSetShowTraffic(enabled: Boolean) {
+        // Session-only toggle: always resets OFF on exit/relaunch to save TomTom quota
+        controls.value = controls.value.copy(showTraffic = enabled)
+    }
+
+    @Volatile
+    private var nationalRouterCache: FeaturedRoadRouter? = null
+
+    private fun getOrLoadNationalRouter(): FeaturedRoadRouter {
+        nationalRouterCache?.let { return it }
+        return synchronized(this) {
+            nationalRouterCache ?: runCatching {
+                context.assets.open("maps/cambodia_routing_graph.bin").use {
+                    FeaturedRoadRouter.fromBinaryStream(it)
+                }
+            }.getOrDefault(FeaturedRoadRouter.empty()).also { nationalRouterCache = it }
+        }
+    }
+
     fun onSetShowClouds(enabled: Boolean) {
         prefs.edit().putBoolean("show_clouds", enabled).apply()
         controls.value = controls.value.copy(showClouds = enabled)
@@ -856,6 +991,49 @@ class FeaturedArea3DViewModel @Inject constructor(
     fun onSetShowSandAndDetails(enabled: Boolean) {
         prefs.edit().putBoolean("show_sand_details", enabled).apply()
         controls.value = controls.value.copy(showSandAndDetails = enabled)
+    }
+
+    fun onSetShowShopLabels(enabled: Boolean) {
+        prefs.edit().putBoolean("show_shop_labels", enabled).apply()
+        controls.value = controls.value.copy(showShopLabels = enabled)
+    }
+
+    fun onRefreshPackCatalog() {
+        viewModelScope.launch {
+            val catalog = MapPackManager.fetchRemoteCatalog()
+            val states = withContext(Dispatchers.IO) { MapPackManager.inspectStates(context, catalog) }
+            controls.value = controls.value.copy(packCatalog = catalog, packStates = states)
+        }
+    }
+
+    fun onDownloadPack(entry: MapPackCatalogEntry) {
+        if (controls.value.packStates[entry.id] is PackInstallState.Downloading) return
+        viewModelScope.launch {
+            controls.value = controls.value.copy(
+                packStates = controls.value.packStates + (entry.id to PackInstallState.Downloading(0.05f)),
+            )
+            val result = MapPackManager.downloadAndInstallPack(context, entry) { progress ->
+                controls.value = controls.value.copy(
+                    packStates = controls.value.packStates + (entry.id to PackInstallState.Downloading(progress)),
+                )
+            }
+            val nextState = result.fold(
+                onSuccess = { PackInstallState.Installed(MapPackManager.installedSizeBytes(context, entry.id)) },
+                onFailure = { PackInstallState.Error(it.message ?: "Download failed") },
+            )
+            controls.value = controls.value.copy(
+                packStates = controls.value.packStates + (entry.id to nextState),
+            )
+        }
+    }
+
+    fun onDeletePack(areaId: String) {
+        viewModelScope.launch(Dispatchers.IO) {
+            MapPackManager.deletePack(context, areaId)
+            FeaturedAreaCache.areas.remove(areaId)
+            val states = MapPackManager.inspectStates(context, controls.value.packCatalog)
+            controls.value = controls.value.copy(packStates = states)
+        }
     }
 
     fun onSetFollowUser(follow: Boolean) {
@@ -944,15 +1122,25 @@ class FeaturedArea3DViewModel @Inject constructor(
         }
         val nextBearing = if (cur.isSimulating) rawBearing else smoothAngleDeg(cur.userBearingDeg, rawBearing, alpha = 0.35f)
 
-        // Speed limit strictly from current routed edge `maxspeed` first, then heading-matched sign!
+        // Speed limit strictly from current routed edge `maxspeed` first, then heading-matched sign (0 allocations)
         val edgeLimit = if (onRoute) route.speedLimitKmhAt(snap.nearestSegIndex) else null
-        val nearLimit = edgeLimit ?: cur.geoData?.drivingSigns
-            ?.asSequence()
-            ?.filter { it.kind == DrivingSignKind.SPEED && it.value > 0 }
-            ?.map { it.value to FeaturedRoadRouter.distanceMeters(finalLat, finalLng, it.lat, it.lng) }
-            ?.filter { it.second < 65.0 }
-            ?.minByOrNull { it.second }
-            ?.first
+        val nearLimit = edgeLimit ?: run {
+            var bestLimit: Int? = null
+            var bestDist = 65.0
+            val signs = cur.geoData?.drivingSigns
+            if (signs != null) {
+                for (i in signs.indices) {
+                    val s = signs[i]
+                    if (s.kind != DrivingSignKind.SPEED || s.value <= 0) continue
+                    val d = FeaturedRoadRouter.distanceMeters(finalLat, finalLng, s.lat, s.lng)
+                    if (d < bestDist) {
+                        bestDist = d
+                        bestLimit = s.value
+                    }
+                }
+            }
+            bestLimit
+        }
 
         val updatedRoute = if (route != null && onRoute) {
             val dynamicTurn = route.nextTurnFrom(snap.nearestSegIndex, finalLat, finalLng)
@@ -1024,13 +1212,57 @@ class FeaturedArea3DViewModel @Inject constructor(
         controls.value = controls.value.copy(
             selectedPlaceId = placeId,
             selectedBuilding = if (placeId != null) null else controls.value.selectedBuilding,
+            selectedPoi = if (placeId != null) null else controls.value.selectedPoi,
+            selectedProvince = if (placeId != null) null else controls.value.selectedProvince,
             droppedPin = if (placeId != null) null else controls.value.droppedPin,
         )
+    }
+
+    fun onSelectPoi(poi: MapPoiEntry) {
+        controls.value = controls.value.copy(
+            selectedPlaceId = null,
+            selectedBuilding = null,
+            selectedProvince = null,
+            droppedPin = null,
+            selectedPoi = poi,
+        )
+    }
+
+    fun onSelectProvince(province: CambodiaProvinceEntry) {
+        controls.value = controls.value.copy(
+            selectedPlaceId = null,
+            selectedBuilding = null,
+            selectedPoi = null,
+            droppedPin = null,
+            selectedProvince = province,
+        )
+    }
+
+    fun onTogglePoiCategory(category: MapPoiCategory) {
+        val next = if (controls.value.selectedPoiCategory == category) null else category
+        controls.value = controls.value.copy(
+            selectedPoiCategory = next,
+            selectedPoi = null,
+            selectedProvince = null,
+        )
+    }
+
+    fun onRecordRecentSearch(query: String) {
+        val updated = MapPoiHelper.addRecentSearch(controls.value.recentSearches, query)
+        saveRecentSearches(updated)
+        controls.value = controls.value.copy(recentSearches = updated)
+    }
+
+    fun onClearRecentSearches() {
+        saveRecentSearches(emptyList())
+        controls.value = controls.value.copy(recentSearches = emptyList())
     }
 
     fun onSelectBuilding(info: SelectedBuildingInfo) {
         controls.value = controls.value.copy(
             selectedPlaceId = null,
+            selectedPoi = null,
+            selectedProvince = null,
             selectedBuilding = info,
             droppedPin = null,
         )
@@ -1039,6 +1271,8 @@ class FeaturedArea3DViewModel @Inject constructor(
     fun onSelectNamedBuilding(entry: NamedBuildingEntry) {
         controls.value = controls.value.copy(
             selectedPlaceId = null,
+            selectedPoi = null,
+            selectedProvince = null,
             droppedPin = null,
             selectedBuilding = SelectedBuildingInfo(
                 bid = entry.bid,
@@ -1065,19 +1299,21 @@ class FeaturedArea3DViewModel @Inject constructor(
         val curSnap = controls.value
         val geo = curSnap.geoData ?: return
         val bounds = geo.manifest.bounds
-        val originOverride = curSnap.routeOriginOverride?.point?.takeIf {
-            it.lat in bounds.south..bounds.north && it.lng in bounds.west..bounds.east
-        }
+        val originOverride = curSnap.routeOriginOverride?.point
         val gps = curSnap.userLocation
         val gpsInsideArea = gps != null && gps.lat in bounds.south..bounds.north && gps.lng in bounds.west..bounds.east
 
-        val startLat = originOverride?.lat ?: if (gpsInsideArea) gps.lat else (curSnap.homePlace?.takeIf { it.lat in bounds.south..bounds.north && it.lng in bounds.west..bounds.east }?.lat ?: fallbackStartLat)
-        val startLng = originOverride?.lng ?: if (gpsInsideArea) gps.lng else (curSnap.homePlace?.takeIf { it.lat in bounds.south..bounds.north && it.lng in bounds.west..bounds.east }?.lng ?: fallbackStartLng)
-        val usedLive = originOverride == null && gpsInsideArea
+        val startLat = originOverride?.lat ?: gps?.lat ?: (curSnap.homePlace?.lat ?: fallbackStartLat)
+        val startLng = originOverride?.lng ?: gps?.lng ?: (curSnap.homePlace?.lng ?: fallbackStartLng)
+        val startInsideCity = startLat in bounds.south..bounds.north && startLng in bounds.west..bounds.east
+        val destInsideCity = destLat in bounds.south..bounds.north && destLng in bounds.west..bounds.east
+        val useNational = !startInsideCity || !destInsideCity
+        val usedLive = originOverride == null && (if (useNational) gps != null else gpsInsideArea)
 
         viewModelScope.launch {
             val route = withContext(Dispatchers.Default) {
-                geo.roadRouter.route(
+                val activeRouter = if (useNational) getOrLoadNationalRouter() else geo.roadRouter
+                activeRouter.route(
                     startLat = startLat,
                     startLng = startLng,
                     endLat = destLat,
@@ -1087,14 +1323,17 @@ class FeaturedArea3DViewModel @Inject constructor(
                     avatar = curSnap.selectedAvatar,
                     startHeadingDeg = if (usedLive && curSnap.liveSpeedKmh >= 4.0) curSnap.userBearingDeg else null,
                     avoidDirt = curSnap.avoidDirtRoads,
-                    computeAlternate = true,
+                    computeAlternate = !useNational,
                 )
             }
+            if (route.points.isEmpty()) return@launch
             val cur = controls.value
             val startDisp = route.displayPoints.firstOrNull() ?: route.points.firstOrNull()
+            // Preserve real GPS location when previewing a custom From -> To route override
+            val keepRealGps = originOverride != null && cur.userLocation != null
             controls.value = cur.copy(
                 activeRoute = route,
-                userLocation = if (isReroute) cur.userLocation else (route.points.firstOrNull() ?: cur.userLocation),
+                userLocation = if (isReroute || keepRealGps) cur.userLocation else (route.points.firstOrNull() ?: cur.userLocation),
                 userDisplayLocation = if (isReroute) (cur.userDisplayLocation ?: startDisp) else (startDisp ?: cur.userDisplayLocation),
                 userBearingDeg = if (isReroute) cur.userBearingDeg else route.startBearingDeg.toFloat(),
                 lastSnappedSegIndex = 0,
@@ -1127,6 +1366,8 @@ class FeaturedArea3DViewModel @Inject constructor(
         controls.value = controls.value.copy(
             selectedPlaceId = null,
             selectedBuilding = null,
+            selectedPoi = null,
+            selectedProvince = null,
             droppedPin = null,
         )
     }
@@ -1139,6 +1380,8 @@ class FeaturedArea3DViewModel @Inject constructor(
     private companion object {
         const val PREFS_NAME = "featured_3d_prefs"
         const val DEFAULT_AREA_ID = "phnom_penh"
-        const val MBTILES_VERSION = 16
+        const val MBTILES_VERSION = 23
+        const val CAMBODIA_BASE_VERSION = 1
+        const val CAMBODIA_DEM_VERSION = 1
     }
 }

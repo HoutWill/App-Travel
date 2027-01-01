@@ -24,4 +24,6 @@ data class SettingsUiState(
     val tripsCount: Int = 0,
     val cacheSizeLabel: String = "0.0 MB",
     val rentalHistoryCount: Int = 0,
+    val showDrivingSigns: Boolean = false,
+    val showStreetSigns: Boolean = true,
 )

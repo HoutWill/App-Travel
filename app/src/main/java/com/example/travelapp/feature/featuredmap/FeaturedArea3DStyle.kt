@@ -68,9 +68,9 @@ data class FeaturedAreaGeoData(
     val crosswalksGeoJson: String = FeaturedArea3DStyle.EMPTY_FEATURE_COLLECTION,
     val treesGeoJson: String = FeaturedArea3DStyle.EMPTY_FEATURE_COLLECTION,
     val medianSignsGeoJson: String = FeaturedArea3DStyle.EMPTY_FEATURE_COLLECTION,
-    val bridgesMeshBytes: ByteArray? = null,
     val heroBridgesMeshBytes: ByteArray? = null,
     val worldEnv: WorldEnvironmentData = WorldEnvironmentData(),
+    val pois: List<MapPoiEntry> = emptyList(),
 )
 
 enum class FeaturedCameraMode {
@@ -90,12 +90,6 @@ enum class MapGraphicsQuality {
     BALANCED,
     HIGH,
     CUSTOM,
-}
-
-enum class MapBridgeHeight(val labelEn: String, val scale: Float) {
-    LOW("4m", 0.62f),
-    REAL("6m", 1.0f),
-    TALL("9m", 1.45f),
 }
 
 internal data class FeaturedMapPalette(
@@ -173,84 +167,84 @@ internal object FeaturedArea3DStyle {
     val json = Json { ignoreUnknownKeys = true }
 
     val lightPalette = FeaturedMapPalette(
-        background = "#D8E5E3",
-        skyTopHex = 0xFF1D6FA5,
-        skyHorizonHex = 0xFF9ED5F0,
-        fogMistHex = 0xFFD8E5E3,
-        lightColor = "#FFF6E8",
-        lightIntensity = 0.80,
+        background = "#BACBBC",
+        skyTopHex = 0xFF1A5E8C,
+        skyHorizonHex = 0xFF83B9D6,
+        fogMistHex = 0xFFBACBBC,
+        lightColor = "#EDE7DC",
+        lightIntensity = 0.46,
         lightPosition = Triple(1.5, 225, 36),
-        greenFill = "#63B866",
-        greenOutline = "#3D8E44",
-        greenCanopyDark = "#276B31",
-        greenCanopyLight = "#58B35B",
-        parkFill = "#4CB862",
-        parkOutline = "#2E8A45",
-        cropFill = "#91C45C",
-        forestFill = "#338A47",
-        pitchFill = "#2EA65A",
-        clayPitchFill = "#D87E52",
-        sandFill = "#E6C792",
-        sandOutline = "#C7A46B",
-        dirtFill = "#C9AD89",
-        siteFill = "#DDE3E6",
-        siteOutline = "#BFCAD0",
-        waterShallow = "#5BC4E2",
-        waterFill = "#2CA2CF",
-        waterDeep = "#146E9E",
+        greenFill = "#57A35A",
+        greenOutline = "#367D3C",
+        greenCanopyDark = "#225E2B",
+        greenCanopyLight = "#4C9C4F",
+        parkFill = "#43A357",
+        parkOutline = "#2A7A3E",
+        cropFill = "#7FAF51",
+        forestFill = "#2D7A3F",
+        pitchFill = "#299450",
+        clayPitchFill = "#C27048",
+        sandFill = "#D1B584",
+        sandOutline = "#B0915D",
+        dirtFill = "#B59A78",
+        siteFill = "#C6D0D6",
+        siteOutline = "#A8B5BD",
+        waterShallow = "#49A8C7",
+        waterFill = "#268EB8",
+        waterDeep = "#125F8A",
         waterOutline = "#0E7490",
         waterBankShadow = "#0C4A6E",
-        waterFlowHex = "#E0F7FF",
-        roadMinor = "#8E98A4",
-        roadSecondary = "#464F59",
-        roadPrimary = "#2D333B",
-        roadCasing = "#9DAAB8",
-        roadSidewalk = "#DCE3EB",
-        roadLaneMark = "#F8FAFC",
-        roadMedianYellow = "#F59E0B",
-        walkwayFill = "#E5EBEF",
-        walkwayEdge = "#BAC7D4",
+        waterFlowHex = "#C4E6F5",
+        roadMinor = "#7D8794",
+        roadSecondary = "#3F4852",
+        roadPrimary = "#282E36",
+        roadCasing = "#8E9BA8",
+        roadSidewalk = "#C6D0DB",
+        roadLaneMark = "#E2E8F0",
+        roadMedianYellow = "#D98A09",
+        walkwayFill = "#CED8DF",
+        walkwayEdge = "#A6B5C4",
         walkwayLine = "#0E7490",
-        buildingShadow = "#475B70",
-        hotelBase = "#426582",
-        hotelTowerLow = "#4C82A6",
-        hotelTowerHigh = "#86C2DE",
-        hotelCrown = "#E0F2FE",
-        aptBody = "#CBD6E2",
-        aptPenthouse = "#5E758A",
-        shopAwning = "#E06B38",
-        shopBody = "#E9EFF3",
-        shopRoof = "#BA6947",
-        commercialBody = "#B6C5D3",
-        commercialRoof = "#5B7690",
-        civicBody = "#DCE6EC",
-        civicRoof = "#3C728F",
-        houseLow = "#D9E3EA",
-        houseMid = "#E6EDF2",
-        houseTall = "#F1F5F9",
-        houseRoof = "#B87255",
-        templeLow = "#CC7238",
-        templeHigh = "#F2B879",
-        buildingOutline2d = "#94A3B8",
+        buildingShadow = "#3B4D61",
+        hotelBase = "#3B5A75",
+        hotelTowerLow = "#427394",
+        hotelTowerHigh = "#6FA8C7",
+        hotelCrown = "#BFDDF0",
+        aptBody = "#B6C4D2",
+        aptPenthouse = "#52687D",
+        shopAwning = "#C95E30",
+        shopBody = "#CED8E0",
+        shopRoof = "#A65E3F",
+        commercialBody = "#9FB2C4",
+        commercialRoof = "#506A82",
+        civicBody = "#C2D0DA",
+        civicRoof = "#34637D",
+        houseLow = "#C2CFD9",
+        houseMid = "#CFD9E2",
+        houseTall = "#DCE4EC",
+        houseRoof = "#A3644B",
+        templeLow = "#B86532",
+        templeHigh = "#D9A46A",
+        buildingOutline2d = "#8494A6",
         highlightFill = "#2DD4BF",
         highlightStroke = "#0E7490",
-        bridgeDeck = "#353B42",
-        bridgeRail = "#CBD5E1",
-        bridgePillar = "#7C8794",
+        bridgeDeck = "#2F353C",
+        bridgeRail = "#B4C0CE",
+        bridgePillar = "#6B7682",
         pinStroke = "#FFFFFF",
-        streetLampGlow = "#FBBF24",
-        streetLampCore = "#FEF9C3",
+        streetLampGlow = "#EAB308",
+        streetLampCore = "#FEF08A",
         cityGlowIntensity = 0.0f,
     )
 
     val darkPalette = FeaturedMapPalette(
         // High-contrast, OLED-friendly midnight-navy palette designed for effortless night driving
-        background = "#0A1422",
-        skyTopHex = 0xFF030816,
-        skyHorizonHex = 0xFF102E4F,
-        fogMistHex = 0xFF0A1728,
-        lightColor = "#BFDBFE",
-        lightIntensity = 0.78,
+        background = "#09121F",
+        skyTopHex = 0xFF030814,
+        skyHorizonHex = 0xFF0D2642,
+        fogMistHex = 0xFF091424,
+        lightColor = "#93B4D8",
+        lightIntensity = 0.48,
         lightPosition = Triple(1.25, 45, 42),
         greenFill = "#155238",
         greenOutline = "#21744F",
@@ -312,9 +306,9 @@ internal object FeaturedArea3DStyle {
         bridgeRail = "#94A3B8",
         bridgePillar = "#475569",
         pinStroke = "#0A1422",
-        streetLampGlow = "#FBBF24",
-        streetLampCore = "#FEFCE8",
-        cityGlowIntensity = 1.0f,
+        streetLampGlow = "#EAB308",
+        streetLampCore = "#FEF08A",
+        cityGlowIntensity = 0.62f,
     )
 
     fun palette(isDark: Boolean): FeaturedMapPalette = if (isDark) darkPalette else lightPalette
@@ -326,8 +320,21 @@ internal object FeaturedArea3DStyle {
 
     fun baseStyleJson(isDark: Boolean): String = baseStyleJson(palette(isDark))
 
-    fun baseStyleJson(p: FeaturedMapPalette): String {
+    fun baseStyleJson(
+        p: FeaturedMapPalette,
+        cambodiaDemPath: String? = null,
+        isDark: Boolean = false,
+    ): String {
         val (rad, azi, pol) = p.lightPosition
+        val demSourceJson = if (!cambodiaDemPath.isNullOrBlank()) {
+            val esc = cambodiaDemPath.replace("\\", "\\\\").replace("\"", "\\\"")
+            """"src-cambodia-dem":{"type":"raster-dem","url":"mbtiles://$esc","tileSize":256,"encoding":"terrarium"}"""
+        } else ""
+        val hillshadeLayerJson = if (!cambodiaDemPath.isNullOrBlank()) {
+            val shadow = if (isDark) "#040A12" else "#3B5266"
+            val highlight = if (isDark) "#263B52" else "#DCE6DE"
+            """,{"id":"lyr-cambodia-hillshade","type":"hillshade","source":"src-cambodia-dem","maxzoom":15,"paint":{"hillshade-exaggeration":${if (isDark) 0.32 else 0.28},"hillshade-shadow-color":"$shadow","hillshade-highlight-color":"$highlight"}}"""
+        } else ""
         return """
         {
           "version": 8,
@@ -338,7 +345,7 @@ internal object FeaturedArea3DStyle {
             "intensity": ${p.lightIntensity},
             "position": [$rad, $azi, $pol]
           },
-          "sources": {},
+          "sources": {$demSourceJson},
           "layers": [
             {
               "id": "bg",
@@ -346,7 +353,7 @@ internal object FeaturedArea3DStyle {
               "paint": {
                 "background-color": "${p.background}"
               }
-            }
+            }$hillshadeLayerJson
           ]
         }
         """.trimIndent()

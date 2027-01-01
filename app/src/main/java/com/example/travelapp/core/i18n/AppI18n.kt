@@ -142,12 +142,14 @@ fun localizedRegion(region: String): String = when (LocalAppLanguage.current) {
     AppLanguage.CHINESE -> REGION_ZH[region] ?: region
 }
 
-@Composable
-fun Place.localizedTitle(): String = when (LocalAppLanguage.current) {
+fun Place.localizedTitle(language: AppLanguage): String = when (language) {
     AppLanguage.ENGLISH -> name
     AppLanguage.KHMER -> nameKm?.takeIf { it.isNotBlank() } ?: name
     AppLanguage.CHINESE -> PLACE_ZH[id] ?: name
 }
+
+@Composable
+fun Place.localizedTitle(): String = localizedTitle(LocalAppLanguage.current)
 
 @Composable
 fun ThemeMode.localizedLabel(): String = when (this) {

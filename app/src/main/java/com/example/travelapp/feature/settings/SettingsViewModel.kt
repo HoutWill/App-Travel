@@ -29,6 +29,8 @@ import javax.inject.Inject
 private data class StorageStats(
     val cacheSizeLabel: String = "0.0 MB",
     val rentalHistoryCount: Int = 0,
+    val showDrivingSigns: Boolean = false,
+    val showStreetSigns: Boolean = true,
 )
 
 @HiltViewModel
@@ -40,7 +42,13 @@ class SettingsViewModel @Inject constructor(
     private val updateUserPreferencesUseCase: UpdateUserPreferencesUseCase,
 ) : ViewModel() {
 
-    private val storageStatsFlow = MutableStateFlow(StorageStats())
+    private val mapPrefs = appContext.getSharedPreferences(MAP_PREFS_NAME, Context.MODE_PRIVATE)
+    private val storageStatsFlow = MutableStateFlow(
+        StorageStats(
+            showDrivingSigns = mapPrefs.getBoolean(KEY_SHOW_DRIVING_SIGNS, false),
+            showStreetSigns = mapPrefs.getBoolean(KEY_SHOW_STREET_SIGNS, true),
+        ),
+    )
 
     val uiState: StateFlow<SettingsUiState> = combine(
         getPlacesUseCase.observeAll(),
@@ -68,6 +76,8 @@ class SettingsViewModel @Inject constructor(
             tripsCount = trips.size,
             cacheSizeLabel = storage.cacheSizeLabel,
             rentalHistoryCount = storage.rentalHistoryCount,
+            showDrivingSigns = storage.showDrivingSigns,
+            showStreetSigns = storage.showStreetSigns,
         )
     }.stateIn(
         scope = viewModelScope,
@@ -87,6 +97,8 @@ class SettingsViewModel @Inject constructor(
                 StorageStats(
                     cacheSizeLabel = AppStorageHelper.formatBytes(bytes),
                     rentalHistoryCount = rentals,
+                    showDrivingSigns = mapPrefs.getBoolean(KEY_SHOW_DRIVING_SIGNS, false),
+                    showStreetSigns = mapPrefs.getBoolean(KEY_SHOW_STREET_SIGNS, true),
                 )
             }
             storageStatsFlow.value = stats
@@ -198,7 +210,31 @@ class SettingsViewModel @Inject constructor(
         }
     }
 
+    fun onShowDrivingSignsChange(enabled: Boolean) {
+        mapPrefs.edit().putBoolean(KEY_SHOW_DRIVING_SIGNS, enabled).apply()
+        storageStatsFlow.value = storageStatsFlow.value.copy(showDrivingSigns = enabled)
+    }
+
+    fun onShowStreetSignsChange(enabled: Boolean) {
+        mapPrefs.edit().putBoolean(KEY_SHOW_STREET_SIGNS, enabled).apply()
+        storageStatsFlow.value = storageStatsFlow.value.copy(showStreetSigns = enabled)
+    }
+
     fun onResetSettings() {
+        mapPrefs.edit()
+            .putBoolean(KEY_SHOW_DRIVING_SIGNS, false)
+            .putBoolean(KEY_SHOW_STREET_SIGNS, true)
+            .apply()
+        storageStatsFlow.value = storageStatsFlow.value.copy(
+            showDrivingSigns = false,
+            showStreetSigns = true,
+        )
         viewModelScope.launch { updateUserPreferencesUseCase.resetSettings() }
+    }
+
+    private companion object {
+        const val MAP_PREFS_NAME = "featured_3d_prefs"
+        const val KEY_SHOW_DRIVING_SIGNS = "show_driving_signs"
+        const val KEY_SHOW_STREET_SIGNS = "show_street_signs"
     }
 }

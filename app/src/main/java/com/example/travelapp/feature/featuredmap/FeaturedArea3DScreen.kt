@@ -5,6 +5,7 @@ import android.annotation.SuppressLint
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
+import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
@@ -14,11 +15,13 @@ import android.hardware.Sensor
 import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
 import android.hardware.SensorManager
+import android.os.Build
 import android.util.DisplayMetrics
 import android.view.WindowManager
 import android.location.LocationListener
 import android.location.LocationManager
 import android.widget.Toast
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
@@ -29,6 +32,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.displayCutoutPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -38,23 +42,28 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.DirectionsWalk
+import android.content.Intent
+import android.net.Uri
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.CropFree
+import androidx.compose.material.icons.rounded.Directions
+import androidx.compose.material.icons.rounded.Fullscreen
+import androidx.compose.material.icons.rounded.FullscreenExit
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Layers
 import androidx.compose.material.icons.rounded.MyLocation
 import androidx.compose.material.icons.rounded.OfflinePin
+import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.SwapHoriz
-import androidx.compose.material.icons.rounded.Terrain
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.ViewInAr
-import com.example.travelapp.feature.kulenmap.PhnomKulenTerrainBundle
 import android.speech.tts.TextToSpeech
 import java.util.Locale
 import androidx.compose.material3.CircularProgressIndicator
@@ -78,6 +87,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
@@ -85,6 +96,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.os.CancellationSignal
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -128,7 +142,23 @@ import org.maplibre.android.style.sources.VectorSource
 import kotlin.math.cos
 import kotlin.math.sin
 
-// Single native C++ binary MBTiles VectorSource + lightweight dynamic overlay sources
+// Single native C++ binary MBTiles VectorSource + Cambodia nationwide base + lightweight dynamic overlay sources
+private const val SRC_CAMBODIA_BASE = "src-cambodia-base"
+private const val LYR_KH_COUNTRY = "lyr-kh-country"
+private const val LYR_KH_PARKS = "lyr-kh-parks"
+private const val LYR_KH_WATER = "lyr-kh-water"
+private const val LYR_KH_WATER_LINES = "lyr-kh-water-lines"
+private const val LYR_KH_BORDERS = "lyr-kh-borders"
+private const val LYR_KH_ROADS_SEC = "lyr-kh-roads-sec"
+private const val LYR_KH_ROADS_PRI = "lyr-kh-roads-pri"
+private const val LYR_KH_ROADS_TRUNK = "lyr-kh-roads-trunk"
+private const val SRC_CAMBODIA_PROVINCES = "src-cambodia-provinces"
+private const val LYR_KH_PROV_HALO = "lyr-kh-prov-halo"
+private const val LYR_KH_PROV_DOT = "lyr-kh-prov-dot"
+private const val LYR_KH_PROV_LABEL = "lyr-kh-prov-label"
+private const val SRC_OSM_POIS = "src-osm-pois"
+private const val LYR_OSM_POIS_HALO = "lyr-osm-pois-halo"
+private const val LYR_OSM_POIS_DOT = "lyr-osm-pois-dot"
 private const val SRC_CITY = "src-city-mbtiles"
 private const val SRC_HIGHLIGHT = "src-highlight"
 private const val SRC_ROUTE = "src-route"
@@ -138,6 +168,19 @@ private const val SRC_TURN_CHEVRON = "src-turn-chevron"
 private const val SRC_USER = "src-user"
 private const val SRC_USER_ACCURACY = "src-user-accuracy"
 private const val SRC_VEHICLE_3D = "src-vehicle-3d"
+private data class ProjectedShopPin(
+    val poi: MapPoiEntry,
+    val xPx: Float,
+    val yPx: Float,
+    val showLabel: Boolean,
+)
+
+private fun poiPriorityTier(catKey: String): Int = when (catKey) {
+    "temple", "attraction", "market", "hospital" -> 1
+    "hotel", "gas", "pharmacy", "atm" -> 2
+    else -> 3
+}
+
 private const val SRC_HOME = "src-home"
 private const val SRC_DROPPED_PIN = "src-dropped-pin"
 private const val SRC_PLACES = "src-places"
@@ -147,9 +190,15 @@ private const val SRC_TREES_3D = "src-trees-3d"
 private const val SRC_MEDIAN_SIGNS = "src-median-signs"
 private const val SRC_CITY_DETAILS = "src-city-details"
 private const val SRC_STREET_LAMPS = "src-street-lamps"
+private const val SRC_STREET_LAMPS_POLES = "src-street-lamps-poles"
+private const val SRC_STREET_LAMPS_BULBS = "src-street-lamps-bulbs"
 private const val SRC_HEADLIGHT = "src-headlight"
 private const val SRC_SATELLITE = "src-satellite"
 private const val LYR_SATELLITE = "lyr-satellite"
+private const val SRC_TRAFFIC_LIVE = "src-traffic-live"
+private const val LYR_TRAFFIC_LIVE = "lyr-traffic-live"
+private const val SRC_TRAFFIC_EST = "src-traffic-est"
+private const val LYR_TRAFFIC_EST = "lyr-traffic-est"
 
 private const val LYR_ROUTE_ALT = "lyr-route-alt"
 private const val LYR_ROUTE_TRAVELED = "lyr-route-traveled"
@@ -173,6 +222,8 @@ private const val LYR_WATER_SAND_BANK = "lyr-water-sand-bank"
 private const val LYR_WATER_BANK_SHADOW = "lyr-water-bank-shadow"
 private const val LYR_STREET_LAMPS_GLOW = "lyr-street-lamps-glow"
 private const val LYR_STREET_LAMPS_CORE = "lyr-street-lamps-core"
+private const val LYR_STREET_LAMPS_POLES = "lyr-street-lamps-poles-3d"
+private const val LYR_STREET_LAMPS_BULBS = "lyr-street-lamps-bulbs-3d"
 private const val LYR_HEADLIGHT = "lyr-headlight"
 private const val IMG_PARK_CANOPY = "img-park-canopy"
 private const val LYR_SITE_FILL = "lyr-site-fill"
@@ -208,14 +259,7 @@ private const val LYR_TRAFFIC_LIGHTS_3D = "lyr-traffic-lights-3d"
 private const val LYR_TREES_3D = "lyr-trees-3d"
 private const val LYR_BRIDGE_SHADOW = "lyr-bridge-shadow"
 private const val LYR_BRIDGES_3D = "lyr-bridges-3d"
-private const val LYR_SLOPED_BRIDGES_GL = "lyr-sloped-bridges-gl"
 private const val LYR_HERO_BRIDGES_GL = "lyr-hero-bridges-gl"
-private const val LYR_TERRAIN_MESH_GL = "lyr-terrain-mesh-gl"
-private const val SRC_KULEN_PINS = "src-kulen-pins"
-private const val LYR_KULEN_PINS_HALO = "lyr-kulen-pins-halo"
-private const val LYR_KULEN_PINS_DOT = "lyr-kulen-pins-dot"
-private const val KULEN_CENTER_LAT = 13.568
-private const val KULEN_CENTER_LNG = 104.095
 
 private const val IMG_ARROW_S = "img-arrow-s"
 private const val IMG_ARROW_L = "img-arrow-l"
@@ -495,11 +539,15 @@ fun FeaturedArea3DScreen(
     onOpenPlace: (Long) -> Unit,
     showBackButton: Boolean = true,
     contentPadding: PaddingValues = PaddingValues(),
+    onFullscreenChange: (Boolean) -> Unit = {},
     viewModel: FeaturedArea3DViewModel = hiltViewModel(),
 ) {
     val bottomBarInset = contentPadding.calculateBottomPadding()
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
+    val isLandscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
+    var isMapFullscreen by rememberSaveable { mutableStateOf(false) }
+    val isFullscreenActive = isMapFullscreen || isLandscape
     val density = LocalDensity.current.density
     val lifecycleOwner = LocalLifecycleOwner.current
     val colors = TravelAppTheme.colors
@@ -522,6 +570,9 @@ fun FeaturedArea3DScreen(
     var cameraBearing by remember { mutableFloatStateOf(-22f) }
     var lastHudProjectMs by remember { mutableStateOf(0L) }
     var projectedLabels by remember { mutableStateOf<List<ProjectedSpotLabel>>(emptyList()) }
+    var projectedProvinceLabels by remember { mutableStateOf<List<Triple<CambodiaProvinceEntry, Float, Float>>>(emptyList()) }
+    var projectedIslandLabels by remember { mutableStateOf<List<Triple<CambodiaIslandEntry, Float, Float>>>(emptyList()) }
+    var projectedShopLabels by remember { mutableStateOf<List<ProjectedShopPin>>(emptyList()) }
     var projectedRoadSigns by remember { mutableStateOf<List<ProjectedRoadSignLabel>>(emptyList()) }
     var projectedDrivingSigns by remember { mutableStateOf<List<ProjectedDrivingSign>>(emptyList()) }
     var initialDiveDone by remember { mutableStateOf(false) }
@@ -531,7 +582,18 @@ fun FeaturedArea3DScreen(
     var hasAutoCenteredOnUser by remember { mutableStateOf(false) }
     var hasAutoRequestedPermission by rememberSaveable { mutableStateOf(false) }
     var showSearchSheet by remember { mutableStateOf(false) }
+    var showRoutePlanner by remember { mutableStateOf(false) }
+    var plannerFromLabel by remember { mutableStateOf("") }
+    var plannerFromPoint by remember { mutableStateOf<RoutePoint?>(null) }
+    var plannerToLabel by remember { mutableStateOf("") }
+    var plannerToPoint by remember { mutableStateOf<RoutePoint?>(null) }
+    var plannerFromIsMyLocation by remember { mutableStateOf(true) }
+    var plannerToIsMyLocation by remember { mutableStateOf(false) }
+    var plannerActiveField by remember { mutableStateOf(1) } // 0 = From, 1 = To
+    var plannerQuery by remember { mutableStateOf("") }
     var showMapSettingsSheet by remember { mutableStateOf(false) }
+    var showMapLayersSheet by remember { mutableStateOf(false) }
+    var showOfflineMapsSheet by remember { mutableStateOf(false) }
     var showStepsSheet by remember { mutableStateOf(false) }
     var searchQuery by remember { mutableStateOf("") }
     var lastSpokenKey by remember { mutableStateOf<String?>(null) }
@@ -539,65 +601,11 @@ fun FeaturedArea3DScreen(
 
     // Offline Android TTS for hands-free navigation prompts
     var ttsEngine by remember { mutableStateOf<TextToSpeech?>(null) }
-    val slopedBridgeController = remember {
-        if (SlopedBridgeCustomLayer.isAvailable) SlopedBridgeLayerController() else null
-    }
-    DisposableEffect(slopedBridgeController) {
-        onDispose { slopedBridgeController?.close() }
-    }
     val heroBridgeController = remember {
         if (SlopedBridgeCustomLayer.isAvailable) SlopedBridgeLayerController() else null
     }
     DisposableEffect(heroBridgeController) {
         onDispose { heroBridgeController?.close() }
-    }
-    val terrainMeshController = remember {
-        if (TerrainMeshCustomLayer.isAvailable) TerrainMeshLayerController() else null
-    }
-    var kulenBundle by remember { mutableStateOf<PhnomKulenTerrainBundle?>(null) }
-    var kulenUploaded by remember { mutableStateOf(false) }
-    var pendingFlyKulen by remember { mutableStateOf(false) }
-    DisposableEffect(terrainMeshController) {
-        onDispose {
-            terrainMeshController?.close()
-            kulenBundle?.recycleBitmaps()
-        }
-    }
-    LaunchedEffect(terrainMeshController, state.activeAreaId) {
-        val ctrl = terrainMeshController ?: return@LaunchedEffect
-        if (state.activeAreaId == "siem_reap" && !kulenUploaded) {
-            val loaded = withContext(Dispatchers.IO) {
-                runCatching {
-                    val b = PhnomKulenTerrainBundle.loadFromAssets(context, parseGeoJson = false)
-                    val ok = ctrl.uploadBundle(b)
-                    android.util.Log.i("TovNaTerrainGL", "Uploaded Kulen bundle ok=$ok vecBytes=${b.vectorBinBytes?.size ?: 0}")
-                    b
-                }.onFailure { err ->
-                    android.util.Log.e("TovNaTerrainGL", "Failed loading Kulen bundle", err)
-                }.getOrNull()
-            }
-            if (loaded != null) {
-                kulenBundle = loaded
-                kulenUploaded = true
-                val fogC = Color(palette.fogMistHex)
-                ctrl.updateParams(
-                    visible = state.activeAreaId == "siem_reap",
-                    useSatellite = state.mapStyleMode != FeaturedMapStyleMode.VECTOR,
-                    showRoads = true,
-                    exaggeration = if (state.cameraMode == FeaturedCameraMode.VIEW_2D) 0.0f else 3.6f,
-                    opacity = 1.0f,
-                    showAtmosphere = state.showAtmosphere,
-                    darkMode = isDark,
-                    fogR = fogC.red,
-                    fogG = fogC.green,
-                    fogB = fogC.blue,
-                    tintR = 1.0f,
-                    tintG = 1.0f,
-                    tintB = 1.0f,
-                )
-                mapLibreMap?.triggerRepaint()
-            }
-        }
     }
     DisposableEffect(context) {
         var engine: TextToSpeech? = null
@@ -613,7 +621,9 @@ fun FeaturedArea3DScreen(
         }
     }
 
-    val labelTitles = state.places.associate { it.id to it.localizedTitle() }
+    val labelTitles = remember(state.places, appLang) {
+        state.places.associate { it.id to it.localizedTitle(appLang) }
+    }
     val latestState by rememberUpdatedState(state)
     val latestLabelTitles by rememberUpdatedState(labelTitles)
     val latestOnSelectPlace by rememberUpdatedState(viewModel::onSelectPlace)
@@ -621,7 +631,7 @@ fun FeaturedArea3DScreen(
     val latestOnClearSelection by rememberUpdatedState(viewModel::onClearSelection)
 
     val msgLocUnavailable = tr("Location unavailable", "រកទីតាំងមិនឃើញ", "无法获取位置")
-    val msgOutsideArea = tr("You are outside this city map", "អ្នកនៅក្រៅផែនទីទីក្រុងនេះ", "当前位于此城市范围外")
+    val msgOutsideArea = tr("Location is outside Cambodia", "ទីតាំងនៅក្រៅប្រទេសកម្ពុជា", "位置在柬埔寨境外")
     val msgPermNeeded = tr("Location permission needed", "ត្រូវការសិទ្ធិទីតាំង", "需要定位权限")
     val msgHomeSaved = tr("My House saved", "បានរក្សាទុកទីតាំងផ្ទះ", "已保存我的家位置")
     val msgStartSet = tr("Start point updated", "បានកំណត់ចំណុចចាប់ផ្តើម", "已更新起点")
@@ -652,7 +662,7 @@ fun FeaturedArea3DScreen(
         )
     }
 
-    fun locateUser(centerIfInside: Boolean, autoSwitchCity: Boolean = false) {
+    fun locateUser(centerIfInside: Boolean, autoSwitchCity: Boolean = false, showOutsideToast: Boolean = false) {
         if (!hasLocationPermission(context)) return
         isLocating = true
         locationCancelSignal?.cancel()
@@ -672,15 +682,37 @@ fun FeaturedArea3DScreen(
                 return@fetchFreshLocation
             }
             if (centerIfInside) {
-                val b = latestState.geoData?.manifest?.bounds
-                val inside = b != null && pt.latitude in b.south..b.north && pt.longitude in b.west..b.east
-                if (inside) {
+                val insideCity = latestState.geoData?.manifest?.bounds?.let { b ->
+                    pt.latitude in b.south..b.north && pt.longitude in b.west..b.east
+                } ?: false
+                val insideCambodia = pt.latitude in 9.5..15.2 && pt.longitude in 101.9..108.1
+                if (insideCity) {
                     hasAutoCenteredOnUser = true
                     mapLibreMap?.let { map ->
-                        flyToGoogleEarth(map, pt.latitude, pt.longitude, targetZoom = 17.2, targetTilt = 58.0, targetBearing = cameraBearing.toDouble())
+                        flyToGoogleEarth(
+                            map,
+                            pt.latitude,
+                            pt.longitude,
+                            targetZoom = 17.2,
+                            targetTilt = if (latestState.cameraMode == FeaturedCameraMode.VIEW_2D) 0.0 else 58.0,
+                            targetBearing = cameraBearing.toDouble(),
+                        )
                     }
-                } else if (!autoSwitchCity) {
-                    Toast.makeText(context, msgOutsideArea, Toast.LENGTH_SHORT).show()
+                } else if (insideCambodia) {
+                    hasAutoCenteredOnUser = true
+                    mapLibreMap?.let { map ->
+                        flyToGoogleEarth(
+                            map,
+                            pt.latitude,
+                            pt.longitude,
+                            targetZoom = 11.8,
+                            targetTilt = 0.0,
+                            targetBearing = 0.0,
+                        )
+                    }
+                } else if (showOutsideToast) {
+                    val coordHint = String.format(Locale.US, "%.2f, %.2f", pt.latitude, pt.longitude)
+                    Toast.makeText(context, "$msgOutsideArea ($coordHint)", Toast.LENGTH_SHORT).show()
                 }
             }
         }
@@ -699,7 +731,7 @@ fun FeaturedArea3DScreen(
 
     fun requestMyLocation() {
         if (hasLocationPermission(context)) {
-            locateUser(centerIfInside = true)
+            locateUser(centerIfInside = true, autoSwitchCity = true, showOutsideToast = true)
         } else {
             locationPermissionLauncher.launch(
                 arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION),
@@ -713,7 +745,7 @@ fun FeaturedArea3DScreen(
         cameraBearing = cam.bearing.toFloat()
         val places = latestState.places
         val selectedId = latestState.selectedPlaceId
-        if (places.isEmpty()) {
+        if (places.isEmpty() || cam.zoom < 11.4) {
             projectedLabels = emptyList()
         } else {
             val items = ArrayList<ProjectedSpotLabel>(places.size)
@@ -730,6 +762,113 @@ fun FeaturedArea3DScreen(
                 )
             }
             projectedLabels = items
+        }
+
+        // Project all 25 Cambodia province name pills when zoomed out (zero offline glyph download!)
+        if (cam.zoom < 11.4) {
+            val minGapPx = 42f * density
+            val minGapSq = minGapPx * minGapPx
+            val placed = ArrayList<Triple<CambodiaProvinceEntry, Float, Float>>(25)
+            // Prioritize built-in 3D cities + major tourist hubs first so they never get culled
+            val priority = CambodiaProvincesRegistry.all.sortedByDescending {
+                when (it.id) {
+                    "phnom_penh", "siem_reap" -> 3
+                    "sihanoukville", "battambang", "kampot", "kep", "koh_kong", "mondulkiri", "ratanakiri", "preah_vihear" -> 2
+                    else -> 1
+                }
+            }
+            for (prov in priority) {
+                val pt = map.projection.toScreenLocation(LatLng(prov.lat, prov.lng))
+                if (pt.x < -40f || pt.y < -40f) continue
+                val overlaps = cam.zoom < 8.4 && placed.any { (_, px, py) ->
+                    val dx = pt.x - px
+                    val dy = pt.y - py
+                    dx * dx + dy * dy < minGapSq
+                }
+                if (!overlaps) placed.add(Triple(prov, pt.x, pt.y))
+            }
+            projectedProvinceLabels = placed
+        } else {
+            projectedProvinceLabels = emptyList()
+        }
+
+        // Project Cambodia's 7 coastal islands along the Gulf of Thailand (ocean-cyan pills)
+        if (cam.zoom in 7.8..12.6) {
+            val minGapPx = 36f * density
+            val minGapSq = minGapPx * minGapPx
+            val placed = ArrayList<Triple<CambodiaIslandEntry, Float, Float>>(7)
+            for (island in CambodiaIslandsRegistry.all) {
+                val pt = map.projection.toScreenLocation(LatLng(island.lat, island.lng))
+                if (pt.x < -40f || pt.y < -40f) continue
+                val overlaps = placed.any { (_, px, py) ->
+                    val dx = pt.x - px
+                    val dy = pt.y - py
+                    dx * dx + dy * dy < minGapSq
+                }
+                if (!overlaps) placed.add(Triple(island, pt.x, pt.y))
+            }
+            projectedIslandLabels = placed
+        } else {
+            projectedIslandLabels = emptyList()
+        }
+
+        // Priority-ranked GTA/Google-style teardrop glyph pins with collision-culled dark pill labels
+        val activeCat = latestState.selectedPoiCategory
+        val shopMinZoom = if (activeCat != null) 13.2 else 14.0
+        val allPois = latestState.geoData?.pois.orEmpty()
+        if (latestState.showShopLabels && allPois.isNotEmpty() && cam.zoom >= shopMinZoom) {
+            val visBounds = map.projection.visibleRegion.latLngBounds
+            val maxPins = if (activeCat != null) 26 else 18
+            val minIconGapPx = if (activeCat != null) 54f * density else 68f * density
+            val minIconGapSq = minIconGapPx * minIconGapPx
+            val viewW = mapView.width.toFloat().takeIf { it > 0f } ?: 1080f
+            val viewH = mapView.height.toFloat().takeIf { it > 0f } ?: 2200f
+            val safeTop = 152f * density
+            val safeBottom = viewH - 132f * density
+            val safeLeft = 34f * density
+            val safeRight = viewW - 68f * density
+
+            // Collect visible candidates bucketed by importance tier so major spots always win!
+            val curatedHitSq = (72f * density) * (72f * density)
+            val candidates = ArrayList<Triple<Int, MapPoiEntry, android.graphics.PointF>>(64)
+            for (poi in allPois) {
+                if (activeCat != null && poi.c != activeCat.key) continue
+                if (poi.lat !in visBounds.latitudeSouth..visBounds.latitudeNorth || poi.lng !in visBounds.longitudeWest..visBounds.longitudeEast) continue
+                val pt = map.projection.toScreenLocation(LatLng(poi.lat, poi.lng))
+                if (pt.x < safeLeft || pt.x > safeRight || pt.y < safeTop || pt.y > safeBottom) continue
+                var hitsCurated = false
+                for (i in projectedLabels.indices) {
+                    val lbl = projectedLabels[i]
+                    val dx = pt.x - lbl.xPx
+                    val dy = pt.y - lbl.yPx
+                    if (dx * dx + dy * dy < curatedHitSq) {
+                        hitsCurated = true
+                        break
+                    }
+                }
+                if (hitsCurated) continue
+                candidates.add(Triple(poiPriorityTier(poi.c), poi, pt))
+                if (candidates.size >= 160) break
+            }
+            candidates.sortBy { it.first }
+
+            val placed = ArrayList<ProjectedShopPin>(maxPins)
+            for ((_, poi, pt) in candidates) {
+                val overlapsIcon = placed.any { p ->
+                    val dx = pt.x - p.xPx
+                    val dy = pt.y - p.yPx
+                    dx * dx + dy * dy < minIconGapSq
+                }
+                if (overlapsIcon) continue
+
+                // Icon-only by default (clean GTA-style map — tap any icon to see full name & details in bottom card!)
+                val showLabel = false
+                placed.add(ProjectedShopPin(poi = poi, xPx = pt.x, yPx = pt.y, showLabel = showLabel))
+                if (placed.size >= maxPins) break
+            }
+            projectedShopLabels = placed
+        } else {
+            projectedShopLabels = emptyList()
         }
 
         // Project collision-culled offline road signs (Khmer + English, zero font download)
@@ -809,6 +948,42 @@ fun FeaturedArea3DScreen(
     val isNavigating = state.activeRoute != null
     val hasLocPerm = hasLocationPermission(context)
 
+    BackHandler(enabled = isMapFullscreen) { isMapFullscreen = false }
+
+    // Hide host bottom navigation bar during active navigation, landscape, or manual fullscreen!
+    LaunchedEffect(isFullscreenActive, isNavigating) {
+        onFullscreenChange(isFullscreenActive || isNavigating)
+    }
+    DisposableEffect(Unit) {
+        onDispose { onFullscreenChange(false) }
+    }
+
+    // True immersive system bars + notch/cutout full-bleed when in map fullscreen or phone landscape
+    DisposableEffect(isFullscreenActive, context) {
+        val window = context.findActivity()?.window ?: return@DisposableEffect onDispose { }
+        val controller = WindowCompat.getInsetsController(window, window.decorView)
+        val origCutout = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) window.attributes.layoutInDisplayCutoutMode else 0
+        if (isFullscreenActive) {
+            controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            controller.hide(WindowInsetsCompat.Type.systemBars())
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                window.attributes = window.attributes.apply {
+                    layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+                }
+            }
+        }
+        onDispose {
+            if (isFullscreenActive) {
+                controller.show(WindowInsetsCompat.Type.systemBars())
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                    window.attributes = window.attributes.apply {
+                        layoutInDisplayCutoutMode = origCutout
+                    }
+                }
+            }
+        }
+    }
+
     // Keep phone screen awake during active turn-by-turn navigation (like Google Maps!)
     DisposableEffect(isNavigating, context) {
         val window = context.findActivity()?.window
@@ -823,6 +998,22 @@ fun FeaturedArea3DScreen(
     }
 
     // Rotation-vector compass sensor: active ONLY when navigating, following user, or walking (saves battery while browsing!)
+    // Always turn Live Traffic OFF when leaving screen or backgrounding app to save TomTom quota
+    DisposableEffect(lifecycleOwner) {
+        val trafficObs = LifecycleEventObserver { _, e ->
+            when (e) {
+                Lifecycle.Event.ON_RESUME -> viewModel.syncSignPrefs()
+                Lifecycle.Event.ON_STOP -> viewModel.onSetShowTraffic(false)
+                else -> Unit
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(trafficObs)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(trafficObs)
+            viewModel.onSetShowTraffic(false)
+        }
+    }
+
     val needCompass = !state.isSimulating && (state.followUser || isNavigating || state.selectedAvatar == TravelAvatar.HUMAN)
     DisposableEffect(lifecycleOwner, context, needCompass) {
         if (!needCompass) return@DisposableEffect onDispose { }
@@ -834,7 +1025,7 @@ fun FeaturedArea3DScreen(
         val listener = object : SensorEventListener {
             override fun onSensorChanged(event: SensorEvent) {
                 val now = System.currentTimeMillis()
-                if (now - lastEmitMs < 350L) return
+                if (now - lastEmitMs < 180L) return
                 lastEmitMs = now
                 SensorManager.getRotationMatrixFromVector(rotMatrix, event.values)
                 SensorManager.getOrientation(rotMatrix, orientation)
@@ -847,7 +1038,7 @@ fun FeaturedArea3DScreen(
         fun start() {
             if (registered) return
             registered = true
-            sm.registerListener(listener, rotSensor, SensorManager.SENSOR_DELAY_NORMAL)
+            sm.registerListener(listener, rotSensor, SensorManager.SENSOR_DELAY_UI)
         }
         fun stop() {
             if (!registered) return
@@ -856,7 +1047,11 @@ fun FeaturedArea3DScreen(
         }
         if (lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) start()
         val obs = LifecycleEventObserver { _, e ->
-            if (e == Lifecycle.Event.ON_RESUME) start() else if (e == Lifecycle.Event.ON_PAUSE) stop()
+            if (e == Lifecycle.Event.ON_RESUME) {
+                start()
+            } else if (e == Lifecycle.Event.ON_PAUSE) {
+                stop()
+            }
         }
         lifecycleOwner.lifecycle.addObserver(obs)
         onDispose {
@@ -960,39 +1155,64 @@ fun FeaturedArea3DScreen(
         viewModel.onStopSimulation()
     }
 
-    // Google Maps-style bottom-third lookahead chase camera (70% road ahead + dynamic turn zoom-in!)
+    // Heading-up forward look-ahead camera (works for BOTH active A->B navigation AND free-driving!)
+    var isRouteOverview by remember { mutableStateOf(false) }
     LaunchedEffect(
         state.followUser,
+        isRouteOverview,
         state.userDisplayLocation,
+        state.userLocation,
         state.userBearingDeg,
         state.activeRoute?.routeId,
         state.activeRoute?.nextTurn?.distanceMeters,
         state.liveSpeedKmh,
+        isLandscape,
+        isFullscreenActive,
     ) {
-        if (!state.followUser || state.activeRoute == null) return@LaunchedEffect
+        if (!state.followUser || isRouteOverview) return@LaunchedEffect
         val map = mapLibreMap ?: return@LaunchedEffect
         val loc = state.userDisplayLocation ?: state.userLocation ?: return@LaunchedEffect
+        val hasRoute = state.activeRoute != null
         val turnDist = state.activeRoute?.nextTurn?.distanceMeters ?: 999.0
-        val nearTurn = turnDist <= 145.0 && state.activeRoute?.nextTurn?.maneuver != ManeuverType.STRAIGHT
+        val nearTurn = hasRoute && turnDist <= 145.0 && state.activeRoute?.nextTurn?.maneuver != ManeuverType.STRAIGHT
         val targetZoom = when {
-            nearTurn -> 18.1
-            state.liveSpeedKmh >= 50.0 -> 16.9
-            state.liveSpeedKmh >= 25.0 -> 17.4
-            else -> 17.85
+            nearTurn -> 17.9
+            state.liveSpeedKmh >= 60.0 -> 16.2
+            state.liveSpeedKmh >= 35.0 -> 16.7
+            state.liveSpeedKmh >= 15.0 -> 17.2
+            else -> 17.5
         }
-        val targetTilt = if (nearTurn) 64.0 else 60.0
-        val topLookaheadPad = (280f * density).toInt()
+        val targetTilt = when {
+            state.cameraMode == FeaturedCameraMode.VIEW_2D -> 0.0
+            nearTurn -> 66.0
+            else -> 63.0
+        }
+        // True geographic forward look-ahead along driver's facing direction (keeps driver in lower ~28% in ANY screen mode!)
+        val lookAheadM = when {
+            state.cameraMode == FeaturedCameraMode.VIEW_2D -> 45.0
+            isLandscape -> 80.0
+            nearTurn -> 75.0
+            state.liveSpeedKmh >= 60.0 -> 240.0
+            state.liveSpeedKmh >= 35.0 -> 175.0
+            state.liveSpeedKmh >= 15.0 -> 130.0
+            else -> 95.0
+        }
+        val brgRad = Math.toRadians(state.userBearingDeg.toDouble())
+        val cosLat = cos(Math.toRadians(loc.lat)).coerceAtLeast(0.1)
+        val aheadLat = loc.lat + (lookAheadM * cos(brgRad)) / 110_540.0
+        val aheadLng = loc.lng + (lookAheadM * sin(brgRad)) / (111_320.0 * cosLat)
+        val targetBearing = if (state.cameraMode == FeaturedCameraMode.VIEW_2D) 0.0 else state.userBearingDeg.toDouble()
         map.animateCamera(
             CameraUpdateFactory.newCameraPosition(
                 CameraPosition.Builder()
-                    .target(LatLng(loc.lat, loc.lng))
+                    .target(LatLng(aheadLat, aheadLng))
                     .zoom(targetZoom)
                     .tilt(targetTilt)
-                    .bearing(state.userBearingDeg.toDouble())
-                    .padding(0.0, topLookaheadPad.toDouble(), 0.0, 0.0)
+                    .bearing(targetBearing)
+                    .padding(0.0, 0.0, 0.0, 0.0)
                     .build(),
             ),
-            if (state.isSimulating) 180 else 420,
+            if (state.isSimulating) 160 else 220,
         )
     }
 
@@ -1097,7 +1317,7 @@ fun FeaturedArea3DScreen(
                 isZoomGesturesEnabled = true
                 isScrollGesturesEnabled = true
             }
-            map.setMinZoomPreference(9.8)
+            map.setMinZoomPreference(5.6)
             map.setMaxZoomPreference(19.0)
             map.setMaxPitchPreference(78.0)
 
@@ -1148,6 +1368,24 @@ fun FeaturedArea3DScreen(
                     return@addOnMapClickListener true
                 }
 
+                val poiHits = map.queryRenderedFeatures(tapBox, LYR_OSM_POIS_DOT, LYR_OSM_POIS_HALO)
+                val poiId = poiHits.firstOrNull()?.getStringProperty("id")
+                if (!poiId.isNullOrBlank()) {
+                    latestState.geoData?.pois?.firstOrNull { it.id == poiId }?.let { poi ->
+                        viewModel.onSelectPoi(poi)
+                        return@addOnMapClickListener true
+                    }
+                }
+
+                val provHits = map.queryRenderedFeatures(tapBox, LYR_KH_PROV_DOT, LYR_KH_PROV_HALO, LYR_KH_PROV_LABEL)
+                val provId = provHits.firstOrNull()?.getStringProperty("id")
+                if (!provId.isNullOrBlank()) {
+                    CambodiaProvincesRegistry.byId(provId)?.let { prov ->
+                        viewModel.onSelectProvince(prov)
+                        return@addOnMapClickListener true
+                    }
+                }
+
                 val bldgHits = map.queryRenderedFeatures(tapBox, LYR_BUILDINGS_3D, LYR_BUILDINGS_2D)
                 val hit = bldgHits.firstOrNull()
                 if (hit != null) {
@@ -1188,11 +1426,11 @@ fun FeaturedArea3DScreen(
         val p = palette
 
         val b = geo.manifest.bounds
-        val isSiemReap = geo.manifest.id == "siem_reap"
+        // Unlock camera target to ALL of Cambodia (25 provinces) instead of locking to 1 city box!
         map.setLatLngBoundsForCameraTarget(
             LatLngBounds.Builder()
-                .include(LatLng(if (isSiemReap) minOf(b.south, 13.28) else b.south, if (isSiemReap) minOf(b.west, 103.75) else b.west))
-                .include(LatLng(if (isSiemReap) maxOf(b.north, 13.68) else b.north, if (isSiemReap) maxOf(b.east, 104.25) else b.east))
+                .include(LatLng(9.5, 101.9))
+                .include(LatLng(15.2, 108.1))
                 .build(),
         )
 
@@ -1204,7 +1442,10 @@ fun FeaturedArea3DScreen(
         // Clear old style reference immediately so city-switch updates never push onto the previous city's style
         activeStyle = null
 
-        map.setStyle(Style.Builder().fromJson(FeaturedArea3DStyle.baseStyleJson(p))) { style ->
+        map.setStyle(Style.Builder().fromJson(FeaturedArea3DStyle.baseStyleJson(p, latestState.cambodiaDemPath, isDark))) { style ->
+            latestState.cambodiaBasePath?.let { khPath ->
+                attachCambodiaBaseLayers(style, khPath, p, isDark)
+            }
             style.addSource(VectorSource(SRC_CITY, "mbtiles://${geo.mbtilesPath}"))
             style.addSource(
                 RasterSource(
@@ -1280,6 +1521,12 @@ fun FeaturedArea3DScreen(
                 GeoJsonSource(SRC_STREET_LAMPS, geo.worldEnv.streetLampsGeoJson),
             )
             style.addSource(
+                GeoJsonSource(SRC_STREET_LAMPS_POLES, geo.worldEnv.streetLampsPolesGeoJson),
+            )
+            style.addSource(
+                GeoJsonSource(SRC_STREET_LAMPS_BULBS, geo.worldEnv.streetLampsBulbsGeoJson),
+            )
+            style.addSource(
                 GeoJsonSource(SRC_HEADLIGHT, FeaturedArea3DStyle.EMPTY_FEATURE_COLLECTION),
             )
 
@@ -1293,15 +1540,6 @@ fun FeaturedArea3DScreen(
                     )
                 },
             )
-            // Real 3D Phnom Kulen DEM terrain mesh rendered directly inside MapLibre Web Mercator space
-            if (terrainMeshController != null && geo.manifest.id == "siem_reap") {
-                try {
-                    style.addLayer(terrainMeshController.createLayer(LYR_TERRAIN_MESH_GL))
-                    android.util.Log.i("TovNaTerrainGL", "Added $LYR_TERRAIN_MESH_GL to style")
-                } catch (e: Throwable) {
-                    android.util.Log.e("TovNaTerrainGL", "Failed adding $LYR_TERRAIN_MESH_GL", e)
-                }
-            }
             // Multi-tone natural land classes (deep forest, manicured park, sunlit golden-lime farmland)
             style.addImage(
                 IMG_PARK_CANOPY,
@@ -2028,23 +2266,23 @@ fun FeaturedArea3DScreen(
                 casingHex = if (isDark) "#758CA5" else "#F1F5F9",
                 deckHex = if (isDark) "#24303E" else "#4A5461",
             )
-            // Glowing warm boulevard street lamps (game-like night city pools + crisp bulb dots!)
+            // Glowing warm boulevard street lamps (road light pools directly beneath lamp heads!)
             style.addLayer(
                 CircleLayer(LYR_STREET_LAMPS_GLOW, SRC_STREET_LAMPS).apply {
                     minZoom = 12.0f
                     setProperties(
                         PropertyFactory.circleColor(p.streetLampGlow),
-                        PropertyFactory.circleBlur(1.0f),
+                        PropertyFactory.circleBlur(0.92f),
                         PropertyFactory.circleRadius(
                             Expression.interpolate(
                                 Expression.linear(),
                                 Expression.zoom(),
-                                Expression.stop(12, 8.0f),
-                                Expression.stop(15, 16.0f),
-                                Expression.stop(18, 28.0f),
+                                Expression.stop(12, 10.0f),
+                                Expression.stop(15, 22.0f),
+                                Expression.stop(18, 42.0f),
                             ),
                         ),
-                        PropertyFactory.circleOpacity(0.36f * p.cityGlowIntensity),
+                        PropertyFactory.circleOpacity(0.32f * p.cityGlowIntensity),
                         PropertyFactory.circlePitchAlignment(Property.CIRCLE_PITCH_ALIGNMENT_MAP),
                         PropertyFactory.visibility(if (p.cityGlowIntensity > 0.05f && latestState.showCityLights) Property.VISIBLE else Property.NONE),
                     )
@@ -2055,12 +2293,37 @@ fun FeaturedArea3DScreen(
                     minZoom = 13.0f
                     setProperties(
                         PropertyFactory.circleColor(p.streetLampCore),
+                        PropertyFactory.circleBlur(0.45f),
                         PropertyFactory.circleRadius(
-                            Expression.interpolate(Expression.linear(), Expression.zoom(), Expression.stop(13, 1.5f), Expression.stop(17, 3.0f)),
+                            Expression.interpolate(Expression.linear(), Expression.zoom(), Expression.stop(13, 2.0f), Expression.stop(17, 5.5f)),
                         ),
-                        PropertyFactory.circleOpacity(0.92f * p.cityGlowIntensity),
+                        PropertyFactory.circleOpacity(0.76f * p.cityGlowIntensity),
                         PropertyFactory.circlePitchAlignment(Property.CIRCLE_PITCH_ALIGNMENT_MAP),
                         PropertyFactory.visibility(if (p.cityGlowIntensity > 0.05f && latestState.showCityLights) Property.VISIBLE else Property.NONE),
+                    )
+                },
+            )
+            // 3D curb-side street lamp poles, road-facing cantilever arms & lit/unlit LED bulbs!
+            style.addLayer(
+                FillExtrusionLayer(LYR_STREET_LAMPS_POLES, SRC_STREET_LAMPS_POLES).apply {
+                    minZoom = 14.5f
+                    setProperties(
+                        PropertyFactory.fillExtrusionColor(Expression.get("c")),
+                        PropertyFactory.fillExtrusionHeight(Expression.toNumber(Expression.get("h"))),
+                        PropertyFactory.fillExtrusionBase(Expression.toNumber(Expression.get("mh"))),
+                        PropertyFactory.fillExtrusionOpacity(0.98f),
+                        PropertyFactory.fillExtrusionVerticalGradient(true),
+                    )
+                },
+            )
+            style.addLayer(
+                FillExtrusionLayer(LYR_STREET_LAMPS_BULBS, SRC_STREET_LAMPS_BULBS).apply {
+                    minZoom = 14.5f
+                    setProperties(
+                        PropertyFactory.fillExtrusionColor(if (isDark && latestState.showCityLights) "#FEF08A" else "#CBD5E1"),
+                        PropertyFactory.fillExtrusionHeight(Expression.toNumber(Expression.get("h"))),
+                        PropertyFactory.fillExtrusionBase(Expression.toNumber(Expression.get("mh"))),
+                        PropertyFactory.fillExtrusionOpacity(0.99f),
                     )
                 },
             )
@@ -2069,7 +2332,7 @@ fun FeaturedArea3DScreen(
                 FillLayer(LYR_HEADLIGHT, SRC_HEADLIGHT).apply {
                     setProperties(
                         PropertyFactory.fillColor("#FEF08A"),
-                        PropertyFactory.fillOpacity(0.34f * p.cityGlowIntensity),
+                        PropertyFactory.fillOpacity(0.24f * p.cityGlowIntensity),
                         PropertyFactory.visibility(if (effectiveLighting != EffectiveLighting.DAY && latestState.showCityLights) Property.VISIBLE else Property.NONE),
                     )
                 },
@@ -2226,48 +2489,108 @@ fun FeaturedArea3DScreen(
                     )
                 },
             )
-            // Amap-style 3D meter-locked target-lane carpet ribbon beneath the active route line
+            // Active traffic overlay: real TomTom live tiles when TOMTOM_API_KEY is set,
+            // otherwise honest time-of-day estimated congestion on major PP/SR corridors.
+            val trafficVis = if (latestState.showTraffic) Property.VISIBLE else Property.NONE
+            val tomTomUrl = TrafficLayerHelper.liveTomTomTileUrl()
+            if (tomTomUrl != null) {
+                style.addSource(
+                    RasterSource(SRC_TRAFFIC_LIVE, TileSet("2.2.0", tomTomUrl), 256),
+                )
+                style.addLayer(
+                    RasterLayer(LYR_TRAFFIC_LIVE, SRC_TRAFFIC_LIVE).apply {
+                        setProperties(
+                            PropertyFactory.rasterOpacity(0.88f),
+                            PropertyFactory.visibility(trafficVis),
+                        )
+                    },
+                )
+            } else {
+                style.addSource(GeoJsonSource(SRC_TRAFFIC_EST, TrafficLayerHelper.buildEstimatedTrafficGeoJson()))
+                style.addLayer(
+                    LineLayer(LYR_TRAFFIC_EST, SRC_TRAFFIC_EST).apply {
+                        setProperties(
+                            PropertyFactory.lineColor(Expression.get("col")),
+                            PropertyFactory.lineCap(Property.LINE_CAP_ROUND),
+                            PropertyFactory.lineJoin(Property.LINE_JOIN_ROUND),
+                            PropertyFactory.lineWidth(
+                                Expression.interpolate(
+                                    Expression.linear(),
+                                    Expression.zoom(),
+                                    Expression.stop(10, 2.8f),
+                                    Expression.stop(13, 4.4f),
+                                    Expression.stop(16, 6.2f),
+                                ),
+                            ),
+                            PropertyFactory.lineOpacity(0.82f),
+                            PropertyFactory.visibility(trafficVis),
+                        )
+                    },
+                )
+            }
+            // High-contrast Google Maps-style electric blue navigation ribbon (never clashes with orange rural roads!)
+            val routeFillHex = if (isDark) "#38BDF8" else "#1A73E8"
+            val routeCasingHex = if (isDark) "#082F49" else "#FFFFFF"
             style.addLayer(
                 LineLayer(LYR_ROUTE_LANE_RIBBON, SRC_ROUTE).apply {
                     setProperties(
-                        PropertyFactory.lineColor(latestState.selectedAvatar.accentHex),
+                        PropertyFactory.lineColor(routeFillHex),
                         PropertyFactory.lineCap(Property.LINE_CAP_ROUND),
                         PropertyFactory.lineJoin(Property.LINE_JOIN_ROUND),
                         PropertyFactory.lineWidth(
                             Expression.interpolate(
                                 Expression.exponential(2.0f),
                                 Expression.zoom(),
-                                Expression.stop(13, 3.2f),
-                                Expression.stop(15, 7.2f),
-                                Expression.stop(19, 46.0f),
+                                Expression.stop(11, 5.0f),
+                                Expression.stop(13, 6.5f),
+                                Expression.stop(15, 9.5f),
+                                Expression.stop(19, 44.0f),
                             ),
                         ),
-                        PropertyFactory.lineBlur(1.4f),
-                        PropertyFactory.lineOpacity(0.30f),
+                        PropertyFactory.lineBlur(1.2f),
+                        PropertyFactory.lineOpacity(0.28f),
                         PropertyFactory.visibility(if (latestState.selectedAvatar == TravelAvatar.HUMAN) Property.NONE else Property.VISIBLE),
                     )
                 },
             )
-            // Active lane-aligned navigation route
+            // Active lane-aligned navigation route (zoom-scaled so A->B overview stays crystal clear!)
             style.addLayer(
                 LineLayer(LYR_ROUTE_CASING, SRC_ROUTE).apply {
                     setProperties(
-                        PropertyFactory.lineColor("#FFFFFF"),
+                        PropertyFactory.lineColor(routeCasingHex),
                         PropertyFactory.lineCap(Property.LINE_CAP_ROUND),
                         PropertyFactory.lineJoin(Property.LINE_JOIN_ROUND),
-                        PropertyFactory.lineWidth(9.6f),
-                        PropertyFactory.lineOpacity(0.92f),
+                        PropertyFactory.lineWidth(
+                            Expression.interpolate(
+                                Expression.linear(),
+                                Expression.zoom(),
+                                Expression.stop(9, 7.5f),
+                                Expression.stop(12, 9.5f),
+                                Expression.stop(15, 11.2f),
+                                Expression.stop(18, 13.0f),
+                            ),
+                        ),
+                        PropertyFactory.lineOpacity(0.96f),
                     )
                 },
             )
             style.addLayer(
                 LineLayer(LYR_ROUTE_LINE, SRC_ROUTE).apply {
                     setProperties(
-                        PropertyFactory.lineColor(latestState.selectedAvatar.accentHex),
+                        PropertyFactory.lineColor(routeFillHex),
                         PropertyFactory.lineCap(Property.LINE_CAP_ROUND),
                         PropertyFactory.lineJoin(Property.LINE_JOIN_ROUND),
-                        PropertyFactory.lineWidth(6.2f),
-                        PropertyFactory.lineOpacity(0.98f),
+                        PropertyFactory.lineWidth(
+                            Expression.interpolate(
+                                Expression.linear(),
+                                Expression.zoom(),
+                                Expression.stop(9, 4.8f),
+                                Expression.stop(12, 6.4f),
+                                Expression.stop(15, 7.4f),
+                                Expression.stop(18, 8.8f),
+                            ),
+                        ),
+                        PropertyFactory.lineOpacity(0.99f),
                         PropertyFactory.visibility(if (latestState.selectedAvatar == TravelAvatar.HUMAN) Property.NONE else Property.VISIBLE),
                     )
                 },
@@ -2275,12 +2598,12 @@ fun FeaturedArea3DScreen(
             style.addLayer(
                 LineLayer(LYR_ROUTE_LINE_WALK, SRC_ROUTE).apply {
                     setProperties(
-                        PropertyFactory.lineColor(latestState.selectedAvatar.accentHex),
+                        PropertyFactory.lineColor(routeFillHex),
                         PropertyFactory.lineDasharray(arrayOf(1.1f, 1.8f)),
                         PropertyFactory.lineCap(Property.LINE_CAP_ROUND),
                         PropertyFactory.lineJoin(Property.LINE_JOIN_ROUND),
-                        PropertyFactory.lineWidth(5.4f),
-                        PropertyFactory.lineOpacity(0.98f),
+                        PropertyFactory.lineWidth(5.8f),
+                        PropertyFactory.lineOpacity(0.99f),
                         PropertyFactory.visibility(if (latestState.selectedAvatar == TravelAvatar.HUMAN) Property.VISIBLE else Property.NONE),
                     )
                 },
@@ -2312,8 +2635,8 @@ fun FeaturedArea3DScreen(
             val multiPartColorExpr = Expression.switchCase(
                 Expression.eq(Expression.get("p"), Expression.literal("awning")), Expression.literal(p.shopAwning),
                 Expression.all(Expression.eq(Expression.get("k"), Expression.literal("hotel")), Expression.eq(Expression.get("p"), Expression.literal("base"))), Expression.literal(p.hotelBase),
-                Expression.all(Expression.eq(Expression.get("k"), Expression.literal("hotel")), Expression.eq(Expression.get("p"), Expression.literal("penthouse"))), Expression.literal(p.hotelCrown),
-                Expression.all(Expression.eq(Expression.get("k"), Expression.literal("apartment")), Expression.eq(Expression.get("p"), Expression.literal("penthouse"))), Expression.literal(p.aptPenthouse),
+                Expression.all(Expression.eq(Expression.get("k"), Expression.literal("hotel")), Expression.any(Expression.eq(Expression.get("p"), Expression.literal("penthouse")), Expression.eq(Expression.get("p"), Expression.literal("crown")))), Expression.literal(p.hotelCrown),
+                Expression.all(Expression.eq(Expression.get("k"), Expression.literal("apartment")), Expression.any(Expression.eq(Expression.get("p"), Expression.literal("penthouse")), Expression.eq(Expression.get("p"), Expression.literal("crown")))), Expression.literal(p.aptPenthouse),
                 Expression.all(Expression.eq(Expression.get("k"), Expression.literal("shophouse")), Expression.eq(Expression.get("p"), Expression.literal("roof"))), Expression.literal(p.shopRoof),
                 Expression.all(Expression.eq(Expression.get("k"), Expression.literal("commercial")), Expression.eq(Expression.get("p"), Expression.literal("roof"))), Expression.literal(p.commercialRoof),
                 Expression.all(Expression.eq(Expression.get("k"), Expression.literal("civic")), Expression.eq(Expression.get("p"), Expression.literal("roof"))), Expression.literal(p.civicRoof),
@@ -2403,12 +2726,6 @@ fun FeaturedArea3DScreen(
                     setProperties(PropertyFactory.lineColor(p.highlightStroke), PropertyFactory.lineWidth(3.2f), PropertyFactory.lineOpacity(0.96f))
                 },
             )
-            // Native C++ OpenGL ES 3.0 smooth sloped 3D bridges (deck, parapets, piers & sun-aligned shadow)
-            if (slopedBridgeController != null) {
-                runCatching {
-                    style.addLayer(slopedBridgeController.createLayer(LYR_SLOPED_BRIDGES_GL))
-                }
-            }
             // Dedicated always-on architectural landmark bridges (Koh Pich - Koh Norea cable-stayed pylons & Bayon crowns!)
             if (heroBridgeController != null) {
                 runCatching {
@@ -2483,53 +2800,70 @@ fun FeaturedArea3DScreen(
                     )
                 },
             )
-            // Phnom Kulen real landmark pins when viewing Siem Reap region
-            if (geo.manifest.id == "siem_reap") {
-                val kpJson = kulenBundle?.let { kb ->
-                    val arr = org.json.JSONArray()
-                    kb.landmarks.forEach { lm ->
-                        arr.put(
-                            org.json.JSONObject()
-                                .put("type", "Feature")
-                                .put(
-                                    "geometry",
-                                    org.json.JSONObject()
-                                        .put("type", "Point")
-                                        .put("coordinates", org.json.JSONArray().put(lm.lng).put(lm.lat)),
-                                )
-                                .put(
-                                    "properties",
-                                    org.json.JSONObject()
-                                        .put("name", lm.name)
-                                        .put("elev", lm.elevationM.toInt()),
-                                ),
-                        )
-                    }
-                    org.json.JSONObject().put("type", "FeatureCollection").put("features", arr).toString()
-                } ?: FeaturedArea3DStyle.EMPTY_FEATURE_COLLECTION
-                style.addSource(GeoJsonSource(SRC_KULEN_PINS, kpJson))
-                style.addLayer(
-                    CircleLayer(LYR_KULEN_PINS_HALO, SRC_KULEN_PINS).apply {
-                        setProperties(
-                            PropertyFactory.circleRadius(14f),
-                            PropertyFactory.circleColor("#F97316"),
-                            PropertyFactory.circleOpacity(0.28f),
-                            PropertyFactory.circlePitchAlignment(Property.CIRCLE_PITCH_ALIGNMENT_VIEWPORT),
-                        )
-                    },
-                )
-                style.addLayer(
-                    CircleLayer(LYR_KULEN_PINS_DOT, SRC_KULEN_PINS).apply {
-                        setProperties(
-                            PropertyFactory.circleRadius(6.5f),
-                            PropertyFactory.circleColor("#F97316"),
-                            PropertyFactory.circleStrokeColor("#FFFFFF"),
-                            PropertyFactory.circleStrokeWidth(2.2f),
-                            PropertyFactory.circlePitchAlignment(Property.CIRCLE_PITCH_ALIGNMENT_VIEWPORT),
-                        )
-                    },
-                )
-            }
+            // Live OSM POI pins (filtered by Google Maps-style category chip!)
+            style.addSource(GeoJsonSource(SRC_OSM_POIS, FeaturedArea3DStyle.EMPTY_FEATURE_COLLECTION))
+            style.addLayer(
+                CircleLayer(LYR_OSM_POIS_HALO, SRC_OSM_POIS).apply {
+                    setProperties(
+                        PropertyFactory.circleRadius(13f),
+                        PropertyFactory.circleColor(Expression.get("col")),
+                        PropertyFactory.circleOpacity(0.24f),
+                        PropertyFactory.circlePitchAlignment(Property.CIRCLE_PITCH_ALIGNMENT_VIEWPORT),
+                    )
+                },
+            )
+            style.addLayer(
+                CircleLayer(LYR_OSM_POIS_DOT, SRC_OSM_POIS).apply {
+                    setProperties(
+                        PropertyFactory.circleRadius(6.5f),
+                        PropertyFactory.circleColor(Expression.get("col")),
+                        PropertyFactory.circleStrokeColor("#FFFFFF"),
+                        PropertyFactory.circleStrokeWidth(2.0f),
+                        PropertyFactory.circlePitchAlignment(Property.CIRCLE_PITCH_ALIGNMENT_VIEWPORT),
+                    )
+                },
+            )
+            // All 25 Cambodia province capital pins & labels (shown when zoomed out past city tiles)
+            style.addSource(GeoJsonSource(SRC_CAMBODIA_PROVINCES, CambodiaProvincesRegistry.provincesGeoJson()))
+            style.addLayer(
+                CircleLayer(LYR_KH_PROV_HALO, SRC_CAMBODIA_PROVINCES).apply {
+                    maxZoom = 11.4f
+                    setProperties(
+                        PropertyFactory.circleRadius(12f),
+                        PropertyFactory.circleColor(Expression.switchCase(Expression.get("b3d"), Expression.literal("#0E7490"), Expression.literal("#F97316"))),
+                        PropertyFactory.circleOpacity(0.22f),
+                        PropertyFactory.circlePitchAlignment(Property.CIRCLE_PITCH_ALIGNMENT_VIEWPORT),
+                    )
+                },
+            )
+            style.addLayer(
+                CircleLayer(LYR_KH_PROV_DOT, SRC_CAMBODIA_PROVINCES).apply {
+                    maxZoom = 11.4f
+                    setProperties(
+                        PropertyFactory.circleRadius(5.5f),
+                        PropertyFactory.circleColor(Expression.switchCase(Expression.get("b3d"), Expression.literal("#0E7490"), Expression.literal("#F97316"))),
+                        PropertyFactory.circleStrokeColor("#FFFFFF"),
+                        PropertyFactory.circleStrokeWidth(2.0f),
+                        PropertyFactory.circlePitchAlignment(Property.CIRCLE_PITCH_ALIGNMENT_VIEWPORT),
+                    )
+                },
+            )
+            style.addLayer(
+                SymbolLayer(LYR_KH_PROV_LABEL, SRC_CAMBODIA_PROVINCES).apply {
+                    maxZoom = 11.4f
+                    setProperties(
+                        PropertyFactory.textField(if (isKhmer) Expression.coalesce(Expression.get("nk"), Expression.get("n")) else Expression.get("n")),
+                        PropertyFactory.textSize(12.5f),
+                        PropertyFactory.textOffset(arrayOf(0f, 1.15f)),
+                        PropertyFactory.textAnchor(Property.TEXT_ANCHOR_TOP),
+                        PropertyFactory.textColor(if (isDark) "#F1F5F9" else "#0F172A"),
+                        PropertyFactory.textHaloColor(if (isDark) "#09111C" else "#FFFFFF"),
+                        PropertyFactory.textHaloWidth(1.6f),
+                        PropertyFactory.textAllowOverlap(false),
+                        PropertyFactory.textOptional(true),
+                    )
+                },
+            )
             // POI pins
             style.addLayer(
                 CircleLayer(LYR_PLACES_HALO, SRC_PLACES).apply {
@@ -2550,30 +2884,13 @@ fun FeaturedArea3DScreen(
                 val c = geo.manifest.defaultCenter
                 val curUser = latestState.userLocation
                 val userInside = curUser != null && curUser.lat in b.south..b.north && curUser.lng in b.west..b.east
-                if (pendingFlyKulen && geo.manifest.id == "siem_reap") {
-                    pendingFlyKulen = false
-                    map.cameraPosition = CameraPosition.Builder().target(LatLng(KULEN_CENTER_LAT, KULEN_CENTER_LNG)).zoom(11.3).tilt(36.0).bearing(-36.0).build()
+                if (hasDeepLink && !initialDiveDone) {
+                    initialDiveDone = true
+                    map.cameraPosition = CameraPosition.Builder().target(LatLng(focusLat, focusLng)).zoom(14.0).tilt(22.0).bearing(-36.0).build()
+                    activeSpotId = latestState.initialPlaceId
                     coroutineScope.launch {
                         delay(180)
-                        flyToGoogleEarth(map, KULEN_CENTER_LAT, KULEN_CENTER_LNG, targetZoom = 12.2, targetTilt = 62.0, targetBearing = -28.0)
-                    }
-                } else if (hasDeepLink && !initialDiveDone) {
-                    initialDiveDone = true
-                    val isKulenLink = focusLat in 13.43..13.66 && focusLng in 103.90..104.22
-                    if (isKulenLink) {
-                        map.cameraPosition = CameraPosition.Builder().target(LatLng(KULEN_CENTER_LAT, KULEN_CENTER_LNG)).zoom(11.2).tilt(36.0).bearing(-36.0).build()
-                        activeSpotId = latestState.initialPlaceId
-                        coroutineScope.launch {
-                            delay(180)
-                            flyToGoogleEarth(map, KULEN_CENTER_LAT, KULEN_CENTER_LNG, targetZoom = 12.2, targetTilt = 62.0, targetBearing = -28.0)
-                        }
-                    } else {
-                        map.cameraPosition = CameraPosition.Builder().target(LatLng(focusLat, focusLng)).zoom(14.0).tilt(22.0).bearing(-36.0).build()
-                        activeSpotId = latestState.initialPlaceId
-                        coroutineScope.launch {
-                            delay(180)
-                            flyToGoogleEarth(map, focusLat, focusLng, targetZoom = 17.0, targetTilt = 58.0, targetBearing = -18.0)
-                        }
+                        flyToGoogleEarth(map, focusLat, focusLng, targetZoom = 17.0, targetTilt = 58.0, targetBearing = -18.0)
                     }
                 } else if (userInside && !areaChanged) {
                     hasAutoCenteredOnUser = true
@@ -2601,14 +2918,13 @@ fun FeaturedArea3DScreen(
         activeStyle,
         state.mapStyleMode,
         state.cameraMode,
-        state.slopedBridges3d,
-        state.bridgeHeight,
         state.showParkTrees,
         state.showShadows,
         state.showAtmosphere,
         state.showDrivingSigns,
         state.showCityLights,
         state.showSandAndDetails,
+        state.showTraffic,
         state.geoData?.heroBridgesMeshBytes != null,
         effectiveLighting,
     ) {
@@ -2619,10 +2935,12 @@ fun FeaturedArea3DScreen(
             state.cameraMode == FeaturedCameraMode.VIEW_2D -> false
             else -> true
         }
-        val useSlopedBridges = slopedBridgeController != null &&
-            state.slopedBridges3d &&
-            show3DBuildings &&
-            state.mapStyleMode != FeaturedMapStyleMode.SATELLITE
+        val showTrafficVis = if (state.showTraffic) Property.VISIBLE else Property.NONE
+        style.getLayer(LYR_TRAFFIC_LIVE)?.setProperties(PropertyFactory.visibility(showTrafficVis))
+        style.getLayer(LYR_TRAFFIC_EST)?.setProperties(PropertyFactory.visibility(showTrafficVis))
+        if (state.showTraffic && !TrafficLayerHelper.hasLiveTrafficKey) {
+            style.getSourceAs<GeoJsonSource>(SRC_TRAFFIC_EST)?.setGeoJson(TrafficLayerHelper.buildEstimatedTrafficGeoJson())
+        }
         val showVectorGround = if (isSat) Property.NONE else Property.VISIBLE
         style.getLayer(LYR_SATELLITE)?.setProperties(PropertyFactory.visibility(if (isSat) Property.VISIBLE else Property.NONE))
         listOf(LYR_GREEN_FILL, LYR_GREEN_CANOPY, LYR_SITE_FILL, LYR_SITE_OUTLINE, LYR_WATER_FILL, LYR_WATER_BANK_SHADOW, LYR_WATER_OUTLINE, LYR_WATER_LINES).forEach { id ->
@@ -2632,8 +2950,14 @@ fun FeaturedArea3DScreen(
         style.getLayer(LYR_CITY_DETAILS)?.setProperties(PropertyFactory.visibility(showDetailsVis))
         style.getLayer(LYR_WATER_SAND_BANK)?.setProperties(PropertyFactory.visibility(showDetailsVis))
         val showLampsVis = if (!isSat && state.showCityLights && palette.cityGlowIntensity > 0.05f) Property.VISIBLE else Property.NONE
+        val showLampPolesVis = if (show3DBuildings && !isSat && state.showCityLights) Property.VISIBLE else Property.NONE
         style.getLayer(LYR_STREET_LAMPS_GLOW)?.setProperties(PropertyFactory.visibility(showLampsVis))
         style.getLayer(LYR_STREET_LAMPS_CORE)?.setProperties(PropertyFactory.visibility(showLampsVis))
+        style.getLayer(LYR_STREET_LAMPS_POLES)?.setProperties(PropertyFactory.visibility(showLampPolesVis))
+        style.getLayer(LYR_STREET_LAMPS_BULBS)?.setProperties(
+            PropertyFactory.visibility(showLampPolesVis),
+            PropertyFactory.fillExtrusionColor(if (isDark && state.showCityLights) "#FEF08A" else "#CBD5E1"),
+        )
         style.getLayer(LYR_HEADLIGHT)?.setProperties(PropertyFactory.visibility(showLampsVis))
         style.getLayer(LYR_TRAFFIC_LIGHTS_3D)?.setProperties(
             PropertyFactory.visibility(if (show3DBuildings && !isSat && state.showDrivingSigns) Property.VISIBLE else Property.NONE),
@@ -2646,8 +2970,8 @@ fun FeaturedArea3DScreen(
         GROUND_ROAD_IDS.forEach { id ->
             style.getLayer(id)?.setProperties(PropertyFactory.visibility(roadVis))
         }
-        // Option A Google Maps layered shadow bridges show whenever C++ raised-bridge beta is OFF!
-        val googleBridgeVis = if (roadVis == Property.VISIBLE && !useSlopedBridges) Property.VISIBLE else Property.NONE
+        // Google Maps-style layered shadow bridges (Option A+)
+        val googleBridgeVis = if (roadVis == Property.VISIBLE) Property.VISIBLE else Property.NONE
         GOOGLE_BRIDGE_DECK_IDS.forEach { id ->
             style.getLayer(id)?.setProperties(PropertyFactory.visibility(googleBridgeVis))
         }
@@ -2669,66 +2993,54 @@ fun FeaturedArea3DScreen(
         style.getLayer(LYR_TREES_3D)?.setProperties(
             PropertyFactory.visibility(if (show3DBuildings && !isSat && state.showParkTrees) Property.VISIBLE else Property.NONE),
         )
+        val poiLayerVis = if (state.showShopLabels) Property.VISIBLE else Property.NONE
+        style.getLayer(LYR_OSM_POIS_HALO)?.setProperties(PropertyFactory.visibility(poiLayerVis))
+        style.getLayer(LYR_OSM_POIS_DOT)?.setProperties(PropertyFactory.visibility(poiLayerVis))
         val show2D = state.mapStyleMode == FeaturedMapStyleMode.VECTOR && state.cameraMode == FeaturedCameraMode.VIEW_2D
         style.getLayer(LYR_BUILDINGS_2D)?.setProperties(PropertyFactory.visibility(if (show2D) Property.VISIBLE else Property.NONE))
         style.getLayer(LYR_BUILDINGS_2D_OUTLINE)?.setProperties(PropertyFactory.visibility(if (show2D) Property.VISIBLE else Property.NONE))
 
-        slopedBridgeController?.updateParams(
-            visible = useSlopedBridges,
-            heightScale = state.bridgeHeight.scale,
-            showShadows = state.showShadows && !isSat,
-            showAtmosphere = state.showAtmosphere && !isSat,
-            darkMode = isDark,
-        )
         heroBridgeController?.updateParams(
             visible = show3DBuildings && state.geoData?.heroBridgesMeshBytes != null,
-            heightScale = if (useSlopedBridges) state.bridgeHeight.scale else 0.0f,
+            heightScale = 0.0f,
             showShadows = state.showShadows && !isSat,
             showAtmosphere = state.showAtmosphere && !isSat,
             darkMode = isDark,
-        )
-        val fogC = Color(palette.fogMistHex)
-        terrainMeshController?.updateParams(
-            visible = state.activeAreaId == "siem_reap",
-            useSatellite = isSat,
-            showRoads = true,
-            exaggeration = if (state.cameraMode == FeaturedCameraMode.VIEW_2D) 0.0f else 3.6f,
-            opacity = 1.0f,
-            showAtmosphere = state.showAtmosphere,
-            darkMode = isDark,
-            fogR = fogC.red,
-            fogG = fogC.green,
-            fogB = fogC.blue,
-            tintR = 1.0f,
-            tintG = 1.0f,
-            tintB = 1.0f,
         )
         mapLibreMap?.triggerRepaint()
     }
 
-    LaunchedEffect(activeStyle, kulenBundle) {
-        val kb = kulenBundle ?: return@LaunchedEffect
-        val arr = org.json.JSONArray()
-        kb.landmarks.forEach { lm ->
-            arr.put(
-                org.json.JSONObject()
-                    .put("type", "Feature")
-                    .put(
-                        "geometry",
-                        org.json.JSONObject()
-                            .put("type", "Point")
-                            .put("coordinates", org.json.JSONArray().put(lm.lng).put(lm.lat)),
-                    )
-                    .put(
-                        "properties",
-                        org.json.JSONObject()
-                            .put("name", lm.name)
-                            .put("elev", lm.elevationM.toInt()),
-                    ),
-            )
+    // Attach Cambodia 25-province base layers if copied right after first style load
+    LaunchedEffect(activeStyle, state.cambodiaBasePath, palette, isDark) {
+        val style = activeStyle ?: return@LaunchedEffect
+        val khPath = state.cambodiaBasePath ?: return@LaunchedEffect
+        if (style.getSource(SRC_CAMBODIA_BASE) == null) {
+            attachCambodiaBaseLayers(style, khPath, palette, isDark, belowLayerId = LYR_GREEN_FILL)
         }
-        val json = org.json.JSONObject().put("type", "FeatureCollection").put("features", arr).toString()
-        activeStyle?.getSourceAs<GeoJsonSource>(SRC_KULEN_PINS)?.setGeoJson(json)
+    }
+
+    // Refresh projected shop labels instantly when category chip, toggle, or POIs update!
+    LaunchedEffect(mapLibreMap, state.selectedPoiCategory, state.showShopLabels, state.geoData?.pois) {
+        mapLibreMap?.let { refreshHudFromMap(it) }
+    }
+
+    // Push filtered real OSM POIs onto the map when category chip changes!
+    LaunchedEffect(activeStyle, state.geoData?.pois, state.selectedPoiCategory, state.userLocation) {
+        val style = activeStyle ?: return@LaunchedEffect
+        val src = style.getSourceAs<GeoJsonSource>(SRC_OSM_POIS) ?: return@LaunchedEffect
+        val cat = state.selectedPoiCategory
+        val pois = state.geoData?.pois.orEmpty()
+        if (cat == null || pois.isEmpty()) {
+            src.setGeoJson(FeaturedArea3DStyle.EMPTY_FEATURE_COLLECTION)
+        } else {
+            val refLat = state.userLocation?.lat ?: state.geoData?.manifest?.defaultCenter?.lat ?: 11.5564
+            val refLng = state.userLocation?.lng ?: state.geoData?.manifest?.defaultCenter?.lng ?: 104.9282
+            val filtered = withContext(Dispatchers.Default) {
+                val top = MapPoiHelper.filterPois(pois, cat, "", refLat, refLng, limit = 220).map { it.first }
+                MapPoiHelper.buildPoisGeoJson(top)
+            }
+            src.setGeoJson(filtered)
+        }
     }
 
     // Pop in background-loaded off-road 3D park trees & real OSM world details without reloading map style!
@@ -2742,6 +3054,8 @@ fun FeaturedArea3DScreen(
         val style = activeStyle ?: return@LaunchedEffect
         style.getSourceAs<GeoJsonSource>(SRC_CITY_DETAILS)?.setGeoJson(env.cityDetailsGeoJson)
         style.getSourceAs<GeoJsonSource>(SRC_STREET_LAMPS)?.setGeoJson(env.streetLampsGeoJson)
+        style.getSourceAs<GeoJsonSource>(SRC_STREET_LAMPS_POLES)?.setGeoJson(env.streetLampsPolesGeoJson)
+        style.getSourceAs<GeoJsonSource>(SRC_STREET_LAMPS_BULBS)?.setGeoJson(env.streetLampsBulbsGeoJson)
     }
 
     // Static real OSM curb-side traffic lights (no fake cycling/countdown; 0% ongoing CPU!)
@@ -2753,13 +3067,7 @@ fun FeaturedArea3DScreen(
             ?.setGeoJson(WorldEnvironmentEngine.buildCurbTrafficSignalsGeoJson(signals))
     }
 
-    // Push background-loaded binary TNB3 meshes once per byte array (C++ re-uploads on GL context reset automatically!)
-    LaunchedEffect(slopedBridgeController, state.geoData?.bridgesMeshBytes) {
-        val bytes = state.geoData?.bridgesMeshBytes ?: return@LaunchedEffect
-        if (slopedBridgeController?.uploadMesh(bytes) == true) {
-            mapLibreMap?.triggerRepaint()
-        }
-    }
+    // Push background-loaded binary TNB3 hero bridge meshes once per byte array (C++ re-uploads on GL context reset automatically!)
     LaunchedEffect(heroBridgeController, state.geoData?.heroBridgesMeshBytes) {
         val bytes = state.geoData?.heroBridgesMeshBytes ?: return@LaunchedEffect
         if (heroBridgeController?.uploadMesh(bytes) == true) {
@@ -2786,16 +3094,19 @@ fun FeaturedArea3DScreen(
         val pt = state.userDisplayLocation ?: state.userLocation ?: route?.displayPoints?.firstOrNull()
         style.getLayer(LYR_USER_HALO)?.setProperties(PropertyFactory.circleColor(avatar.accentHex))
         style.getLayer(LYR_USER_ACCURACY)?.setProperties(PropertyFactory.fillColor(avatar.accentHex))
+        val routeFillHex = if (isDark) "#38BDF8" else "#1A73E8"
+        val routeCasingHex = if (isDark) "#082F49" else "#FFFFFF"
+        style.getLayer(LYR_ROUTE_CASING)?.setProperties(PropertyFactory.lineColor(routeCasingHex))
         style.getLayer(LYR_ROUTE_LANE_RIBBON)?.setProperties(
-            PropertyFactory.lineColor(avatar.accentHex),
+            PropertyFactory.lineColor(routeFillHex),
             PropertyFactory.visibility(if (avatar == TravelAvatar.HUMAN) Property.NONE else Property.VISIBLE),
         )
         style.getLayer(LYR_ROUTE_LINE)?.setProperties(
-            PropertyFactory.lineColor(avatar.accentHex),
+            PropertyFactory.lineColor(routeFillHex),
             PropertyFactory.visibility(if (avatar == TravelAvatar.HUMAN) Property.NONE else Property.VISIBLE),
         )
         style.getLayer(LYR_ROUTE_LINE_WALK)?.setProperties(
-            PropertyFactory.lineColor(avatar.accentHex),
+            PropertyFactory.lineColor(routeFillHex),
             PropertyFactory.visibility(if (avatar == TravelAvatar.HUMAN) Property.VISIBLE else Property.NONE),
         )
         style.getSourceAs<GeoJsonSource>(SRC_USER)?.setGeoJson(
@@ -2859,10 +3170,51 @@ fun FeaturedArea3DScreen(
         )
     }
 
+    fun fitFullRouteOverview(map: MapLibreMap, route: ActiveRoadRoute) {
+        if (route.points.size < 2) return
+        val builder = LatLngBounds.Builder()
+        var minLat = Double.POSITIVE_INFINITY
+        var maxLat = Double.NEGATIVE_INFINITY
+        var minLng = Double.POSITIVE_INFINITY
+        var maxLng = Double.NEGATIVE_INFINITY
+        route.points.forEach {
+            builder.include(LatLng(it.lat, it.lng))
+            if (it.lat < minLat) minLat = it.lat
+            if (it.lat > maxLat) maxLat = it.lat
+            if (it.lng < minLng) minLng = it.lng
+            if (it.lng > maxLng) maxLng = it.lng
+        }
+        // Guard tiny routes so newLatLngBounds never throws/overzooms
+        if (maxLat - minLat < 0.0006 && maxLng - minLng < 0.0006) {
+            builder.include(LatLng(minLat - 0.0008, minLng - 0.0008))
+            builder.include(LatLng(maxLat + 0.0008, maxLng + 0.0008))
+        }
+        val padSide = (56f * density).toInt()
+        val padTop = (if (isLandscape) 86f else 155f).let { (it * density).toInt() }
+        val padBottom = (if (isLandscape) 145f else 235f).let { (it * density).toInt() }
+        // Clean flat north-up overview so the ENTIRE A -> B route is crystal clear!
+        map.animateCamera(
+            CameraUpdateFactory.newLatLngBounds(builder.build(), padSide, padTop, padSide, padBottom),
+            650,
+            object : MapLibreMap.CancelableCallback {
+                override fun onFinish() {
+                    map.animateCamera(
+                        CameraUpdateFactory.newCameraPosition(
+                            CameraPosition.Builder(map.cameraPosition).tilt(0.0).bearing(0.0).build(),
+                        ),
+                        250,
+                    )
+                }
+                override fun onCancel() = Unit
+            },
+        )
+    }
+
     LaunchedEffect(activeStyle, mapLibreMap, state.activeRoute?.routeId) {
         val style = activeStyle ?: return@LaunchedEffect
         val src = style.getSourceAs<GeoJsonSource>(SRC_ROUTE) ?: return@LaunchedEffect
         val route = state.activeRoute ?: run {
+            isRouteOverview = false
             src.setGeoJson(FeaturedArea3DStyle.EMPTY_FEATURE_COLLECTION)
             style.getSourceAs<GeoJsonSource>(SRC_ROUTE_TRAVELED)?.setGeoJson(FeaturedArea3DStyle.EMPTY_FEATURE_COLLECTION)
             style.getSourceAs<GeoJsonSource>(SRC_ROUTE_ALT)?.setGeoJson(FeaturedArea3DStyle.EMPTY_FEATURE_COLLECTION)
@@ -2875,17 +3227,8 @@ fun FeaturedArea3DScreen(
         )
         style.getSourceAs<GeoJsonSource>(SRC_TURN_CHEVRON)?.setGeoJson(route.nextTurnChevronGeoJson(0))
         val map = mapLibreMap ?: return@LaunchedEffect
-        val start = route.points.firstOrNull() ?: return@LaunchedEffect
-        val end = route.points.lastOrNull() ?: return@LaunchedEffect
-        if (route.points.size >= 2) {
-            val heading = FeaturedRoadRouter.bearingDegrees(start.lat, start.lng, end.lat, end.lng)
-            val fitZoom = when {
-                route.distanceMeters < 350 -> 17.4
-                route.distanceMeters < 900 -> 16.2
-                route.distanceMeters < 2_000 -> 15.1
-                else -> 14.0
-            }
-            flyToGoogleEarth(map, (start.lat + end.lat) / 2.0, (start.lng + end.lng) / 2.0, fitZoom, 56.0, heading)
+        if (isRouteOverview || !state.followUser) {
+            fitFullRouteOverview(map, route)
         }
     }
 
@@ -2984,6 +3327,105 @@ fun FeaturedArea3DScreen(
             )
         }
 
+        if (projectedProvinceLabels.isNotEmpty()) {
+            val curDensity = LocalDensity.current
+            androidx.compose.foundation.layout.BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+                val maxW = constraints.maxWidth.toFloat()
+                val maxH = constraints.maxHeight.toFloat()
+                for ((prov, px, py) in projectedProvinceLabels) {
+                    if (px < 10f || px > maxW - 10f || py < 120f || py > maxH - 80f) continue
+                    val has3d = prov.builtIn3dAreaId != null
+                    val xDp = with(curDensity) { px.toDp() }
+                    val yDp = with(curDensity) { py.toDp() }
+                    Surface(
+                        onClick = { viewModel.onSelectProvince(prov) },
+                        shape = RoundedCornerShape(50),
+                        color = if (has3d) primaryColor.copy(alpha = 0.94f) else MaterialTheme.colorScheme.surface.copy(alpha = 0.90f),
+                        border = BorderStroke(1.dp, if (has3d) Color.White.copy(alpha = 0.8f) else colors.border),
+                        shadowElevation = 2.dp,
+                        modifier = Modifier
+                            .androidxOffsetCentered(xDp, yDp),
+                    ) {
+                        Text(
+                            text = tr(prov.nameEn, prov.nameKm, prov.nameZh),
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = if (has3d) FontWeight.Bold else FontWeight.Medium,
+                            color = if (has3d) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                        )
+                    }
+                }
+            }
+        }
+
+        if (projectedIslandLabels.isNotEmpty()) {
+            val curDensity = LocalDensity.current
+            androidx.compose.foundation.layout.BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+                val maxW = constraints.maxWidth.toFloat()
+                val maxH = constraints.maxHeight.toFloat()
+                for ((island, px, py) in projectedIslandLabels) {
+                    if (px < 10f || px > maxW - 10f || py < 120f || py > maxH - 80f) continue
+                    val xDp = with(curDensity) { px.toDp() }
+                    val yDp = with(curDensity) { py.toDp() }
+                    Surface(
+                        onClick = {
+                            viewModel.onSwitchArea(island.id)
+                            mapLibreMap?.animateCamera(
+                                CameraUpdateFactory.newCameraPosition(
+                                    CameraPosition.Builder()
+                                        .target(LatLng(island.lat, island.lng))
+                                        .zoom(island.defaultZoom)
+                                        .tilt(48.0)
+                                        .bearing(-18.0)
+                                        .build(),
+                                ),
+                                750,
+                            )
+                        },
+                        shape = RoundedCornerShape(50),
+                        color = Color(0xFF0284C7).copy(alpha = 0.94f),
+                        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.85f)),
+                        shadowElevation = 2.dp,
+                        modifier = Modifier.androidxOffsetCentered(xDp, yDp),
+                    ) {
+                        Text(
+                            text = tr(island.nameEn, island.nameKm, island.nameZh),
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = Color.White,
+                            maxLines = 1,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                        )
+                    }
+                }
+            }
+        }
+
+        if (projectedShopLabels.isNotEmpty()) {
+            val curDensity = LocalDensity.current
+            androidx.compose.foundation.layout.BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+                val maxW = constraints.maxWidth.toFloat()
+                val maxH = constraints.maxHeight.toFloat()
+                for (pin in projectedShopLabels) {
+                    if (pin.xPx < 30f * curDensity.density || pin.xPx > maxW - 64f * curDensity.density || pin.yPx < 148f * curDensity.density || pin.yPx > maxH - 128f * curDensity.density) continue
+                    val xDp = with(curDensity) { pin.xPx.toDp() }
+                    val yDp = with(curDensity) { pin.yPx.toDp() }
+                    val shortName = (if (isKhmer && !pin.poi.nk.isNullOrBlank()) pin.poi.nk else pin.poi.n).let {
+                        if (it.length > 18) it.take(17) + "…" else it
+                    }
+                    GtaMapShopPin(
+                        poi = pin.poi,
+                        shortName = shortName,
+                        showLabel = pin.showLabel,
+                        isDark = isDark,
+                        onClick = { viewModel.onSelectPoi(pin.poi) },
+                        modifier = Modifier.androidxOffsetCentered(xDp, yDp),
+                    )
+                }
+            }
+        }
+
         if (projectedLabels.isNotEmpty()) {
             ProjectedLabelsOverlay(
                 labels = projectedLabels,
@@ -3042,12 +3484,18 @@ fun FeaturedArea3DScreen(
             }
         }
 
-        // Top bar: Back, City Switcher, Search, Mode toggle
+        // Top bar: hidden automatically in fullscreen/landscape browse mode; shows crisp TurnHintBanner when navigating!
+        val topChromeMod = if (isFullscreenActive) {
+            Modifier.fillMaxWidth().align(Alignment.TopCenter).displayCutoutPadding().padding(top = 8.dp)
+        } else {
+            Modifier.fillMaxWidth().align(Alignment.TopCenter).statusBarsPadding().padding(top = 10.dp)
+        }
+        val showSearchRow = !isFullscreenActive && !(isNavigating && isLandscape)
         Column(
-            modifier = Modifier.fillMaxWidth().align(Alignment.TopCenter).statusBarsPadding().padding(top = 10.dp),
+            modifier = topChromeMod,
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Row(
+            if (showSearchRow) Row(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -3057,53 +3505,76 @@ fun FeaturedArea3DScreen(
                         Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = tr("Back", "ត្រឡប់", "返回"), tint = MaterialTheme.colorScheme.onSurface)
                     }
                 }
-
-                val nextArea = FeaturedAreaRegistry.areas.firstOrNull { it.areaId != state.activeAreaId }
+                // Google Maps-style floating search bar (taps open full search + 25 provinces + POIs!)
                 Surface(
-                    onClick = { nextArea?.let { viewModel.onSwitchArea(it.areaId) } },
+                    onClick = { showSearchSheet = true },
                     shape = RoundedCornerShape(50),
-                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.94f),
+                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.96f),
                     border = BorderStroke(1.dp, colors.border),
-                    modifier = Modifier.weight(1f).shadow(4.dp, RoundedCornerShape(50)),
+                    modifier = Modifier.weight(1f).heightIn(min = 48.dp).shadow(6.dp, RoundedCornerShape(50)),
                 ) {
                     Row(
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                        modifier = Modifier.padding(start = 14.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(7.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         Icon(
-                            imageVector = when (state.cameraMode) {
-                                FeaturedCameraMode.FIRST_PERSON -> Icons.AutoMirrored.Rounded.DirectionsWalk
-                                FeaturedCameraMode.VIEW_3D -> Icons.Rounded.ViewInAr
-                                FeaturedCameraMode.VIEW_2D -> Icons.Rounded.Layers
-                            },
+                            imageVector = Icons.Rounded.Search,
                             contentDescription = null,
                             tint = primaryColor,
-                            modifier = Modifier.size(18.dp),
+                            modifier = Modifier.size(20.dp),
                         )
                         Text(
-                            text = if (state.cameraMode == FeaturedCameraMode.FIRST_PERSON) tr("Street View", "ទិដ្ឋភាពផ្លូវ", "街景视角") else areaName,
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.onSurface,
+                            text = state.selectedPoiCategory?.let { cat ->
+                                "${tr(cat.labelEn, cat.labelKm, cat.labelZh)} in $areaName"
+                            } ?: tr("Search $areaName & 25 provinces", "ស្វែងរក $areaName និងខេត្តទាំង២៥", "搜索 $areaName 及 25 省市"),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f),
                         )
-                        Icon(Icons.Rounded.SwapHoriz, contentDescription = tr("Switch city", "ប្តូរទីក្រុង", "切换城市"), tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
+                        Surface(
+                            onClick = { showMapSettingsSheet = true },
+                            shape = CircleShape,
+                            color = Color.Transparent,
+                            modifier = Modifier.size(34.dp),
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(Icons.Rounded.Tune, contentDescription = tr("Map settings", "ការកំណត់ផែនទី", "地图设置"), tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(19.dp))
+                            }
+                        }
                     }
                 }
-
-                MapControlButton(onClick = { showSearchSheet = true }) {
-                    Icon(Icons.Rounded.Search, contentDescription = tr("Search map", "ស្វែងរកលើផែនទី", "搜索地图"), tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(20.dp))
-                }
-
-                MapControlButton(onClick = { showMapSettingsSheet = true }) {
-                    Icon(Icons.Rounded.Tune, contentDescription = tr("Map settings", "ការកំណត់ផែនទី", "地图设置"), tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(20.dp))
+                // 1-tap "Go where to where" A -> B Route Planner button
+                val myLocBtnLabel = tr("My Location", "ទីតាំងខ្ញុំ", "我的位置")
+                Surface(
+                    onClick = {
+                        if (plannerFromLabel.isBlank()) {
+                            plannerFromLabel = myLocBtnLabel
+                            plannerFromPoint = state.userLocation
+                            plannerFromIsMyLocation = true
+                        }
+                        plannerActiveField = 1
+                        plannerQuery = ""
+                        showRoutePlanner = true
+                    },
+                    shape = CircleShape,
+                    color = primaryColor,
+                    shadowElevation = 6.dp,
+                    modifier = Modifier.size(48.dp),
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = Icons.Rounded.Directions,
+                            contentDescription = tr("Plan route A to B", "រៀបចំផ្លូវ", "规划路线"),
+                            tint = MaterialTheme.colorScheme.onPrimary,
+                            modifier = Modifier.size(22.dp),
+                        )
+                    }
                 }
             }
 
-            val spots = state.geoData?.manifest?.spots.orEmpty()
             val activeNavHint = state.activeRoute?.nextTurn
             if (state.isPickingHomeOnMap) {
                 Surface(
@@ -3141,15 +3612,107 @@ fun FeaturedArea3DScreen(
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     TurnHintBanner(
                         hint = activeNavHint,
-                        accentColor = Color(android.graphics.Color.parseColor(state.selectedAvatar.accentHex)),
+                        accentColor = state.selectedAvatar.accentColor,
                         onClick = { showStepsSheet = true },
                     )
                     state.upcomingAlert?.let { alert ->
                         UpcomingRoadAlertChip(alert = alert)
                     }
                 }
-            } else if (spots.isNotEmpty()) {
+            } else if (!isFullscreenActive) {
+                // Google Maps-style horizontal category chips + All 25 Provinces overview chip
                 LazyRow(contentPadding = PaddingValues(horizontal = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    item(key = "cambodia_all_chip", contentType = "cat_chip") {
+                        Surface(
+                            onClick = {
+                                mapLibreMap?.animateCamera(
+                                    CameraUpdateFactory.newCameraPosition(
+                                        CameraPosition.Builder()
+                                            .target(LatLng(12.55, 104.90))
+                                            .zoom(6.85)
+                                            .tilt(0.0)
+                                            .bearing(0.0)
+                                            .build(),
+                                    ),
+                                    700,
+                                )
+                            },
+                            shape = RoundedCornerShape(50),
+                            color = primaryColor,
+                            shadowElevation = 3.dp,
+                            modifier = Modifier.heightIn(min = 34.dp),
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 11.dp, vertical = 7.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                            ) {
+                                Icon(Icons.Rounded.Public, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(15.dp))
+                                Text(text = tr("Cambodia (25)", "កម្ពុជា (២៥)", "柬埔寨 (25)"), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onPrimary, maxLines = 1)
+                            }
+                        }
+                    }
+                    item(key = "cambodia_islands_chip", contentType = "cat_chip") {
+                        Surface(
+                            onClick = {
+                                mapLibreMap?.animateCamera(
+                                    CameraUpdateFactory.newCameraPosition(
+                                        CameraPosition.Builder()
+                                            .target(LatLng(10.67, 103.30))
+                                            .zoom(9.9)
+                                            .tilt(0.0)
+                                            .bearing(0.0)
+                                            .build(),
+                                    ),
+                                    700,
+                                )
+                            },
+                            shape = RoundedCornerShape(50),
+                            color = Color(0xFF0284C7),
+                            shadowElevation = 3.dp,
+                            modifier = Modifier.heightIn(min = 34.dp),
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 11.dp, vertical = 7.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                            ) {
+                                Text(text = tr("Islands (7)", "កោះ (៧)", "海岛 (7)"), style = MaterialTheme.typography.labelMedium, color = Color.White, maxLines = 1)
+                            }
+                        }
+                    }
+                    items(items = MapPoiCategory.entries.take(9), key = { it.key }, contentType = { "cat_chip" }) { cat ->
+                        val active = state.selectedPoiCategory == cat
+                        val catColor = cat.composeColor
+                        Surface(
+                            onClick = { viewModel.onTogglePoiCategory(cat) },
+                            shape = RoundedCornerShape(50),
+                            color = if (active) catColor else MaterialTheme.colorScheme.surface.copy(alpha = 0.94f),
+                            border = BorderStroke(1.dp, if (active) catColor else colors.border),
+                            shadowElevation = 2.dp,
+                            modifier = Modifier.heightIn(min = 34.dp),
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 11.dp, vertical = 7.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                            ) {
+                                Icon(
+                                    imageVector = poiCategoryIcon(cat),
+                                    contentDescription = null,
+                                    tint = if (active) Color.White else catColor,
+                                    modifier = Modifier.size(15.dp),
+                                )
+                                Text(
+                                    text = tr(cat.labelEn, cat.labelKm, cat.labelZh),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = if (active) Color.White else MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+                    }
                     val savedHome = state.homePlace
                     if (savedHome != null) {
                         item(key = "home_chip", contentType = "spot_chip") {
@@ -3158,91 +3721,12 @@ fun FeaturedArea3DScreen(
                                 shape = RoundedCornerShape(50),
                                 color = secondaryColor,
                                 border = BorderStroke(1.dp, secondaryColor),
-                                modifier = Modifier.heightIn(min = 36.dp),
+                                modifier = Modifier.heightIn(min = 34.dp),
                             ) {
-                                Row(modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                                Row(modifier = Modifier.padding(horizontal = 11.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                                     Icon(Icons.Rounded.Home, contentDescription = null, tint = MaterialTheme.colorScheme.onSecondary, modifier = Modifier.size(15.dp))
                                     Text(text = savedHome.label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSecondary, maxLines = 1)
                                 }
-                            }
-                        }
-                    } else {
-                        item(key = "set_home_chip", contentType = "spot_chip") {
-                            Surface(
-                                onClick = { viewModel.onStartPickHome() },
-                                shape = RoundedCornerShape(50),
-                                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.94f),
-                                border = BorderStroke(1.dp, secondaryColor),
-                                modifier = Modifier.heightIn(min = 36.dp),
-                            ) {
-                                Row(modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                                    Icon(Icons.Rounded.Home, contentDescription = null, tint = secondaryColor, modifier = Modifier.size(15.dp))
-                                    Text(text = tr("Set Home", "កំណត់ផ្ទះ", "设置家"), style = MaterialTheme.typography.labelMedium, color = secondaryColor, maxLines = 1)
-                                }
-                            }
-                        }
-                    }
-                    item(key = "phnom_kulen_3d_chip", contentType = "spot_chip") {
-                        Surface(
-                            onClick = {
-                                if (state.activeAreaId == "siem_reap") {
-                                    mapLibreMap?.let { map ->
-                                        flyToGoogleEarth(
-                                            map = map,
-                                            lat = KULEN_CENTER_LAT,
-                                            lng = KULEN_CENTER_LNG,
-                                            targetZoom = 12.2,
-                                            targetTilt = 62.0,
-                                            targetBearing = -28.0,
-                                        )
-                                    }
-                                } else {
-                                    pendingFlyKulen = true
-                                    viewModel.onSwitchArea("siem_reap")
-                                }
-                            },
-                            shape = RoundedCornerShape(50),
-                            color = primaryColor,
-                            border = BorderStroke(1.dp, primaryColor),
-                            modifier = Modifier.heightIn(min = 36.dp),
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(5.dp),
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Terrain,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.onPrimary,
-                                    modifier = Modifier.size(15.dp),
-                                )
-                                Text(
-                                    text = tr("Phnom Kulen 3D", "ភ្នំគូលែន 3D", "荔枝山 3D"),
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = MaterialTheme.colorScheme.onPrimary,
-                                    maxLines = 1,
-                                )
-                            }
-                        }
-                    }
-                    items(items = spots, key = { it.id }, contentType = { "spot_chip" }) { spot ->
-                        val selected = activeSpotId == spot.id
-                        Surface(
-                            onClick = { flyToSpot(spot) },
-                            shape = RoundedCornerShape(50),
-                            color = if (selected) secondaryColor else MaterialTheme.colorScheme.surface.copy(alpha = 0.94f),
-                            border = BorderStroke(1.dp, if (selected) secondaryColor else colors.border),
-                            modifier = Modifier.heightIn(min = 36.dp),
-                        ) {
-                            Box(modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp), contentAlignment = Alignment.Center) {
-                                Text(
-                                    text = if (isKhmer && spot.nameKm.isNotBlank()) spot.nameKm else spot.name,
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = if (selected) MaterialTheme.colorScheme.onSecondary else MaterialTheme.colorScheme.onSurface,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
                             }
                         }
                     }
@@ -3250,9 +3734,16 @@ fun FeaturedArea3DScreen(
             }
         }
 
-        val hasBottomCard = state.selectedPlace != null || state.selectedBuilding != null || state.droppedPin != null || state.activeRoute != null
-        val bottomPadOffset = (if (hasBottomCard) 176.dp else 18.dp) + bottomBarInset
-        val navBarMod = if (bottomBarInset > 0.dp) Modifier.padding(bottom = bottomBarInset) else Modifier.navigationBarsPadding()
+        val hasBottomCard = state.selectedPlace != null || state.selectedBuilding != null || state.selectedPoi != null || state.selectedProvince != null || state.droppedPin != null || state.activeRoute != null
+        val effectiveBottomInset = if (isFullscreenActive || isNavigating) 0.dp else bottomBarInset
+        val bottomPadOffset = (if (hasBottomCard) (if (isLandscape) 124.dp else 176.dp) else 18.dp) + effectiveBottomInset
+        val navBarMod = if (effectiveBottomInset > 0.dp) {
+            Modifier.padding(bottom = effectiveBottomInset)
+        } else if (isFullscreenActive) {
+            Modifier.displayCutoutPadding()
+        } else {
+            Modifier.navigationBarsPadding()
+        }
 
         if (state.cameraMode == FeaturedCameraMode.FIRST_PERSON) {
             FirstPersonWalkPad(
@@ -3260,15 +3751,37 @@ fun FeaturedArea3DScreen(
                 onStepBackward = { stepCameraAlongHeading(-55.0) },
                 onTurnLeft = { turnCamera(-28.0) },
                 onTurnRight = { turnCamera(28.0) },
-                modifier = Modifier.align(Alignment.BottomStart).then(if (bottomBarInset > 0.dp) Modifier else Modifier.navigationBarsPadding()).padding(start = 14.dp, bottom = bottomPadOffset),
+                modifier = Modifier.align(Alignment.BottomStart).then(if (effectiveBottomInset > 0.dp || isFullscreenActive) Modifier.displayCutoutPadding() else Modifier.navigationBarsPadding()).padding(start = 14.dp, bottom = bottomPadOffset),
             )
         }
 
         Column(
-            modifier = Modifier.align(Alignment.BottomEnd).then(if (bottomBarInset > 0.dp) Modifier else Modifier.navigationBarsPadding()).padding(end = 14.dp, bottom = bottomPadOffset),
+            modifier = Modifier.align(Alignment.BottomEnd).then(if (effectiveBottomInset > 0.dp || isFullscreenActive) Modifier.displayCutoutPadding() else Modifier.navigationBarsPadding()).padding(end = 14.dp, bottom = bottomPadOffset),
             verticalArrangement = Arrangement.spacedBy(8.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
+            // Front 2D / 3D quick toggle directly on the map screen (high-contrast in Light & Dark!)
+            val is3dActive = state.cameraMode != FeaturedCameraMode.VIEW_2D
+            Surface(
+                onClick = {
+                    viewModel.onSetCameraMode(if (is3dActive) FeaturedCameraMode.VIEW_2D else FeaturedCameraMode.VIEW_3D)
+                },
+                shape = CircleShape,
+                color = if (is3dActive) primaryColor else MaterialTheme.colorScheme.surface.copy(alpha = 0.94f),
+                border = BorderStroke(1.dp, if (is3dActive) primaryColor else colors.border),
+                shadowElevation = 4.dp,
+                modifier = Modifier.size(44.dp),
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Text(
+                        text = if (is3dActive) "3D" else "2D",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = if (is3dActive) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                    )
+                }
+            }
             CompassControlButton(
                 bearing = cameraBearing,
                 onResetNorth = {
@@ -3277,33 +3790,8 @@ fun FeaturedArea3DScreen(
                     }
                 },
             )
-            MapControlButton(onClick = { mapLibreMap?.animateCamera(CameraUpdateFactory.zoomIn(), 250) }) {
-                Icon(Icons.Rounded.Add, contentDescription = "Zoom in", tint = MaterialTheme.colorScheme.onSurface)
-            }
-            MapControlButton(onClick = { mapLibreMap?.animateCamera(CameraUpdateFactory.zoomOut(), 250) }) {
-                Icon(Icons.Rounded.Remove, contentDescription = "Zoom out", tint = MaterialTheme.colorScheme.onSurface)
-            }
-            MapControlButton(
-                onClick = {
-                    val def = state.geoData?.manifest?.defaultCenter ?: return@MapControlButton
-                    activeSpotId = state.geoData?.manifest?.spots?.firstOrNull()?.id
-                    mapLibreMap?.let { map ->
-                        flyToGoogleEarth(
-                            map = map,
-                            lat = def.lat,
-                            lng = def.lng,
-                            targetZoom = def.zoom,
-                            targetTilt = when (state.cameraMode) {
-                                FeaturedCameraMode.VIEW_2D -> 0.0
-                                FeaturedCameraMode.VIEW_3D -> def.tilt
-                                FeaturedCameraMode.FIRST_PERSON -> 74.0
-                            },
-                            targetBearing = if (state.cameraMode == FeaturedCameraMode.VIEW_2D) 0.0 else def.bearing,
-                        )
-                    }
-                },
-            ) {
-                Icon(Icons.Rounded.CropFree, contentDescription = "Reset view", tint = MaterialTheme.colorScheme.onSurface)
+            MapControlButton(onClick = { showMapLayersSheet = true }) {
+                Icon(Icons.Rounded.Layers, contentDescription = tr("Map type & layers", "ប្រភេទផែនទី និងស្រទាប់", "地图类型与图层"), tint = MaterialTheme.colorScheme.onSurface)
             }
             MapControlButton(onClick = { requestMyLocation() }) {
                 if (isLocating) {
@@ -3317,6 +3805,8 @@ fun FeaturedArea3DScreen(
         val activeRoute = state.activeRoute
         val selectedPlace = state.selectedPlace
         val selectedBuilding = state.selectedBuilding
+        val selectedPoi = state.selectedPoi
+        val selectedProvince = state.selectedProvince
         val droppedPin = state.droppedPin
         when {
             activeRoute != null -> {
@@ -3331,20 +3821,59 @@ fun FeaturedArea3DScreen(
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                     horizontalAlignment = Alignment.Start,
                 ) {
-                    if (!state.followUser) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (!state.followUser || isRouteOverview) {
+                            Surface(
+                                onClick = {
+                                    isRouteOverview = false
+                                    viewModel.onSetFollowUser(true)
+                                },
+                                shape = RoundedCornerShape(50),
+                                color = primaryColor,
+                                shadowElevation = 6.dp,
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    Icon(Icons.Rounded.MyLocation, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(16.dp))
+                                    Text(text = tr("Recenter", "ត្រឡប់ទីតាំង", "回到定位"), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onPrimary)
+                                }
+                            }
+                        }
                         Surface(
-                            onClick = { viewModel.onSetFollowUser(true) },
+                            onClick = {
+                                val next = !isRouteOverview
+                                isRouteOverview = next
+                                if (next) {
+                                    viewModel.onSetFollowUser(false)
+                                    mapLibreMap?.let { fitFullRouteOverview(it, activeRoute) }
+                                } else {
+                                    viewModel.onSetFollowUser(true)
+                                }
+                            },
                             shape = RoundedCornerShape(50),
-                            color = primaryColor,
-                            shadowElevation = 6.dp,
+                            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.95f),
+                            border = BorderStroke(1.dp, colors.border),
+                            shadowElevation = 4.dp,
                         ) {
                             Row(
-                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                horizontalArrangement = Arrangement.spacedBy(5.dp),
                             ) {
-                                Icon(Icons.Rounded.MyLocation, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(16.dp))
-                                Text(text = tr("Recenter", "ត្រឡប់ទីតាំង", "回到定位"), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onPrimary)
+                                Icon(
+                                    imageVector = if (isRouteOverview) Icons.Rounded.MyLocation else Icons.Rounded.CropFree,
+                                    contentDescription = null,
+                                    tint = primaryColor,
+                                    modifier = Modifier.size(16.dp),
+                                )
+                                Text(
+                                    text = if (isRouteOverview) tr("Drive View", "មើលបើកបរ", "驾驶视角") else tr("Overview", "ផ្លូវទាំងមូល", "全览路线"),
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                )
                             }
                         }
                     }
@@ -3410,6 +3939,53 @@ fun FeaturedArea3DScreen(
                     modifier = Modifier.align(Alignment.BottomCenter).then(navBarMod).padding(horizontal = 14.dp, vertical = 14.dp),
                 )
             }
+            selectedPoi != null -> {
+                val areaFallback = FeaturedAreaRegistry.getArea(state.activeAreaId)
+                val b = state.geoData?.manifest?.bounds
+                val insideCity = b != null && selectedPoi.lat in b.south..b.north && selectedPoi.lng in b.west..b.east
+                val refLat = state.userLocation?.lat ?: areaFallback?.fallbackStartLat ?: 11.5564
+                val refLng = state.userLocation?.lng ?: areaFallback?.fallbackStartLng ?: 104.9282
+                PoiDetailBottomCard(
+                    poi = selectedPoi,
+                    distanceLabel = MapPoiHelper.formatDistance(MapPoiHelper.distanceMeters(refLat, refLng, selectedPoi.lat, selectedPoi.lng)),
+                    isInsideCity = insideCity,
+                    onNavigateHere = {
+                        viewModel.onStartNavigation(
+                            selectedPoi.lat,
+                            selectedPoi.lng,
+                            selectedPoi.n,
+                            areaFallback?.fallbackStartLat ?: 11.5637,
+                            areaFallback?.fallbackStartLng ?: 104.9313,
+                        )
+                    },
+                    onCall = { phone ->
+                        runCatching {
+                            context.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:$phone")))
+                        }
+                    },
+                    onSetAsStart = {
+                        viewModel.onSetRouteOriginOverride(RouteOriginOverride(selectedPoi.n, RoutePoint(selectedPoi.lat, selectedPoi.lng)))
+                        viewModel.onClearSelection()
+                        Toast.makeText(context, msgStartSet, Toast.LENGTH_SHORT).show()
+                    },
+                    onOpenExternalMaps = { MapIntentHelper.openDirections(context, selectedPoi.lat, selectedPoi.lng, selectedPoi.n) },
+                    onDismiss = { viewModel.onClearSelection() },
+                    modifier = Modifier.align(Alignment.BottomCenter).then(navBarMod).padding(horizontal = 14.dp, vertical = 14.dp),
+                )
+            }
+            selectedProvince != null -> {
+                val refLat = state.userLocation?.lat ?: state.geoData?.manifest?.defaultCenter?.lat ?: 11.5564
+                val refLng = state.userLocation?.lng ?: state.geoData?.manifest?.defaultCenter?.lng ?: 104.9282
+                ProvinceDetailBottomCard(
+                    province = selectedProvince,
+                    distanceLabel = MapPoiHelper.formatDistance(MapPoiHelper.distanceMeters(refLat, refLng, selectedProvince.lat, selectedProvince.lng)),
+                    isActive3d = selectedProvince.builtIn3dAreaId == state.activeAreaId,
+                    onOpen3d = { areaId -> viewModel.onSwitchArea(areaId) },
+                    onOpenExternalMaps = { MapIntentHelper.openDirections(context, selectedProvince.lat, selectedProvince.lng, selectedProvince.nameEn) },
+                    onDismiss = { viewModel.onClearSelection() },
+                    modifier = Modifier.align(Alignment.BottomCenter).then(navBarMod).padding(horizontal = 14.dp, vertical = 14.dp),
+                )
+            }
             selectedBuilding != null -> {
                 val areaFallback = FeaturedAreaRegistry.getArea(state.activeAreaId)
                 BuildingInspectCard(
@@ -3436,15 +4012,51 @@ fun FeaturedArea3DScreen(
     if (showStepsSheet && stepsRoute != null) {
         RouteStepsSheet(
             route = stepsRoute,
-            accentColor = Color(android.graphics.Color.parseColor(state.selectedAvatar.accentHex)),
+            accentColor = state.selectedAvatar.accentColor,
             onDismiss = { showStepsSheet = false },
+        )
+    }
+
+    if (showMapLayersSheet) {
+        MapLayersSheet(
+            mapStyleMode = state.mapStyleMode,
+            cameraMode = state.cameraMode,
+            timeOfDay = state.timeOfDay,
+            showParkTrees = state.showParkTrees,
+            showDrivingSigns = state.showDrivingSigns,
+            showCityLights = state.showCityLights,
+            showTraffic = state.showTraffic,
+            showShopLabels = state.showShopLabels,
+            onSelectMapStyleMode = viewModel::onSetMapStyleMode,
+            onSelectCameraMode = viewModel::onSetCameraMode,
+            onSelectTimeOfDay = viewModel::onSetTimeOfDay,
+            onToggleParkTrees = viewModel::onSetShowParkTrees,
+            onToggleDrivingSigns = viewModel::onSetShowDrivingSigns,
+            onToggleCityLights = viewModel::onSetShowCityLights,
+            onToggleTraffic = viewModel::onSetShowTraffic,
+            onToggleShopLabels = viewModel::onSetShowShopLabels,
+            onOpenOfflineMaps = {
+                viewModel.onRefreshPackCatalog()
+                showOfflineMapsSheet = true
+            },
+            onDismiss = { showMapLayersSheet = false },
+        )
+    }
+
+    if (showOfflineMapsSheet) {
+        OfflineMapsSheet(
+            catalog = state.packCatalog,
+            states = state.packStates,
+            activeAreaId = state.activeAreaId,
+            onOpenCity = { areaId -> viewModel.onSwitchArea(areaId) },
+            onDownload = viewModel::onDownloadPack,
+            onDelete = viewModel::onDeletePack,
+            onDismiss = { showOfflineMapsSheet = false },
         )
     }
 
     if (showMapSettingsSheet) {
         MapSettingsSheet(
-            cameraMode = state.cameraMode,
-            mapStyleMode = state.mapStyleMode,
             selectedAvatar = state.selectedAvatar,
             showStreetSigns = state.showStreetSigns,
             showDrivingSigns = state.showDrivingSigns,
@@ -3452,8 +4064,6 @@ fun FeaturedArea3DScreen(
             avoidDirtRoads = state.avoidDirtRoads,
             homePlace = state.homePlace,
             graphicsQuality = state.graphicsQuality,
-            slopedBridges3d = state.slopedBridges3d,
-            bridgeHeight = state.bridgeHeight,
             showParkTrees = state.showParkTrees,
             showShadows = state.showShadows,
             showAtmosphere = state.showAtmosphere,
@@ -3462,8 +4072,6 @@ fun FeaturedArea3DScreen(
             showClouds = state.showClouds,
             showSandAndDetails = state.showSandAndDetails,
             deviceProfile = state.deviceProfile,
-            onSelectCameraMode = viewModel::onSetCameraMode,
-            onSelectMapStyleMode = viewModel::onSetMapStyleMode,
             onSelectAvatar = viewModel::onSelectAvatar,
             onToggleStreetSigns = viewModel::onSetShowStreetSigns,
             onToggleDrivingSigns = viewModel::onSetShowDrivingSigns,
@@ -3481,8 +4089,6 @@ fun FeaturedArea3DScreen(
             },
             onClearHome = viewModel::onClearHome,
             onSelectGraphicsQuality = viewModel::onSetGraphicsQuality,
-            onToggleSlopedBridges3d = viewModel::onSetSlopedBridges3d,
-            onSelectBridgeHeight = viewModel::onSetBridgeHeight,
             onToggleParkTrees = viewModel::onSetShowParkTrees,
             onToggleShadows = viewModel::onSetShowShadows,
             onToggleAtmosphere = viewModel::onSetShowAtmosphere,
@@ -3494,22 +4100,190 @@ fun FeaturedArea3DScreen(
         )
     }
 
+    if (showRoutePlanner) {
+        val refLat = state.userLocation?.lat ?: state.geoData?.manifest?.defaultCenter?.lat ?: 11.5564
+        val refLng = state.userLocation?.lng ?: state.geoData?.manifest?.defaultCenter?.lng ?: 104.9282
+        val offlineRes = remember(plannerQuery, state.places, state.geoData, state.homePlace, state.userLocation) {
+            viewModel.search(plannerQuery)
+        }
+        var onlineRes by remember { mutableStateOf<List<OnlineSearchResult>>(emptyList()) }
+        var searchingOnline by remember { mutableStateOf(false) }
+        LaunchedEffect(plannerQuery, refLat, refLng) {
+            val q = plannerQuery.trim()
+            if (q.length < 2) {
+                onlineRes = emptyList()
+                searchingOnline = false
+                return@LaunchedEffect
+            }
+            delay(350)
+            searchingOnline = true
+            onlineRes = OnlinePlaceSearchClient.search(q, refLat, refLng, limit = 8)
+            searchingOnline = false
+        }
+        val mergedRes = remember(offlineRes, onlineRes, refLat, refLng) {
+            OnlinePlaceSearchClient.mergeWithOffline(offlineRes, onlineRes, refLat, refLng)
+        }
+        val myLocLabel = tr("My Location", "ទីតាំងខ្ញុំ", "我的位置")
+        val defaultDestLabel = tr("Destination", "គោលដៅ", "目的地")
+        RoutePlannerSheet(
+            fromLabel = plannerFromLabel,
+            fromPoint = plannerFromPoint,
+            toLabel = plannerToLabel,
+            toPoint = plannerToPoint,
+            activeField = plannerActiveField,
+            onActiveFieldChange = { f ->
+                plannerActiveField = f
+                plannerQuery = ""
+            },
+            searchQuery = plannerQuery,
+            onSearchQueryChange = { plannerQuery = it },
+            results = mergedRes,
+            isSearchingOnline = searchingOnline,
+            selectedAvatar = state.selectedAvatar,
+            onSelectAvatar = viewModel::onSelectAvatar,
+            homePlace = state.homePlace,
+            onUseMyLocation = {
+                val pt = state.userLocation ?: state.geoData?.manifest?.defaultCenter?.let { RoutePoint(it.lat, it.lng) }
+                if (plannerActiveField == 0) {
+                    plannerFromLabel = myLocLabel
+                    plannerFromPoint = pt
+                    plannerFromIsMyLocation = true
+                    plannerActiveField = 1
+                } else {
+                    plannerToLabel = myLocLabel
+                    plannerToPoint = pt
+                    plannerToIsMyLocation = true
+                }
+                plannerQuery = ""
+            },
+            onUseHome = { h ->
+                val pt = RoutePoint(h.lat, h.lng)
+                if (plannerActiveField == 0) {
+                    plannerFromLabel = h.label
+                    plannerFromPoint = pt
+                    plannerFromIsMyLocation = false
+                    plannerActiveField = 1
+                } else {
+                    plannerToLabel = h.label
+                    plannerToPoint = pt
+                    plannerToIsMyLocation = false
+                }
+                plannerQuery = ""
+            },
+            onPickResult = { item ->
+                val pt = RoutePoint(item.lat, item.lng)
+                if (plannerActiveField == 0) {
+                    plannerFromLabel = item.title
+                    plannerFromPoint = pt
+                    plannerFromIsMyLocation = false
+                    plannerActiveField = 1
+                } else {
+                    plannerToLabel = item.title
+                    plannerToPoint = pt
+                    plannerToIsMyLocation = false
+                }
+                plannerQuery = ""
+            },
+            onSwap = {
+                val tl = plannerFromLabel
+                val tp = plannerFromPoint
+                val tMy = plannerFromIsMyLocation
+                plannerFromLabel = plannerToLabel
+                plannerFromPoint = plannerToPoint
+                plannerFromIsMyLocation = plannerToIsMyLocation
+                plannerToLabel = tl
+                plannerToPoint = tp
+                plannerToIsMyLocation = tMy
+            },
+            onStartRoute = {
+                val dest = plannerToPoint ?: return@RoutePlannerSheet
+                val start = plannerFromPoint
+                val destName = plannerToLabel.ifBlank { defaultDestLabel }
+                if (start != null && !plannerFromIsMyLocation) {
+                    viewModel.onSetRouteOriginOverride(RouteOriginOverride(plannerFromLabel, start))
+                } else {
+                    viewModel.onSetRouteOriginOverride(null)
+                }
+                showRoutePlanner = false
+                isRouteOverview = false
+                viewModel.onStartNavigation(
+                    destLat = dest.lat,
+                    destLng = dest.lng,
+                    destName = destName,
+                    fallbackStartLat = start?.lat ?: refLat,
+                    fallbackStartLng = start?.lng ?: refLng,
+                )
+            },
+            onDismiss = { showRoutePlanner = false },
+        )
+    }
+
     if (showSearchSheet) {
-        val searchResults = remember(searchQuery, state.places, state.geoData, state.homePlace) {
+        val refLat = state.userLocation?.lat ?: state.geoData?.manifest?.defaultCenter?.lat ?: 11.5564
+        val refLng = state.userLocation?.lng ?: state.geoData?.manifest?.defaultCenter?.lng ?: 104.9282
+        val offlineResults = remember(searchQuery, state.places, state.geoData, state.homePlace, state.selectedPoiCategory, state.userLocation) {
             viewModel.search(searchQuery)
         }
+        var onlineResults by remember { mutableStateOf<List<OnlineSearchResult>>(emptyList()) }
+        var isSearchingOnline by remember { mutableStateOf(false) }
+
+        LaunchedEffect(searchQuery, refLat, refLng) {
+            val q = searchQuery.trim()
+            if (q.length < 2) {
+                onlineResults = emptyList()
+                isSearchingOnline = false
+                return@LaunchedEffect
+            }
+            delay(350)
+            isSearchingOnline = true
+            onlineResults = OnlinePlaceSearchClient.search(q, refLat, refLng, limit = 8)
+            isSearchingOnline = false
+        }
+
+        val searchResults = remember(offlineResults, onlineResults, refLat, refLng) {
+            OnlinePlaceSearchClient.mergeWithOffline(offlineResults, onlineResults, refLat, refLng)
+        }
+
         FeaturedSearchSheet(
             query = searchQuery,
             onQueryChange = { searchQuery = it },
             results = searchResults,
+            isSearchingOnline = isSearchingOnline,
+            recentSearches = state.recentSearches,
+            selectedCategory = state.selectedPoiCategory,
+            onSelectCategory = viewModel::onTogglePoiCategory,
+            onSelectRecent = { searchQuery = it },
+            onClearRecent = viewModel::onClearRecentSearches,
+            onSelectProvince = { prov ->
+                showSearchSheet = false
+                searchQuery = ""
+                if (prov.builtIn3dAreaId != null && prov.builtIn3dAreaId != state.activeAreaId) {
+                    viewModel.onSwitchArea(prov.builtIn3dAreaId)
+                } else {
+                    mapLibreMap?.animateCamera(
+                        CameraUpdateFactory.newCameraPosition(
+                            CameraPosition.Builder()
+                                .target(LatLng(prov.lat, prov.lng))
+                                .zoom(prov.defaultZoom)
+                                .tilt(if (prov.builtIn3dAreaId != null) 45.0 else 0.0)
+                                .bearing(0.0)
+                                .build(),
+                        ),
+                        700,
+                    )
+                }
+                viewModel.onSelectProvince(prov)
+            },
             routeOriginOverride = state.routeOriginOverride,
             homePlace = state.homePlace,
             onSetOriginOverride = viewModel::onSetRouteOriginOverride,
             onSearchExternalMaps = { q ->
+                viewModel.onRecordRecentSearch(q)
                 showSearchSheet = false
                 MapIntentHelper.openDirections(context, state.userLocation?.lat ?: 11.5564, state.userLocation?.lng ?: 104.9282, q)
             },
             onSelect = { item ->
+                if (searchQuery.trim().length >= 2) viewModel.onRecordRecentSearch(searchQuery.trim())
                 showSearchSheet = false
                 searchQuery = ""
                 mapLibreMap?.let { map ->
@@ -3517,12 +4291,27 @@ fun FeaturedArea3DScreen(
                         map = map,
                         lat = item.lat,
                         lng = item.lng,
-                        targetZoom = if (item.kind == "spot") 15.6 else 17.3,
-                        targetTilt = 58.0,
-                        targetBearing = cameraBearing.toDouble(),
+                        targetZoom = when (item.kind) {
+                            "province" -> CambodiaProvincesRegistry.byId(item.provinceId.orEmpty())?.defaultZoom ?: 10.5
+                            "spot" -> 15.6
+                            else -> 17.3
+                        },
+                        targetTilt = if (item.kind == "province") 0.0 else 58.0,
+                        targetBearing = if (item.kind == "province") 0.0 else cameraBearing.toDouble(),
                     )
                 }
                 when {
+                    item.provinceId != null -> {
+                        CambodiaProvincesRegistry.byId(item.provinceId)?.let { prov ->
+                            if (prov.builtIn3dAreaId != null && prov.builtIn3dAreaId != state.activeAreaId) {
+                                viewModel.onSwitchArea(prov.builtIn3dAreaId)
+                            }
+                            viewModel.onSelectProvince(prov)
+                        }
+                    }
+                    item.poiId != null -> {
+                        state.geoData?.pois?.firstOrNull { it.id == item.poiId }?.let { viewModel.onSelectPoi(it) }
+                    }
                     item.placeId != null -> viewModel.onSelectPlace(item.placeId)
                     item.buildingBid != null -> {
                         state.geoData?.namedBuildings?.firstOrNull { it.bid == item.buildingBid }?.let { entry ->
@@ -3535,4 +4324,137 @@ fun FeaturedArea3DScreen(
             onDismiss = { showSearchSheet = false },
         )
     }
+}
+
+private fun Modifier.androidxOffsetCentered(x: androidx.compose.ui.unit.Dp, y: androidx.compose.ui.unit.Dp): Modifier =
+    this.layout { measurable, constraints ->
+        val placeable = measurable.measure(constraints.copy(minWidth = 0, minHeight = 0))
+        layout(0, 0) {
+            placeable.placeRelative(
+                x = x.roundToPx() - placeable.width / 2,
+                y = y.roundToPx() - placeable.height - 10,
+            )
+        }
+    }
+
+private fun attachCambodiaBaseLayers(
+    style: Style,
+    mbtilesPath: String,
+    p: FeaturedMapPalette,
+    isDark: Boolean,
+    belowLayerId: String? = null,
+) {
+    fun add(layer: org.maplibre.android.style.layers.Layer) {
+        if (belowLayerId != null && style.getLayer(belowLayerId) != null) {
+            style.addLayerBelow(layer, belowLayerId)
+        } else {
+            style.addLayer(layer)
+        }
+    }
+    if (style.getSource(SRC_CAMBODIA_BASE) == null) {
+        style.addSource(VectorSource(SRC_CAMBODIA_BASE, "mbtiles://$mbtilesPath"))
+    }
+    add(
+        FillLayer(LYR_KH_COUNTRY, SRC_CAMBODIA_BASE).apply {
+            sourceLayer = "country"
+            setProperties(
+                PropertyFactory.fillColor(if (isDark) "#0E1A2A" else "#C9DCCB"),
+                PropertyFactory.fillOpacity(0.18f),
+                PropertyFactory.fillOutlineColor(if (isDark) "#64748B" else "#64748B"),
+            )
+        },
+    )
+    add(
+        FillLayer(LYR_KH_PARKS, SRC_CAMBODIA_BASE).apply {
+            sourceLayer = "kh_parks"
+            setProperties(PropertyFactory.fillColor(if (isDark) "#143028" else "#CCE8C9"), PropertyFactory.fillOpacity(0.75f))
+        },
+    )
+    add(
+        FillLayer(LYR_KH_WATER, SRC_CAMBODIA_BASE).apply {
+            sourceLayer = "kh_water"
+            setProperties(PropertyFactory.fillColor(p.waterFill))
+        },
+    )
+    add(
+        LineLayer(LYR_KH_WATER_LINES, SRC_CAMBODIA_BASE).apply {
+            sourceLayer = "kh_water_lines"
+            setProperties(PropertyFactory.lineColor(p.waterFill), PropertyFactory.lineWidth(1.6f))
+        },
+    )
+    add(
+        LineLayer(LYR_KH_BORDERS, SRC_CAMBODIA_BASE).apply {
+            sourceLayer = "borders"
+            setProperties(
+                PropertyFactory.lineColor(if (isDark) "#475569" else "#94A3B8"),
+                PropertyFactory.lineWidth(1.0f),
+                PropertyFactory.lineDasharray(arrayOf(3f, 2f)),
+            )
+        },
+    )
+    add(
+        LineLayer(LYR_KH_ROADS_SEC, SRC_CAMBODIA_BASE).apply {
+            sourceLayer = "kh_roads"
+            setFilter(Expression.eq(Expression.get("c"), Expression.literal("secondary")))
+            minZoom = 8.0f
+            setProperties(PropertyFactory.lineColor(if (isDark) "#273449" else "#CBD5E1"), PropertyFactory.lineWidth(0.9f))
+        },
+    )
+    add(
+        LineLayer(LYR_KH_ROADS_PRI, SRC_CAMBODIA_BASE).apply {
+            sourceLayer = "kh_roads"
+            setFilter(Expression.eq(Expression.get("c"), Expression.literal("primary")))
+            setProperties(PropertyFactory.lineColor(if (isDark) "#334155" else "#CBD5E1"), PropertyFactory.lineWidth(1.4f))
+        },
+    )
+    // National Highways (NR1–NR8): calm neutral white/slate so active nav route pops cleanly!
+    add(
+        LineLayer("lyr-kh-roads-trunk-casing", SRC_CAMBODIA_BASE).apply {
+            sourceLayer = "kh_roads"
+            setFilter(Expression.eq(Expression.get("c"), Expression.literal("trunk")))
+            setProperties(
+                PropertyFactory.lineColor(if (isDark) "#1E293B" else "#94A3B8"),
+                PropertyFactory.lineWidth(2.8f),
+                PropertyFactory.lineCap(Property.LINE_CAP_ROUND),
+                PropertyFactory.lineJoin(Property.LINE_JOIN_ROUND),
+            )
+        },
+    )
+    add(
+        LineLayer(LYR_KH_ROADS_TRUNK, SRC_CAMBODIA_BASE).apply {
+            sourceLayer = "kh_roads"
+            setFilter(Expression.eq(Expression.get("c"), Expression.literal("trunk")))
+            setProperties(
+                PropertyFactory.lineColor(if (isDark) "#475569" else "#FFFFFF"),
+                PropertyFactory.lineWidth(1.5f),
+                PropertyFactory.lineCap(Property.LINE_CAP_ROUND),
+                PropertyFactory.lineJoin(Property.LINE_JOIN_ROUND),
+            )
+        },
+    )
+    // Phnom Penh–Sihanoukville Expressway (E4 motorway): clean distinct cool-white + slate border (zero clash with nav colors!)
+    add(
+        LineLayer("lyr-kh-motorway-casing", SRC_CAMBODIA_BASE).apply {
+            sourceLayer = "kh_roads"
+            setFilter(Expression.eq(Expression.get("c"), Expression.literal("motorway")))
+            setProperties(
+                PropertyFactory.lineColor(if (isDark) "#334155" else "#64748B"),
+                PropertyFactory.lineWidth(4.0f),
+                PropertyFactory.lineCap(Property.LINE_CAP_ROUND),
+                PropertyFactory.lineJoin(Property.LINE_JOIN_ROUND),
+            )
+        },
+    )
+    add(
+        LineLayer("lyr-kh-motorway", SRC_CAMBODIA_BASE).apply {
+            sourceLayer = "kh_roads"
+            setFilter(Expression.eq(Expression.get("c"), Expression.literal("motorway")))
+            setProperties(
+                PropertyFactory.lineColor(if (isDark) "#94A3B8" else "#F8FAFC"),
+                PropertyFactory.lineWidth(2.2f),
+                PropertyFactory.lineCap(Property.LINE_CAP_ROUND),
+                PropertyFactory.lineJoin(Property.LINE_JOIN_ROUND),
+            )
+        },
+    )
 }

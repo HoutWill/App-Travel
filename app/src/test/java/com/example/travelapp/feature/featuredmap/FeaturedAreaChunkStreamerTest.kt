@@ -58,7 +58,15 @@ class FeaturedAreaChunkStreamerTest {
         assertTrue(FeaturedAreaRegistry.supports3D(13.4125, 103.8670)) // Angkor Wat
         assertTrue(FeaturedAreaRegistry.supports3D(11.5564, 104.9282)) // Phnom Penh
         assertTrue(FeaturedAreaRegistry.supports3D(11.5637, 104.9313)) // Royal Palace
-        assertFalse(FeaturedAreaRegistry.supports3D(10.4833, 104.3167)) // Kep
+        assertTrue(FeaturedAreaRegistry.supports3D(10.4833, 104.3167)) // Kep
+        assertTrue(FeaturedAreaRegistry.supports3D(10.6104, 104.1814)) // Kampot
+        assertTrue(FeaturedAreaRegistry.supports3D(10.6275, 103.5221)) // Sihanoukville
+        assertTrue(FeaturedAreaRegistry.supports3D(13.0957, 103.2022)) // Battambang
+        assertTrue(FeaturedAreaRegistry.supports3D(12.4558, 107.1881)) // Mondulkiri (all 25 provinces 3D!)
+        assertTrue(FeaturedAreaRegistry.supports3D(10.7080, 103.2680)) // Koh Rong island
+        assertTrue(FeaturedAreaRegistry.supports3D(10.4335, 104.3245)) // Koh Tonsay (Rabbit Island)
+        assertEquals(32, FeaturedAreaRegistry.areas.size)
+        assertFalse(FeaturedAreaRegistry.supports3D(13.7563, 100.5018)) // Bangkok (outside Cambodia)
     }
 
     @Test

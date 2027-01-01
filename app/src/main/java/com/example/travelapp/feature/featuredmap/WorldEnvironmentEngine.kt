@@ -21,6 +21,7 @@ data class StreetLampPoint(
     val lat: Double,
     val lng: Double,
     val tier: Int,
+    val armAngleDeg: Float = 0f,
 )
 
 data class CurbTrafficSignal(
@@ -38,6 +39,8 @@ data class WorldEnvironmentData(
     val streetLamps: List<StreetLampPoint> = emptyList(),
     val trafficSignals: List<CurbTrafficSignal> = emptyList(),
     val streetLampsGeoJson: String = FeaturedArea3DStyle.EMPTY_FEATURE_COLLECTION,
+    val streetLampsPolesGeoJson: String = FeaturedArea3DStyle.EMPTY_FEATURE_COLLECTION,
+    val streetLampsBulbsGeoJson: String = FeaturedArea3DStyle.EMPTY_FEATURE_COLLECTION,
     val cityDetailsGeoJson: String = FeaturedArea3DStyle.EMPTY_FEATURE_COLLECTION,
 )
 
@@ -62,7 +65,8 @@ internal object WorldEnvironmentEngine {
                 val lat = row[0].jsonPrimitive.doubleOrNull ?: continue
                 val lng = row[1].jsonPrimitive.doubleOrNull ?: continue
                 val tier = row[2].jsonPrimitive.intOrNull ?: 1
-                lamps.add(StreetLampPoint(lat, lng, tier))
+                val armAngle = row.getOrNull(3)?.jsonPrimitive?.doubleOrNull?.toFloat() ?: 0f
+                lamps.add(StreetLampPoint(lat, lng, tier, armAngle))
             }
         }
 
@@ -86,12 +90,23 @@ internal object WorldEnvironmentEngine {
             }
         }
 
+        val (polesJson, bulbsJson) = buildStreetLamps3DGeoJson(lamps)
         return WorldEnvironmentData(
             streetLamps = lamps,
             trafficSignals = signals,
             streetLampsGeoJson = buildStreetLampsGeoJson(lamps),
+            streetLampsPolesGeoJson = polesJson,
+            streetLampsBulbsGeoJson = bulbsJson,
             cityDetailsGeoJson = detailsGeoJson,
         )
+    }
+
+    private fun lampHeadLatLng(l: StreetLampPoint, reachM: Double = 2.3): Pair<Double, Double> {
+        val ang = Math.toRadians(l.armAngleDeg.toDouble())
+        val cosLat = cos(Math.toRadians(l.lat)).coerceAtLeast(0.1)
+        val hLat = l.lat + (sin(ang) * reachM) / 110_540.0
+        val hLng = l.lng + (cos(ang) * reachM) / (111_320.0 * cosLat)
+        return hLat to hLng
     }
 
     fun buildStreetLampsGeoJson(lamps: List<StreetLampPoint>): String {
@@ -100,16 +115,78 @@ internal object WorldEnvironmentEngine {
         sb.append("{\"type\":\"FeatureCollection\",\"features\":[")
         lamps.forEachIndexed { idx, l ->
             if (idx > 0) sb.append(',')
+            val (hLat, hLng) = lampHeadLatLng(l, reachM = 2.3)
             sb.append(
                 String.format(
                     Locale.US,
                     "{\"type\":\"Feature\",\"properties\":{\"t\":%d},\"geometry\":{\"type\":\"Point\",\"coordinates\":[%.5f,%.5f]}}",
-                    l.tier, l.lng, l.lat,
+                    l.tier, hLng, hLat,
                 ),
             )
         }
         sb.append("]}")
         return sb.toString()
+    }
+
+    /** 3D steel boulevard lamp posts, road-facing cantilever arms, cobra heads, and separate lit/unlit bulb layer. */
+    fun buildStreetLamps3DGeoJson(lamps: List<StreetLampPoint>): Pair<String, String> {
+        if (lamps.isEmpty()) {
+            return FeaturedArea3DStyle.EMPTY_FEATURE_COLLECTION to FeaturedArea3DStyle.EMPTY_FEATURE_COLLECTION
+        }
+        val sbPoles = StringBuilder(lamps.size * 680 + 64)
+        val sbBulbs = StringBuilder(lamps.size * 220 + 64)
+        sbPoles.append("{\"type\":\"FeatureCollection\",\"features\":[")
+        sbBulbs.append("{\"type\":\"FeatureCollection\",\"features\":[")
+        var firstPole = true
+        var firstBulb = true
+
+        fun emit(sb: StringBuilder, first: Boolean, ring: String, color: String?, mh: Double, h: Double): Boolean {
+            if (!first) sb.append(',')
+            sb.append("{\"type\":\"Feature\",\"properties\":{")
+            if (color != null) sb.append("\"c\":\"").append(color).append("\",")
+            sb.append("\"mh\":").append(mh).append(",\"h\":").append(h)
+                .append("},\"geometry\":{\"type\":\"Polygon\",\"coordinates\":[[").append(ring).append("]]}}")
+            return false
+        }
+
+        fun rect(cx: Double, cy: Double, angRad: Double, halfLenM: Double, halfWidM: Double): String {
+            val cosLat = cos(Math.toRadians(cy)).coerceAtLeast(0.1)
+            val ux = cos(angRad); val uy = sin(angRad)
+            val vx = -uy; val vy = ux
+            val pts = arrayOf(
+                -halfLenM to -halfWidM,
+                halfLenM to -halfWidM,
+                halfLenM to halfWidM,
+                -halfLenM to halfWidM,
+                -halfLenM to -halfWidM,
+            )
+            return pts.joinToString(",") { (fl, fw) ->
+                val lng = cx + (ux * fl + vx * fw) / (111_320.0 * cosLat)
+                val lat = cy + (uy * fl + vy * fw) / 110_540.0
+                String.format(Locale.US, "[%.6f,%.6f]", lng, lat)
+            }
+        }
+
+        for (l in lamps) {
+            val ang = Math.toRadians(l.armAngleDeg.toDouble())
+            val topH = if (l.tier <= 1) 7.4 else 6.2
+            val (armLat, armLng) = lampHeadLatLng(l, reachM = 1.15)
+            val (headLat, headLng) = lampHeadLatLng(l, reachM = 2.3)
+
+            // Concrete plinth base
+            firstPole = emit(sbPoles, firstPole, rect(l.lng, l.lat, ang, 0.22, 0.22), "#475569", 0.0, 0.60)
+            // Slim vertical steel mast
+            firstPole = emit(sbPoles, firstPole, rect(l.lng, l.lat, ang, 0.12, 0.12), "#334155", 0.60, topH)
+            // Road-facing horizontal cantilever arm
+            firstPole = emit(sbPoles, firstPole, rect(armLng, armLat, ang, 1.20, 0.10), "#475569", topH - 0.26, topH)
+            // Dark cobra-head luminaire housing over the road lane
+            firstPole = emit(sbPoles, firstPole, rect(headLng, headLat, ang, 0.50, 0.26), "#0F172A", topH - 0.44, topH - 0.14)
+            // Separate bulb lens (colored dynamically: glowing #FEF08A at Night / matte #CBD5E1 in Day!)
+            firstBulb = emit(sbBulbs, firstBulb, rect(headLng, headLat, ang, 0.40, 0.22), null, topH - 0.62, topH - 0.42)
+        }
+        sbPoles.append("]}")
+        sbBulbs.append("]}")
+        return sbPoles.toString() to sbBulbs.toString()
     }
 
     /** Real curb-side vertical pole + cantilevered arm + static 3-lens signal head (no fake cycling/countdown). */

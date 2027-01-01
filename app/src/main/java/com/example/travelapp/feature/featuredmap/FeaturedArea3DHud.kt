@@ -16,7 +16,9 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -28,25 +30,42 @@ import androidx.compose.material.icons.automirrored.rounded.RotateLeft
 import androidx.compose.material.icons.automirrored.rounded.RotateRight
 import androidx.compose.material.icons.rounded.Apartment
 import androidx.compose.material.icons.rounded.ArrowUpward
+import androidx.compose.material.icons.rounded.AttachMoney
+import androidx.compose.material.icons.rounded.Call
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Directions
+import androidx.compose.material.icons.rounded.DirectionsBus
+import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.ForkLeft
 import androidx.compose.material.icons.rounded.ForkRight
+import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Hotel
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
+import androidx.compose.material.icons.rounded.LocalCafe
+import androidx.compose.material.icons.rounded.LocalGasStation
+import androidx.compose.material.icons.rounded.LocalHospital
+import androidx.compose.material.icons.rounded.LocalPharmacy
+import androidx.compose.material.icons.rounded.LocalPolice
 import androidx.compose.material.icons.rounded.LocationCity
 import androidx.compose.material.icons.rounded.LocationOn
+import androidx.compose.material.icons.rounded.Map
 import androidx.compose.material.icons.rounded.MyLocation
 import androidx.compose.material.icons.rounded.Navigation
 import androidx.compose.material.icons.rounded.Place
+import androidx.compose.material.icons.rounded.Public
+import androidx.compose.material.icons.rounded.Restaurant
 import androidx.compose.material.icons.rounded.RoundaboutLeft
 import androidx.compose.material.icons.rounded.Route
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.ShoppingBag
 import androidx.compose.material.icons.rounded.Storefront
 import androidx.compose.material.icons.rounded.Straight
+import androidx.compose.material.icons.rounded.SwapVert
 import androidx.compose.material.icons.rounded.TempleBuddhist
+import androidx.compose.material.icons.rounded.Tour
 import androidx.compose.material.icons.rounded.TurnLeft
 import androidx.compose.material.icons.rounded.TurnRight
 import androidx.compose.material.icons.rounded.TurnSharpLeft
@@ -54,7 +73,9 @@ import androidx.compose.material.icons.rounded.TurnSharpRight
 import androidx.compose.material.icons.rounded.TurnSlightLeft
 import androidx.compose.material.icons.rounded.TurnSlightRight
 import androidx.compose.material.icons.rounded.UTurnLeft
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.runtime.remember
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -158,42 +179,76 @@ internal fun ProjectedMapSignsOverlay(
     modifier: Modifier = Modifier,
 ) {
     val density = LocalDensity.current
-    val turnSigns = drivingSigns.filter { it.kind.isTurnSign() }
-    val otherDrivingSigns = drivingSigns.filterNot { it.kind.isTurnSign() }
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
         val maxW = with(density) { maxWidth.toPx() }
         val maxH = with(density) { maxHeight.toPx() }
-        val topSafe = with(density) { 120.dp.toPx() }
+        val topSafe = with(density) { 152.dp.toPx() }
         val bottomSafe = maxH - with(density) { 150.dp.toPx() }
         val padX = 28f * density.density
+        val d = density.density
 
-        // Unified collision rects so signs stay legible without swallowing turn signs!
-        val occupied = ArrayList<android.graphics.RectF>(roadSigns.size + drivingSigns.size)
-        fun tryReserve(cx: Float, cy: Float, halfW: Float, halfH: Float): Boolean {
-            if (cx !in padX..(maxW - padX) || cy !in topSafe..bottomSafe) return false
-            val r = android.graphics.RectF(cx - halfW, cy - halfH, cx + halfW, cy + halfH)
-            if (occupied.any { android.graphics.RectF.intersects(it, r) }) return false
-            occupied.add(r)
-            return true
+        // Compute collision-culled visible lists once per projection update using primitive FloatArray (0 RectF allocs)
+        val (visibleTurns, visibleStreets, visibleOthers) = remember(roadSigns, drivingSigns, maxW, maxH, topSafe, bottomSafe, padX, d) {
+            val total = roadSigns.size + drivingSigns.size
+            val rects = FloatArray(total * 4)
+            var count = 0
+            fun tryReserve(cx: Float, cy: Float, halfW: Float, halfH: Float): Boolean {
+                if (cx !in padX..(maxW - padX) || cy !in topSafe..bottomSafe) return false
+                val l = cx - halfW
+                val t = cy - halfH
+                val r = cx + halfW
+                val b = cy + halfH
+                var i = 0
+                while (i < count) {
+                    val base = i * 4
+                    if (l < rects[base + 2] && r > rects[base] && t < rects[base + 3] && b > rects[base + 1]) {
+                        return false
+                    }
+                    i++
+                }
+                val base = count * 4
+                rects[base] = l
+                rects[base + 1] = t
+                rects[base + 2] = r
+                rects[base + 3] = b
+                count++
+                return true
+            }
+
+            val turns = ArrayList<ProjectedDrivingSign>()
+            val others = ArrayList<ProjectedDrivingSign>()
+            for (s in drivingSigns) {
+                if (s.kind.isTurnSign()) {
+                    if (tryReserve(s.xPx, s.yPx, 17f * d, 21f * d)) turns.add(s)
+                }
+            }
+            val streets = ArrayList<ProjectedRoadSignLabel>()
+            for (s in roadSigns) {
+                if (tryReserve(s.xPx, s.yPx, 64f * d, 16f * d)) streets.add(s)
+            }
+            for (s in drivingSigns) {
+                if (!s.kind.isTurnSign()) {
+                    if (tryReserve(s.xPx, s.yPx, 17f * d, 16f * d)) others.add(s)
+                }
+            }
+            Triple(turns, streets, others)
         }
 
-        // Priority 1: yellow-framed median turn-restriction & mandatory signs (always visible!)
-        turnSigns.forEach { sign ->
-            if (!tryReserve(sign.xPx, sign.yPx, 17f * density.density, 21f * density.density)) return@forEach
+        // Priority 1: yellow-framed median turn-restriction & mandatory signs
+        visibleTurns.forEach { sign ->
             YellowMedianTurnSign(
                 kind = sign.kind,
                 modifier = Modifier.offset {
                     IntOffset(
-                        x = (sign.xPx - 15f * density.density).roundToInt(),
-                        y = (sign.yPx - 36f * density.density).roundToInt(),
+                        x = (sign.xPx - 15f * d).roundToInt(),
+                        y = (sign.yPx - 36f * d).roundToInt(),
                     )
                 },
             )
         }
 
         // Priority 2: crisp Khmer/English street-name signs
-        roadSigns.forEach { sign ->
-            if (!tryReserve(sign.xPx, sign.yPx, 64f * density.density, 16f * density.density)) return@forEach
+        visibleStreets.forEach { sign ->
             val bg = when (sign.tier) {
                 1 -> Color(0xFF0F766E)
                 2 -> Color(0xFF0E7490)
@@ -206,8 +261,8 @@ internal fun ProjectedMapSignsOverlay(
                 modifier = Modifier
                     .offset {
                         IntOffset(
-                            x = (sign.xPx - 52f * density.density).roundToInt(),
-                            y = (sign.yPx - 12f * density.density).roundToInt(),
+                            x = (sign.xPx - 52f * d).roundToInt(),
+                            y = (sign.yPx - 12f * d).roundToInt(),
                         )
                     }
                     .shadow(3.dp, RoundedCornerShape(6.dp)),
@@ -225,13 +280,12 @@ internal fun ProjectedMapSignsOverlay(
         }
 
         // Priority 3: real OSM driving signs (speed, signal, stop, crosswalk, police)
-        otherDrivingSigns.forEach { sign ->
-            if (!tryReserve(sign.xPx, sign.yPx, 17f * density.density, 16f * density.density)) return@forEach
+        visibleOthers.forEach { sign ->
             val mod = Modifier
                 .offset {
                     IntOffset(
-                        x = (sign.xPx - 13f * density.density).roundToInt(),
-                        y = (sign.yPx - 13f * density.density).roundToInt(),
+                        x = (sign.xPx - 13f * d).roundToInt(),
+                        y = (sign.yPx - 13f * d).roundToInt(),
                     )
                 }
                 .shadow(3.dp, CircleShape)
@@ -750,7 +804,7 @@ internal fun AvatarSelectorRow(
     ) {
         TravelAvatar.entries.forEach { avatar ->
             val isActive = avatar == selected
-            val accent = Color(android.graphics.Color.parseColor(avatar.accentHex))
+            val accent = avatar.accentColor
             Surface(
                 onClick = { onSelect(avatar) },
                 shape = RoundedCornerShape(12.dp),
@@ -1249,7 +1303,7 @@ internal fun ActiveNavigationCard(
     modifier: Modifier = Modifier,
 ) {
     val colors = TravelAppTheme.colors
-    val accent = Color(android.graphics.Color.parseColor(selectedAvatar.accentHex))
+    val accent = selectedAvatar.accentColor
     val distText = DistanceFormatter.formatKm(remainingMeters / 1000.0)
     val baseEtaMin = route.etaMinutes(selectedAvatar)
     val fracRem = if (route.distanceMeters > 1.0) (remainingMeters / route.distanceMeters).coerceIn(0.0, 1.0) else 1.0
@@ -1408,9 +1462,350 @@ internal fun ActiveNavigationCard(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun MapSettingsSheet(
-    cameraMode: FeaturedCameraMode,
+internal fun MapLayersSheet(
     mapStyleMode: FeaturedMapStyleMode,
+    cameraMode: FeaturedCameraMode,
+    timeOfDay: MapTimeOfDay,
+    showParkTrees: Boolean,
+    showDrivingSigns: Boolean,
+    showCityLights: Boolean,
+    showTraffic: Boolean,
+    showShopLabels: Boolean,
+    onSelectMapStyleMode: (FeaturedMapStyleMode) -> Unit,
+    onSelectCameraMode: (FeaturedCameraMode) -> Unit,
+    onSelectTimeOfDay: (MapTimeOfDay) -> Unit,
+    onToggleParkTrees: (Boolean) -> Unit,
+    onToggleDrivingSigns: (Boolean) -> Unit,
+    onToggleCityLights: (Boolean) -> Unit,
+    onToggleTraffic: (Boolean) -> Unit,
+    onToggleShopLabels: (Boolean) -> Unit,
+    onOpenOfflineMaps: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val colors = TravelAppTheme.colors
+    val primaryColor = MaterialTheme.colorScheme.primary
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = MaterialTheme.colorScheme.surface,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 18.dp)
+                .padding(bottom = 26.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Text(
+                text = tr("Map Type & Layers", "ប្រភេទផែនទី និងស្រទាប់", "地图类型与图层"),
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf(
+                    FeaturedMapStyleMode.VECTOR to tr("Vector 3D", "វ៉ិចទ័រ 3D", "矢量 3D"),
+                    FeaturedMapStyleMode.SATELLITE_3D to tr("Sat 3D", "ផ្កាយរណប 3D", "卫星 3D"),
+                    FeaturedMapStyleMode.SATELLITE to tr("Satellite", "ផ្កាយរណប", "卫星图"),
+                ).forEach { (mode, label) ->
+                    val active = mapStyleMode == mode
+                    Surface(
+                        onClick = { onSelectMapStyleMode(mode) },
+                        shape = RoundedCornerShape(14.dp),
+                        color = if (active) primaryColor else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
+                        border = BorderStroke(1.dp, if (active) primaryColor else colors.border),
+                        modifier = Modifier.weight(1f).heightIn(min = 44.dp),
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Text(
+                                text = label,
+                                style = MaterialTheme.typography.labelLarge,
+                                color = if (active) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                }
+            }
+            Text(
+                text = tr("Perspective", "ទិដ្ឋភាព", "视角"),
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf(
+                    FeaturedCameraMode.VIEW_3D to "3D",
+                    FeaturedCameraMode.FIRST_PERSON to tr("Street", "ផ្លូវ", "街景"),
+                    FeaturedCameraMode.VIEW_2D to "2D",
+                ).forEach { (mode, label) ->
+                    val active = cameraMode == mode
+                    Surface(
+                        onClick = { onSelectCameraMode(mode) },
+                        shape = RoundedCornerShape(12.dp),
+                        color = if (active) primaryColor else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
+                        border = BorderStroke(1.dp, if (active) primaryColor else colors.border),
+                        modifier = Modifier.weight(1f).heightIn(min = 40.dp),
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Text(
+                                text = label,
+                                style = MaterialTheme.typography.labelLarge,
+                                color = if (active) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                            )
+                        }
+                    }
+                }
+            }
+            Text(
+                text = tr("Lighting", "ពន្លឺផែនទី", "光照模式"),
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf(
+                    MapTimeOfDay.DAY to tr("Day", "ថ្ងៃ", "白天"),
+                    MapTimeOfDay.NIGHT to tr("Night", "យប់", "夜间"),
+                ).forEach { (tod, label) ->
+                    val active = timeOfDay == tod
+                    Surface(
+                        onClick = { onSelectTimeOfDay(tod) },
+                        shape = RoundedCornerShape(12.dp),
+                        color = if (active) primaryColor else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
+                        border = BorderStroke(1.dp, if (active) primaryColor else colors.border),
+                        modifier = Modifier.weight(1f).heightIn(min = 40.dp),
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Text(
+                                text = label,
+                                style = MaterialTheme.typography.labelLarge,
+                                color = if (active) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                            )
+                        }
+                    }
+                }
+            }
+            SettingsToggleRow(
+                label = tr("Road Signs & Lights", "ផ្លាក និងភ្លើងសញ្ញា", "路标与信号灯"),
+                checked = showDrivingSigns,
+                onCheckedChange = onToggleDrivingSigns,
+            )
+            SettingsToggleRow(
+                label = tr("3D Park Trees", "ដើមឈើ 3D សួន", "3D 公园树木"),
+                checked = showParkTrees,
+                onCheckedChange = onToggleParkTrees,
+            )
+            SettingsToggleRow(
+                label = tr("Night City Lights", "ភ្លើងទីក្រុងពេលយប់", "夜间城市灯光"),
+                checked = showCityLights,
+                onCheckedChange = onToggleCityLights,
+            )
+            SettingsToggleRow(
+                label = if (TrafficLayerHelper.hasLiveTrafficKey) {
+                    tr("Live Traffic", "ចរាចរណ៍ផ្ទាល់", "实时路况")
+                } else {
+                    tr("Traffic (${TrafficLayerHelper.currentStatusLabel()})", "ចរាចរណ៍ (ប៉ាន់ស្មាន)", "路况（估算）")
+                },
+                checked = showTraffic,
+                onCheckedChange = onToggleTraffic,
+            )
+            SettingsToggleRow(
+                label = tr("Shop & Place Icons", "រូបតំណាងហាង និងទីតាំង", "商店与地点图标"),
+                checked = showShopLabels,
+                onCheckedChange = onToggleShopLabels,
+            )
+            Surface(
+                onClick = {
+                    onDismiss()
+                    onOpenOfflineMaps()
+                },
+                shape = RoundedCornerShape(14.dp),
+                color = colors.localBg,
+                border = BorderStroke(1.dp, primaryColor.copy(alpha = 0.35f)),
+                modifier = Modifier.fillMaxWidth().heightIn(min = 46.dp),
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Icon(Icons.Rounded.Download, contentDescription = null, tint = primaryColor, modifier = Modifier.size(20.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = tr("Offline 3D Maps", "ផែនទី 3D ក្រៅបណ្តាញ", "离线 3D 地图"),
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.SemiBold,
+                            color = primaryColor,
+                            maxLines = 1,
+                        )
+                        Text(
+                            text = tr("Manage built-in & downloadable cities", "គ្រប់គ្រងទីក្រុង និងការទាញយក", "管理内置与可下载城市"),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun OfflineMapsSheet(
+    catalog: List<MapPackCatalogEntry>,
+    states: Map<String, PackInstallState>,
+    activeAreaId: String,
+    onOpenCity: (String) -> Unit,
+    onDownload: (MapPackCatalogEntry) -> Unit,
+    onDelete: (String) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val colors = TravelAppTheme.colors
+    val primaryColor = MaterialTheme.colorScheme.primary
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val totalMb = catalog.sumOf { e ->
+        when (val st = states[e.id]) {
+            is PackInstallState.BuiltIn -> e.sizeMb
+            is PackInstallState.Installed -> st.sizeBytes / (1024.0 * 1024.0)
+            else -> 0.0
+        }
+    }
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = MaterialTheme.colorScheme.surface,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 18.dp)
+                .padding(bottom = 26.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = tr("Offline 3D Maps", "ផែនទី 3D ក្រៅបណ្តាញ", "离线 3D 地图"),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                Text(
+                    text = String.format(java.util.Locale.US, "%.1f MB", totalMb),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Text(
+                text = tr(
+                    "All 25 provinces base map & mountains are already offline.",
+                    "ផែនទីមូលដ្ឋាន និងភ្នំទាំង ២៥ ខេត្តរួចរាល់ក្រៅបណ្តាញ។",
+                    "全部 25 省市基础地图与山脉已离线内置。",
+                ),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            LazyColumn(
+                modifier = Modifier.fillMaxWidth().heightIn(max = 360.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                items(items = catalog, key = { it.id }, contentType = { "pack_row" }) { entry ->
+                    val st = states[entry.id] ?: if (entry.builtIn) PackInstallState.BuiltIn else PackInstallState.ComingSoon
+                    val isCurrent = entry.id == activeAreaId
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                        border = BorderStroke(1.dp, if (isCurrent) primaryColor else colors.border),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = tr(entry.name, entry.nameKm.ifBlank { entry.name }, entry.nameZh.ifBlank { entry.name }),
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        maxLines = 1,
+                                    )
+                                    val metaText = when (st) {
+                                        is PackInstallState.BuiltIn -> "${String.format(java.util.Locale.US, "%.1f", entry.sizeMb)} MB  ${tr("Built-in", "ភ្ជាប់មកជាមួយ", "内置")}"
+                                        is PackInstallState.Installed -> "${String.format(java.util.Locale.US, "%.1f", st.sizeBytes / 1048576.0)} MB  ${tr("Installed", "បានដំឡើង", "已安装")}"
+                                        is PackInstallState.Available -> "${String.format(java.util.Locale.US, "%.1f", entry.sizeMb)} MB"
+                                        is PackInstallState.Downloading -> "${(st.progress * 100).toInt()}%"
+                                        is PackInstallState.ComingSoon -> "~${String.format(java.util.Locale.US, "%.1f", entry.sizeMb)} MB  ${tr("Coming soon", "ឆាប់ៗនេះ", "即将推出")}"
+                                        is PackInstallState.Error -> st.message
+                                    }
+                                    Text(
+                                        text = metaText,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = if (st is PackInstallState.Error) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                                when (st) {
+                                    is PackInstallState.BuiltIn -> {
+                                        if (!isCurrent) {
+                                            OutlinedButton(onClick = { onOpenCity(entry.id); onDismiss() }, shape = RoundedCornerShape(50)) {
+                                                Text(text = tr("Open", "បើក", "打开"), maxLines = 1)
+                                            }
+                                        }
+                                    }
+                                    is PackInstallState.Installed -> {
+                                        if (!isCurrent) {
+                                            OutlinedButton(onClick = { onOpenCity(entry.id); onDismiss() }, shape = RoundedCornerShape(50)) {
+                                                Text(text = tr("Open", "បើក", "打开"), maxLines = 1)
+                                            }
+                                        }
+                                        Surface(
+                                            onClick = { onDelete(entry.id) },
+                                            shape = CircleShape,
+                                            color = MaterialTheme.colorScheme.error.copy(alpha = 0.14f),
+                                            modifier = Modifier.size(34.dp),
+                                        ) {
+                                            Box(contentAlignment = Alignment.Center) {
+                                                Icon(Icons.Rounded.DeleteOutline, contentDescription = "Delete", tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(18.dp))
+                                            }
+                                        }
+                                    }
+                                    is PackInstallState.Available, is PackInstallState.Error -> {
+                                        Button(onClick = { onDownload(entry) }, shape = RoundedCornerShape(50)) {
+                                            Text(text = tr("Get", "ទាញយក", "下载"), maxLines = 1)
+                                        }
+                                    }
+                                    else -> Unit
+                                }
+                            }
+                            if (st is PackInstallState.Downloading) {
+                                androidx.compose.material3.LinearProgressIndicator(
+                                    progress = { st.progress },
+                                    modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(4.dp)),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun MapSettingsSheet(
     selectedAvatar: TravelAvatar,
     showStreetSigns: Boolean,
     showDrivingSigns: Boolean,
@@ -1418,8 +1813,6 @@ internal fun MapSettingsSheet(
     avoidDirtRoads: Boolean,
     homePlace: SavedHomePlace?,
     graphicsQuality: MapGraphicsQuality,
-    slopedBridges3d: Boolean,
-    bridgeHeight: MapBridgeHeight,
     showParkTrees: Boolean,
     showShadows: Boolean,
     showAtmosphere: Boolean,
@@ -1428,8 +1821,6 @@ internal fun MapSettingsSheet(
     showClouds: Boolean,
     showSandAndDetails: Boolean,
     deviceProfile: DevicePerformanceProfile?,
-    onSelectCameraMode: (FeaturedCameraMode) -> Unit,
-    onSelectMapStyleMode: (FeaturedMapStyleMode) -> Unit,
     onSelectAvatar: (TravelAvatar) -> Unit,
     onToggleStreetSigns: (Boolean) -> Unit,
     onToggleDrivingSigns: (Boolean) -> Unit,
@@ -1439,8 +1830,6 @@ internal fun MapSettingsSheet(
     onSetHomeToGps: () -> Unit,
     onClearHome: () -> Unit,
     onSelectGraphicsQuality: (MapGraphicsQuality) -> Unit,
-    onToggleSlopedBridges3d: (Boolean) -> Unit,
-    onSelectBridgeHeight: (MapBridgeHeight) -> Unit,
     onToggleParkTrees: (Boolean) -> Unit,
     onToggleShadows: (Boolean) -> Unit,
     onToggleAtmosphere: (Boolean) -> Unit,
@@ -1472,69 +1861,6 @@ internal fun MapSettingsSheet(
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onSurface,
             )
-
-            Text(
-                text = tr("Map Style", "រចនាប័ទ្មផែនទី", "地图样式"),
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf(
-                    FeaturedMapStyleMode.VECTOR to tr("Vector 3D", "វ៉ិចទ័រ 3D", "矢量 3D"),
-                    FeaturedMapStyleMode.SATELLITE_3D to tr("Sat 3D", "ផ្កាយរណប 3D", "卫星 3D"),
-                    FeaturedMapStyleMode.SATELLITE to tr("Satellite", "ផ្កាយរណប", "卫星图"),
-                ).forEach { (mode, label) ->
-                    val active = mapStyleMode == mode
-                    Surface(
-                        onClick = { onSelectMapStyleMode(mode) },
-                        shape = RoundedCornerShape(12.dp),
-                        color = if (active) primaryColor else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
-                        border = BorderStroke(1.dp, if (active) primaryColor else colors.border),
-                        modifier = Modifier.weight(1f).heightIn(min = 40.dp),
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Text(
-                                text = label,
-                                style = MaterialTheme.typography.labelLarge,
-                                color = if (active) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                    }
-                }
-            }
-
-            Text(
-                text = tr("View Mode", "របៀបមើល", "视角模式"),
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf(
-                    FeaturedCameraMode.VIEW_3D to "3D",
-                    FeaturedCameraMode.FIRST_PERSON to tr("Street", "ផ្លូវ", "街景"),
-                    FeaturedCameraMode.VIEW_2D to "2D",
-                ).forEach { (mode, label) ->
-                    val active = cameraMode == mode
-                    Surface(
-                        onClick = { onSelectCameraMode(mode) },
-                        shape = RoundedCornerShape(12.dp),
-                        color = if (active) primaryColor else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
-                        border = BorderStroke(1.dp, if (active) primaryColor else colors.border),
-                        modifier = Modifier.weight(1f).heightIn(min = 40.dp),
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Text(
-                                text = label,
-                                style = MaterialTheme.typography.labelLarge,
-                                color = if (active) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
-                                maxLines = 1,
-                            )
-                        }
-                    }
-                }
-            }
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -1613,44 +1939,6 @@ internal fun MapSettingsSheet(
                 }
             }
             SettingsToggleRow(
-                label = tr("3D Raised Bridges (Beta)", "ស្ពាន 3D ខ្ពស់ (សាកល្បង)", "立体抬高桥梁（测试）"),
-                checked = slopedBridges3d,
-                onCheckedChange = onToggleSlopedBridges3d,
-            )
-            if (slopedBridges3d) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    Text(
-                        text = tr("Bridge Height", "កម្ពស់ស្ពាន", "桥高"),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(end = 4.dp),
-                    )
-                    MapBridgeHeight.entries.forEach { bh ->
-                        val active = bridgeHeight == bh
-                        Surface(
-                            onClick = { onSelectBridgeHeight(bh) },
-                            shape = RoundedCornerShape(10.dp),
-                            color = if (active) primaryColor else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f),
-                            border = BorderStroke(1.dp, if (active) primaryColor else colors.border),
-                            modifier = Modifier.weight(1f).heightIn(min = 32.dp),
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Text(
-                                    text = bh.labelEn,
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = if (active) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
-                                    maxLines = 1,
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-            SettingsToggleRow(
                 label = tr("3D Park Trees", "ដើមឈើ 3D សួន", "3D 公园树木"),
                 checked = showParkTrees,
                 onCheckedChange = onToggleParkTrees,
@@ -1717,15 +2005,20 @@ internal fun MapSettingsSheet(
             )
             AvatarSelectorRow(selected = selectedAvatar, onSelect = onSelectAvatar)
 
+            Text(
+                text = tr("Add-ons", "ផ្នែកបន្ថែម", "扩展功能"),
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            SettingsToggleRow(
+                label = tr("Road Signs & Lights", "ផ្លាក និងភ្លើងសញ្ញា", "路标与信号灯"),
+                checked = showDrivingSigns,
+                onCheckedChange = onToggleDrivingSigns,
+            )
             SettingsToggleRow(
                 label = tr("Street Name Signs", "ផ្លាកឈ្មោះផ្លូវ", "道路名称标牌"),
                 checked = showStreetSigns,
                 onCheckedChange = onToggleStreetSigns,
-            )
-            SettingsToggleRow(
-                label = tr("Real OSM Traffic & Speed Signs", "ផ្លាកចរាចរណ៍ & ល្បឿន", "交通灯与限速标志"),
-                checked = showDrivingSigns,
-                onCheckedChange = onToggleDrivingSigns,
             )
             SettingsToggleRow(
                 label = tr("Voice Navigation", "សំឡេងនាំផ្លូវ", "语音导航"),
@@ -1823,16 +2116,323 @@ private fun SettingsToggleRow(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
+internal fun RoutePlannerSheet(
+    fromLabel: String,
+    fromPoint: RoutePoint?,
+    toLabel: String,
+    toPoint: RoutePoint?,
+    activeField: Int, // 0 = From, 1 = To
+    onActiveFieldChange: (Int) -> Unit,
+    searchQuery: String,
+    onSearchQueryChange: (String) -> Unit,
+    results: List<MapSearchResult>,
+    isSearchingOnline: Boolean,
+    selectedAvatar: TravelAvatar,
+    onSelectAvatar: (TravelAvatar) -> Unit,
+    homePlace: SavedHomePlace?,
+    onUseMyLocation: () -> Unit,
+    onUseHome: (SavedHomePlace) -> Unit,
+    onPickResult: (MapSearchResult) -> Unit,
+    onSwap: () -> Unit,
+    onStartRoute: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val colors = TravelAppTheme.colors
+    val primaryColor = MaterialTheme.colorScheme.primary
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = MaterialTheme.colorScheme.surface,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp)
+                .padding(bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Text(
+                text = tr("Plan Route (A to B)", "រៀបចំផ្លូវ (ចាប់ផ្តើម ទៅ ដល់)", "规划路线（起点到终点）"),
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    // FROM field
+                    Surface(
+                        onClick = { onActiveFieldChange(0) },
+                        shape = RoundedCornerShape(14.dp),
+                        color = if (activeField == 0) colors.localBg else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                        border = BorderStroke(if (activeField == 0) 1.5.dp else 1.dp, if (activeField == 0) primaryColor else colors.border),
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 46.dp),
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(11.dp)
+                                    .background(primaryColor, CircleShape),
+                            )
+                            Text(
+                                text = fromLabel.ifBlank { tr("Choose starting point", "ជ្រើសរើសទីតាំងចាប់ផ្តើម", "选择起点") },
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = if (fromPoint != null) FontWeight.Medium else FontWeight.Normal,
+                                color = if (fromLabel.isNotBlank()) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+                    }
+
+                    // TO field
+                    Surface(
+                        onClick = { onActiveFieldChange(1) },
+                        shape = RoundedCornerShape(14.dp),
+                        color = if (activeField == 1) colors.localBg else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                        border = BorderStroke(if (activeField == 1) 1.5.dp else 1.dp, if (activeField == 1) primaryColor else colors.border),
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 46.dp),
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Place,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.secondary,
+                                modifier = Modifier.size(16.dp),
+                            )
+                            Text(
+                                text = toLabel.ifBlank { tr("Where to?", "ទៅណា?", "去哪里？") },
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = if (toPoint != null) FontWeight.Medium else FontWeight.Normal,
+                                color = if (toLabel.isNotBlank()) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+                    }
+                }
+
+                Surface(
+                    onClick = onSwap,
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.surfaceVariant,
+                    border = BorderStroke(1.dp, colors.border),
+                    modifier = Modifier.size(42.dp),
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = Icons.Rounded.SwapVert,
+                            contentDescription = tr("Swap start and destination", "ប្តូរទីតាំង", "交换起终点"),
+                            tint = MaterialTheme.colorScheme.onSurface,
+                        )
+                    }
+                }
+            }
+
+            // Active search box for whichever field (From or To) is selected
+            OutlinedTextField(
+                value = searchQuery,
+                onValueChange = onSearchQueryChange,
+                placeholder = {
+                    Text(
+                        text = if (activeField == 0) {
+                            tr("Search start place, shop, or province", "ស្វែងរកទីតាំងចាប់ផ្តើម", "搜索起点、商店或省份")
+                        } else {
+                            tr("Search destination, shop, or province", "ស្វែងរកគោលដៅ", "搜索目的地、商店或省份")
+                        },
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                },
+                leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
+                trailingIcon = {
+                    if (searchQuery.isNotEmpty()) {
+                        Icon(
+                            imageVector = Icons.Rounded.Close,
+                            contentDescription = null,
+                            modifier = Modifier.clickable { onSearchQueryChange("") }.padding(4.dp),
+                        )
+                    }
+                },
+                singleLine = true,
+                shape = RoundedCornerShape(24.dp),
+                modifier = Modifier.fillMaxWidth(),
+            )
+
+            // Quick chips: My Location & Saved Home
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Surface(
+                    onClick = onUseMyLocation,
+                    shape = RoundedCornerShape(50),
+                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
+                    border = BorderStroke(1.dp, colors.border),
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    ) {
+                        Icon(Icons.Rounded.MyLocation, contentDescription = null, tint = primaryColor, modifier = Modifier.size(14.dp))
+                        Text(tr("My Location", "ទីតាំងខ្ញុំ", "我的位置"), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurface)
+                    }
+                }
+                homePlace?.let { h ->
+                    Surface(
+                        onClick = { onUseHome(h) },
+                        shape = RoundedCornerShape(50),
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
+                        border = BorderStroke(1.dp, colors.border),
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                        ) {
+                            Icon(Icons.Rounded.Home, contentDescription = null, tint = MaterialTheme.colorScheme.secondary, modifier = Modifier.size(14.dp))
+                            Text(h.label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurface, maxLines = 1)
+                        }
+                    }
+                }
+            }
+
+            // Vehicle mode pills
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                TravelAvatar.entries.forEach { av ->
+                    val selected = selectedAvatar == av
+                    Surface(
+                        onClick = { onSelectAvatar(av) },
+                        shape = RoundedCornerShape(12.dp),
+                        color = if (selected) primaryColor else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                        border = BorderStroke(1.dp, if (selected) primaryColor else colors.border),
+                        modifier = Modifier.weight(1f).heightIn(min = 38.dp),
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 6.dp),
+                            horizontalArrangement = Arrangement.Center,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(
+                                imageVector = av.icon,
+                                contentDescription = null,
+                                tint = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.size(16.dp),
+                            )
+                        }
+                    }
+                }
+            }
+
+            // Search results list (offline POIs + 25 provinces + live online results)
+            LazyColumn(
+                modifier = Modifier.fillMaxWidth().heightIn(max = 240.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                if (isSearchingOnline) {
+                    item(key = "rp_online_loading", contentType = "online_loading") {
+                        Text(
+                            text = tr("Searching online...", "កំពុងស្វែងរកតាមអនឡាញ...", "正在在线搜索..."),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                        )
+                    }
+                }
+                items(items = results, key = { "rp_${it.id}" }, contentType = { it.kind }) { item ->
+                    Surface(
+                        onClick = { onPickResult(item) },
+                        shape = RoundedCornerShape(12.dp),
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                        border = BorderStroke(1.dp, colors.border),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            Icon(
+                                imageVector = when (item.kind) {
+                                    "home" -> Icons.Rounded.Home
+                                    "province" -> Icons.Rounded.Map
+                                    "online" -> Icons.Rounded.Public
+                                    "poi" -> Icons.Rounded.Storefront
+                                    else -> Icons.Rounded.LocationOn
+                                },
+                                contentDescription = null,
+                                tint = primaryColor,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(item.title, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.onSurface)
+                                Text(item.subtitle, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            if (item.distanceLabel.isNotBlank()) {
+                                Text(item.distanceLabel, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        }
+                    }
+                }
+            }
+
+            Button(
+                onClick = onStartRoute,
+                enabled = toPoint != null,
+                shape = RoundedCornerShape(50),
+                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+            ) {
+                Icon(Icons.Rounded.Directions, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    text = tr("Go Now", "ចាប់ផ្តើមដំណើរ", "立即出发"),
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                )
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
 internal fun FeaturedSearchSheet(
     query: String,
     onQueryChange: (String) -> Unit,
     results: List<MapSearchResult>,
+    recentSearches: List<String>,
+    selectedCategory: MapPoiCategory?,
+    onSelectCategory: (MapPoiCategory) -> Unit,
+    onSelectRecent: (String) -> Unit,
+    onClearRecent: () -> Unit,
+    onSelectProvince: (CambodiaProvinceEntry) -> Unit,
     routeOriginOverride: RouteOriginOverride?,
     homePlace: SavedHomePlace?,
     onSetOriginOverride: (RouteOriginOverride?) -> Unit,
     onSearchExternalMaps: (String) -> Unit,
     onSelect: (MapSearchResult) -> Unit,
     onDismiss: () -> Unit,
+    isSearchingOnline: Boolean = false,
 ) {
     val colors = TravelAppTheme.colors
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -1906,7 +2506,7 @@ internal fun FeaturedSearchSheet(
                 onValueChange = onQueryChange,
                 placeholder = {
                     Text(
-                        text = tr("Search place, street, Home, or lat, lng", "ស្វែងរកទីតាំង ផ្លូវ ផ្ទះ ឬកូអរដោនេ", "搜索地点、街道、家或坐标"),
+                        text = tr("Search place, province, street, or lat, lng", "ស្វែងរកទីតាំង ខេត្ត ផ្លូវ ឬកូអរដោនេ", "搜索地点、省份、街道或坐标"),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -1927,19 +2527,122 @@ internal fun FeaturedSearchSheet(
                     }
                 },
                 singleLine = true,
-                shape = RoundedCornerShape(14.dp),
+                shape = RoundedCornerShape(24.dp),
                 modifier = Modifier.fillMaxWidth(),
             )
+            // Quick category pills inside search sheet
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(items = MapPoiCategory.entries, key = { it.key }, contentType = { "cat_pill" }) { cat ->
+                    val active = selectedCategory == cat
+                    Surface(
+                        onClick = { onSelectCategory(cat) },
+                        shape = RoundedCornerShape(50),
+                        color = if (active) cat.composeColor else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f),
+                        modifier = Modifier.heightIn(min = 34.dp),
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                        ) {
+                            Icon(
+                                imageVector = poiCategoryIcon(cat),
+                                contentDescription = null,
+                                tint = if (active) Color.White else cat.composeColor,
+                                modifier = Modifier.size(15.dp),
+                            )
+                            Text(
+                                text = tr(cat.labelEn, cat.labelKm, cat.labelZh),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (active) Color.White else MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                            )
+                        }
+                    }
+                }
+            }
             LazyColumn(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(max = 320.dp),
+                    .heightIn(max = 360.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
+                if (query.isBlank() && selectedCategory == null && recentSearches.isNotEmpty()) {
+                    item(key = "recent_hdr", contentType = "hdr") {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(top = 2.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = tr("Recent", "ថ្មីៗ", "最近搜索"),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            Text(
+                                text = tr("Clear", "សម្អាត", "清除"),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.clickable(onClick = onClearRecent).padding(horizontal = 4.dp, vertical = 2.dp),
+                            )
+                        }
+                    }
+                    items(items = recentSearches.take(4), key = { "rec_$it" }, contentType = { "recent" }) { rec ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(10.dp))
+                                .clickable { onSelectRecent(rec) }
+                                .padding(horizontal = 8.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            Icon(Icons.Rounded.History, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
+                            Text(
+                                text = rec,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                }
+                if (query.isBlank() && selectedCategory == null) {
+                    item(key = "prov_hdr", contentType = "hdr") {
+                        Text(
+                            text = tr("All 25 Provinces", "ខេត្ត និងរាជធានីទាំង ២៥", "全部 25 个省市"),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(top = 4.dp),
+                        )
+                    }
+                    item(key = "prov_row", contentType = "prov_row") {
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            items(items = CambodiaProvincesRegistry.all, key = { it.id }, contentType = { "prov_chip" }) { prov ->
+                                val has3d = prov.builtIn3dAreaId != null
+                                Surface(
+                                    onClick = { onSelectProvince(prov) },
+                                    shape = RoundedCornerShape(50),
+                                    color = if (has3d) colors.localBg else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                                    border = BorderStroke(1.dp, if (has3d) MaterialTheme.colorScheme.primary.copy(alpha = 0.45f) else colors.border),
+                                ) {
+                                    Text(
+                                        text = if (has3d) "${tr(prov.nameEn, prov.nameKm, prov.nameZh)} 3D" else tr(prov.nameEn, prov.nameKm, prov.nameZh),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = if (has3d) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                        maxLines = 1,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
                 if (results.isEmpty()) {
                     item(key = "empty", contentType = "empty") {
                         Text(
-                            text = tr("No matches yet (pan closer to load buildings)", "រកមិនឃើញ (ពង្រីកជិតតំបន់ដើម្បីផ្ទុកអគារ)", "暂无匹配（缩放至区域以加载建筑）"),
+                            text = tr("No matches yet (try a category or province name)", "រកមិនឃើញ (សាកប្រភេទ ឬឈ្មោះខេត្ត)", "暂无匹配（尝试分类或省名）"),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(12.dp),
@@ -1964,8 +2667,11 @@ internal fun FeaturedSearchSheet(
                                         "home" -> Icons.Rounded.Home
                                         "building" -> Icons.Rounded.Apartment
                                         "spot" -> Icons.Rounded.LocationCity
+                                        "province" -> Icons.Rounded.Map
                                         "street" -> Icons.Rounded.Route
                                         "pin" -> Icons.Rounded.Place
+                                        "poi" -> Icons.Rounded.Storefront
+                                        "online" -> Icons.Rounded.Public
                                         else -> Icons.Rounded.LocationOn
                                     },
                                     contentDescription = null,
@@ -1982,13 +2688,43 @@ internal fun FeaturedSearchSheet(
                                         overflow = TextOverflow.Ellipsis,
                                     )
                                     Text(
-                                        text = item.subtitle,
+                                        text = if (!item.hours.isNullOrBlank()) "${item.subtitle}  ${item.hours}" else item.subtitle,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                                if (item.distanceLabel.isNotBlank()) {
+                                    Text(
+                                        text = item.distanceLabel,
                                         style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         maxLines = 1,
                                     )
                                 }
                             }
+                        }
+                    }
+                }
+                if (isSearchingOnline) {
+                    item(key = "online_loading", contentType = "online_loading") {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Public,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(16.dp),
+                            )
+                            Text(
+                                text = tr("Searching online places...", "កំពុងស្វែងរកតាមអនឡាញ...", "正在在线搜索地点..."),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
                         }
                     }
                 }
@@ -2021,6 +2757,320 @@ internal fun FeaturedSearchSheet(
                 }
             }
             Spacer(Modifier.height(4.dp))
+        }
+    }
+}
+
+internal fun poiCategoryIcon(cat: MapPoiCategory): androidx.compose.ui.graphics.vector.ImageVector = when (cat) {
+    MapPoiCategory.FOOD -> Icons.Rounded.Restaurant
+    MapPoiCategory.CAFE -> Icons.Rounded.LocalCafe
+    MapPoiCategory.HOTEL -> Icons.Rounded.Hotel
+    MapPoiCategory.GAS -> Icons.Rounded.LocalGasStation
+    MapPoiCategory.ATM -> Icons.Rounded.AttachMoney
+    MapPoiCategory.PHARMACY -> Icons.Rounded.LocalPharmacy
+    MapPoiCategory.HOSPITAL -> Icons.Rounded.LocalHospital
+    MapPoiCategory.MARKET -> Icons.Rounded.ShoppingBag
+    MapPoiCategory.TEMPLE -> Icons.Rounded.TempleBuddhist
+    MapPoiCategory.ATTRACTION -> Icons.Rounded.Tour
+    MapPoiCategory.TRANSIT -> Icons.Rounded.DirectionsBus
+    MapPoiCategory.POLICE -> Icons.Rounded.LocalPolice
+}
+
+/**
+ * GTA 6 / Google Maps-inspired color-coded teardrop glyph pin with optional dark pill label.
+ * Keeps map scannable by rendering crisp vector glyphs first and showing short pill names
+ * only for major landmarks or zoomed-in street views.
+ */
+@Composable
+internal fun GtaMapShopPin(
+    poi: MapPoiEntry,
+    shortName: String,
+    showLabel: Boolean,
+    isDark: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val cat = poi.category
+    val catColor = cat?.composeColor ?: MaterialTheme.colorScheme.primary
+    val pillBg = if (isDark) Color(0xE00B1220) else Color(0xE8132030)
+    val pillBorder = Color.White.copy(alpha = if (isDark) 0.24f else 0.30f)
+
+    Column(
+        modifier = modifier.clickable(onClick = onClick),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        // Teardrop glyph badge: crisp white-ringed colored circle + pointer tip
+        Box(
+            modifier = Modifier
+                .size(29.dp)
+                .shadow(4.dp, CircleShape)
+                .background(Color.White, CircleShape)
+                .padding(2.dp)
+                .background(catColor, CircleShape),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = if (cat != null) poiCategoryIcon(cat) else Icons.Rounded.Storefront,
+                contentDescription = shortName,
+                tint = Color.White,
+                modifier = Modifier.size(16.dp),
+            )
+        }
+        Spacer(
+            modifier = Modifier
+                .size(width = 10.dp, height = 5.dp)
+                .drawWithCache {
+                    val outer = androidx.compose.ui.graphics.Path().apply {
+                        moveTo(0f, 0f)
+                        lineTo(size.width, 0f)
+                        lineTo(size.width / 2f, size.height)
+                        close()
+                    }
+                    val inner = androidx.compose.ui.graphics.Path().apply {
+                        moveTo(1.5f, 0f)
+                        lineTo(size.width - 1.5f, 0f)
+                        lineTo(size.width / 2f, size.height - 1.6f)
+                        close()
+                    }
+                    onDrawBehind {
+                        drawPath(outer, color = Color.White)
+                        drawPath(inner, color = catColor)
+                    }
+                },
+        )
+        if (showLabel && shortName.isNotBlank()) {
+            Surface(
+                shape = RoundedCornerShape(50),
+                color = pillBg,
+                border = BorderStroke(0.8.dp, pillBorder),
+                shadowElevation = 3.dp,
+                modifier = Modifier.padding(top = 1.dp),
+            ) {
+                Text(
+                    text = shortName,
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontWeight = FontWeight.SemiBold,
+                    ),
+                    color = Color.White,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+internal fun PoiDetailBottomCard(
+    poi: MapPoiEntry,
+    distanceLabel: String,
+    isInsideCity: Boolean,
+    onNavigateHere: () -> Unit,
+    onCall: (String) -> Unit,
+    onSetAsStart: () -> Unit,
+    onOpenExternalMaps: () -> Unit,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = TravelAppTheme.colors
+    val cat = poi.category
+    val accent = cat?.composeColor ?: MaterialTheme.colorScheme.primary
+    val satUrl = FeaturedRoadRouter.satelliteTileUrl(poi.lat, poi.lng, zoom = 18)
+
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(22.dp),
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, colors.border),
+        shadowElevation = 8.dp,
+    ) {
+        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Box(
+                    modifier = Modifier.size(56.dp).clip(RoundedCornerShape(12.dp)).background(accent.copy(alpha = 0.14f)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    AsyncImage(
+                        model = satUrl,
+                        contentDescription = poi.n,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        text = poi.n,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    if (!poi.nk.isNullOrBlank()) {
+                        Text(
+                            text = poi.nk,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        cat?.let {
+                            Surface(shape = RoundedCornerShape(50), color = accent.copy(alpha = 0.14f)) {
+                                Text(
+                                    text = tr(it.labelEn, it.labelKm, it.labelZh),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = accent,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                                    maxLines = 1,
+                                )
+                            }
+                        }
+                        if (distanceLabel.isNotBlank()) {
+                            Text(text = distanceLabel, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                        }
+                    }
+                }
+                Surface(onClick = onDismiss, shape = CircleShape, color = MaterialTheme.colorScheme.surfaceVariant, modifier = Modifier.size(30.dp)) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(Icons.Rounded.Close, contentDescription = "Close", tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(16.dp))
+                    }
+                }
+            }
+            if (!poi.oh.isNullOrBlank()) {
+                Text(
+                    text = "${tr("Hours", "ម៉ោងបើក", "营业时间")}: ${poi.oh}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(
+                    onClick = if (isInsideCity) onNavigateHere else onOpenExternalMaps,
+                    shape = RoundedCornerShape(50),
+                    modifier = Modifier.weight(1.25f).heightIn(min = 42.dp),
+                ) {
+                    Icon(Icons.Rounded.Navigation, contentDescription = null, modifier = Modifier.size(17.dp))
+                    Text(
+                        text = tr("Directions", "នាំផ្លូវ", "路线"),
+                        modifier = Modifier.padding(start = 6.dp),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                if (!poi.ph.isNullOrBlank()) {
+                    OutlinedButton(
+                        onClick = { onCall(poi.ph) },
+                        shape = RoundedCornerShape(50),
+                        modifier = Modifier.heightIn(min = 42.dp),
+                    ) {
+                        Icon(Icons.Rounded.Call, contentDescription = tr("Call", "តេទូរស័ព្ទ", "致电"), modifier = Modifier.size(17.dp))
+                    }
+                }
+                OutlinedButton(
+                    onClick = onSetAsStart,
+                    shape = RoundedCornerShape(50),
+                    modifier = Modifier.weight(0.95f).heightIn(min = 42.dp),
+                ) {
+                    Text(text = tr("Start", "ចំណុចចេញ", "设起点"), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                OutlinedButton(
+                    onClick = onOpenExternalMaps,
+                    shape = RoundedCornerShape(50),
+                    modifier = Modifier.heightIn(min = 42.dp),
+                ) {
+                    Icon(Icons.Rounded.Directions, contentDescription = "Google Maps", modifier = Modifier.size(17.dp))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun ProvinceDetailBottomCard(
+    province: CambodiaProvinceEntry,
+    distanceLabel: String,
+    isActive3d: Boolean,
+    onOpen3d: (String) -> Unit,
+    onOpenExternalMaps: () -> Unit,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = TravelAppTheme.colors
+    val has3d = province.builtIn3dAreaId != null
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(22.dp),
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, colors.border),
+        shadowElevation = 8.dp,
+    ) {
+        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Box(
+                    modifier = Modifier.size(48.dp).clip(RoundedCornerShape(14.dp)).background(colors.localBg),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(Icons.Rounded.Map, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(24.dp))
+                }
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        text = tr(province.nameEn, province.nameKm, province.nameZh),
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        text = "${province.regionEn}  $distanceLabel",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                    )
+                }
+                Surface(shape = RoundedCornerShape(50), color = if (has3d) colors.localBg else MaterialTheme.colorScheme.surfaceVariant) {
+                    Text(
+                        text = if (has3d) tr("3D Ready", "មាន 3D", "支持 3D") else tr("Base Map", "ផែនទីមូលដ្ឋាន", "基础地图"),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (has3d) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
+                        maxLines = 1,
+                    )
+                }
+                Surface(onClick = onDismiss, shape = CircleShape, color = MaterialTheme.colorScheme.surfaceVariant, modifier = Modifier.size(30.dp)) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(Icons.Rounded.Close, contentDescription = "Close", tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(16.dp))
+                    }
+                }
+            }
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (province.builtIn3dAreaId != null && !isActive3d) {
+                    Button(
+                        onClick = { onOpen3d(province.builtIn3dAreaId) },
+                        shape = RoundedCornerShape(50),
+                        modifier = Modifier.weight(1.1f).heightIn(min = 42.dp),
+                    ) {
+                        Text(text = tr("Open 3D City", "បើក 3D", "打开 3D"), maxLines = 1)
+                    }
+                }
+                OutlinedButton(
+                    onClick = onOpenExternalMaps,
+                    shape = RoundedCornerShape(50),
+                    modifier = Modifier.weight(1f).heightIn(min = 42.dp),
+                ) {
+                    Icon(Icons.Rounded.Directions, contentDescription = null, modifier = Modifier.size(17.dp))
+                    Text(
+                        text = tr("Google Maps", "Google Maps", "Google Maps"),
+                        modifier = Modifier.padding(start = 6.dp),
+                        maxLines = 1,
+                    )
+                }
+            }
         }
     }
 }

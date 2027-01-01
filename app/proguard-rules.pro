@@ -1,14 +1,10 @@
 # Tov Na — R8 / ProGuard keep rules for release builds
 
-# Native C++ JNI bridge & terrain custom layers (called directly by C++ libtovna_bridges.so)
+# Native C++ JNI bridge custom layer (called directly by C++ libtovna_bridges.so)
 -keepclasseswithmembernames class com.example.travelapp.feature.featuredmap.SlopedBridgeCustomLayer {
     native <methods>;
 }
--keepclasseswithmembernames class com.example.travelapp.feature.featuredmap.TerrainMeshCustomLayer {
-    native <methods>;
-}
 -keep class com.example.travelapp.feature.featuredmap.SlopedBridgeCustomLayer { *; }
--keep class com.example.travelapp.feature.featuredmap.TerrainMeshCustomLayer { *; }
 
 # MapLibre OpenGL native bindings & CustomLayer host
 -keep class org.maplibre.android.** { *; }

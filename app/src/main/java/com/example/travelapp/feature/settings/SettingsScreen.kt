@@ -42,9 +42,11 @@ import androidx.compose.material.icons.rounded.Payments
 import androidx.compose.material.icons.rounded.PersonOutline
 import androidx.compose.material.icons.rounded.PrivacyTip
 import androidx.compose.material.icons.rounded.Remove
+import androidx.compose.material.icons.rounded.Directions
 import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Straighten
+import androidx.compose.material.icons.rounded.Traffic
 import androidx.compose.material.icons.rounded.Translate
 import androidx.compose.material.icons.rounded.ZoomIn
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -294,7 +296,26 @@ fun SettingsScreen(
                 }
             }
 
-            // Section 2: Storage & Data
+            // Section 2: Map Add-ons
+            item(key = "map_addons", contentType = "group") {
+                SettingsGroup(title = tr("MAP ADD-ONS", "ផ្នែកបន្ថែមផែនទី", "地图扩展")) {
+                    SettingsToggleRow(
+                        icon = Icons.Rounded.Traffic,
+                        title = tr("Road signs & lights", "ផ្លាក និងភ្លើងសញ្ញា", "路标与信号灯"),
+                        checked = state.showDrivingSigns,
+                        onCheckedChange = viewModel::onShowDrivingSignsChange,
+                    )
+                    SettingsDivider()
+                    SettingsToggleRow(
+                        icon = Icons.Rounded.Directions,
+                        title = tr("Street name signs", "ផ្លាកឈ្មោះផ្លូវ", "道路名称标牌"),
+                        checked = state.showStreetSigns,
+                        onCheckedChange = viewModel::onShowStreetSignsChange,
+                    )
+                }
+            }
+
+            // Section 3: Storage & Data
             item(key = "storage_data", contentType = "group") {
                 SettingsGroup(title = tr("STORAGE & DATA", "ទិន្នន័យ និងការផ្ទុក", "存储与数据")) {
                     SettingsValueRow(

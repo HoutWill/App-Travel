@@ -1,0 +1,82 @@
+{
+  "version": 2,
+  "packs": [
+    {
+      "id": "phnom_penh",
+      "name": "Phnom Penh",
+      "nameKm": "ភ្នំពេញ",
+      "nameZh": "金边",
+      "sizeMb": 19.8,
+      "version": 1,
+      "sha256": "",
+      "downloadUrl": "",
+      "builtIn": true
+    },
+    {
+      "id": "siem_reap",
+      "name": "Siem Reap",
+      "nameKm": "សៀមរាប",
+      "nameZh": "暹粒",
+      "sizeMb": 4.4,
+      "version": 1,
+      "sha256": "",
+      "downloadUrl": "",
+      "builtIn": true
+    },
+    {
+      "id": "sihanoukville",
+      "name": "Sihanoukville",
+      "nameKm": "ព្រះសីហនុ",
+      "nameZh": "西哈努克",
+      "sizeMb": 0.38,
+      "version": 2,
+      "sha256": "cca5159c3a9cb1e922d94f6dd770b062e5d16e4456e0eb4ae4b71f5e1ec6bfdc",
+      "downloadUrl": "https://github.com/HoutWill/App-Travel/releases/latest/download/sihanoukville.zip",
+      "builtIn": true
+    },
+    {
+      "id": "battambang",
+      "name": "Battambang",
+      "nameKm": "បាត់ដំបង",
+      "nameZh": "马德望",
+      "sizeMb": 0.42,
+      "version": 2,
+      "sha256": "71290b8e1698ffc52956ffabff07b071ca92e07e21efac70796043ce72ffaede",
+      "downloadUrl": "https://github.com/HoutWill/App-Travel/releases/latest/download/battambang.zip",
+      "builtIn": true
+    },
+    {
+      "id": "kampot",
+      "name": "Kampot",
+      "nameKm": "កំពត",
+      "nameZh": "贡布",
+      "sizeMb": 0.26,
+      "version": 2,
+      "sha256": "d3f82e21d2180c44e82cf7175090ccf23bed480ccddff181ccf75bd172408b4b",
+      "downloadUrl": "https://github.com/HoutWill/App-Travel/releases/latest/download/kampot.zip",
+      "builtIn": true
+    },
+    {
+      "id": "kep",
+      "name": "Kep",
+      "nameKm": "កែប",
+      "nameZh": "白马",
+      "sizeMb": 0.08,
+      "version": 2,
+      "sha256": "b0f50313b2bbca8c54fb4d686057211e0769b1943753d27b55387054540a10b4",
+      "downloadUrl": "https://github.com/HoutWill/App-Travel/releases/latest/download/kep.zip",
+      "builtIn": true
+    },
+    {
+      "id": "kampong_speu",
+      "name": "Kampong Speu",
+      "nameKm": "កំពង់ស្ពឺ",
+      "nameZh": "磅士卑",
+      "sizeMb": 0.26,
+      "version": 2,
+      "sha256": "8184e99042495a3f1c6efdcd0826c5fa5bff8c2f998aeb9c322fd1ffda1e89ae",
+      "downloadUrl": "https://github.com/HoutWill/App-Travel/releases/latest/download/kampong_speu.zip",
+      "builtIn": true
+    }
+  ]
+}

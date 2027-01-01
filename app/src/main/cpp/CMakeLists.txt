@@ -8,7 +8,6 @@ find_package(MapLibreAndroid REQUIRED CONFIG)
 
 add_library(tovna_bridges SHARED
     sloped_bridge_layer.cpp
-    terrain_mesh_layer.cpp
 )
 
 target_link_libraries(tovna_bridges
