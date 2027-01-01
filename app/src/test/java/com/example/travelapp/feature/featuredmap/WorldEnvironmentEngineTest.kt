@@ -7,20 +7,10 @@ import org.junit.Test
 class WorldEnvironmentEngineTest {
 
     @Test
-    fun resolveLighting_autoCoversDaySunsetNight() {
-        assertEquals(EffectiveLighting.DAY, WorldEnvironmentEngine.resolveLighting(MapTimeOfDay.AUTO, 12.0f))
-        assertEquals(EffectiveLighting.SUNSET, WorldEnvironmentEngine.resolveLighting(MapTimeOfDay.AUTO, 17.5f))
-        assertEquals(EffectiveLighting.SUNSET, WorldEnvironmentEngine.resolveLighting(MapTimeOfDay.AUTO, 5.8f))
-        assertEquals(EffectiveLighting.NIGHT, WorldEnvironmentEngine.resolveLighting(MapTimeOfDay.AUTO, 22.0f))
-        assertEquals(EffectiveLighting.NIGHT, WorldEnvironmentEngine.resolveLighting(MapTimeOfDay.NIGHT, 12.0f))
-        assertEquals(EffectiveLighting.DAY, WorldEnvironmentEngine.resolveLighting(MapTimeOfDay.DAY, 23.0f))
-    }
-
-    @Test
-    fun resolveWeather_autoFallsBackToClearWhenOffline() {
-        assertEquals(EffectiveWeather.CLEAR, WorldEnvironmentEngine.resolveWeather(MapWeatherMode.AUTO, null))
-        assertEquals(EffectiveWeather.RAIN, WorldEnvironmentEngine.resolveWeather(MapWeatherMode.AUTO, EffectiveWeather.RAIN))
-        assertEquals(EffectiveWeather.CLOUDY, WorldEnvironmentEngine.resolveWeather(MapWeatherMode.CLOUDY, EffectiveWeather.RAIN))
+    fun resolveLighting_supportsDayAndNightOnly() {
+        assertEquals(EffectiveLighting.DAY, WorldEnvironmentEngine.resolveLighting(MapTimeOfDay.DAY))
+        assertEquals(EffectiveLighting.NIGHT, WorldEnvironmentEngine.resolveLighting(MapTimeOfDay.NIGHT))
+        assertEquals(2, MapTimeOfDay.entries.size)
     }
 
     @Test
@@ -35,7 +25,7 @@ class WorldEnvironmentEngineTest {
         assertEquals(1, env.streetLamps.size)
         assertEquals(1, env.trafficSignals.size)
 
-        val sigJson = WorldEnvironmentEngine.buildCurbTrafficSignalsGeoJson(env.trafficSignals, phase = 1)
-        assertTrue(sigJson.contains("#FF3B30") || sigJson.contains("#FBBF24") || sigJson.contains("#22C55E"))
+        val sigJson = WorldEnvironmentEngine.buildCurbTrafficSignalsGeoJson(env.trafficSignals)
+        assertTrue(sigJson.contains("#DC2626") && sigJson.contains("#F59E0B") && sigJson.contains("#16A34A"))
     }
 }

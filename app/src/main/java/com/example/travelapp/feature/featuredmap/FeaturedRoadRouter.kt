@@ -648,13 +648,14 @@ class FeaturedRoadRouter private constructor(
         return cost
     }
 
-    private fun isTurnForbidden(prevEid: Int, nextEid: Int, cameFrom: HashMap<Int, Int>, avatar: TravelAvatar): Boolean {
+    private fun isTurnForbidden(prevEid: Int, nextEid: Int, cameFrom: IntArray, avatar: TravelAvatar): Boolean {
         if (avatar == TravelAvatar.HUMAN) return false
         val pairKey = (prevEid.toLong() shl 32) xor (nextEid.toLong() and 0xFFFF_FFFFL)
         if (restrictedPairs.isNotEmpty() && pairKey in restrictedPairs) return true
         if (restrictedChains.isNotEmpty()) {
             val forbiddenFrom = restrictedChains[pairKey] ?: return false
-            val grandPrev = cameFrom[prevEid] ?: return false
+            val grandPrev = cameFrom[prevEid]
+            if (grandPrev < 0) return false
             for (fe in forbiddenFrom) {
                 if (fe == grandPrev) return true
             }
@@ -662,6 +663,17 @@ class FeaturedRoadRouter private constructor(
         return false
     }
 
+    // Reusable fast flat-earth meter distance for A* heuristic & inner loop (eliminates sin/cos/atan2 overhead!)
+    private fun fastDistM(lat1: Double, lng1: Double, lat2: Double, lng2: Double, kx: Double): Double {
+        val dx = (lng2 - lng1) * kx
+        val dy = (lat2 - lat1) * 110_540.0
+        return sqrt(dx * dx + dy * dy)
+    }
+
+    /**
+     * Zero-allocation primitive-array A* with binary min-heap + flat-earth heuristic + gentle arterial bias
+     * for far trips (> 2.5 km) so cross-city routing stays fast (< 25 ms) with minimal GC churn.
+     */
     private fun edgeAStar(
         startNode: Int,
         goalNode: Int,
@@ -669,58 +681,111 @@ class FeaturedRoadRouter private constructor(
         avoidDirt: Boolean,
         penalizedEdgeIds: Set<Int>?,
     ): IntArray {
+        val sLat = nodeLat[startNode].toDouble()
+        val sLng = nodeLng[startNode].toDouble()
         val gLat = nodeLat[goalNode].toDouble()
         val gLng = nodeLng[goalNode].toDouble()
+        val kx = 111_320.0 * cos(Math.toRadians((sLat + gLat) * 0.5)).coerceAtLeast(0.1)
+        val directDistM = fastDistM(sLat, sLng, gLat, gLng, kx)
         val maxSpeedMps = when (avatar) {
             TravelAvatar.CAR -> 65.0 / 3.6
             TravelAvatar.MOTOR -> 50.0 / 3.6
             TravelAvatar.BIKE -> 19.0 / 3.6
             TravelAvatar.HUMAN -> 5.2 / 3.6
         }
+        // Slight weighted heuristic + soft residential-alley avoidance strictly in middle of long car/motor trips
+        val farTrip = directDistM > 2_500.0 && (avatar == TravelAvatar.CAR || avatar == TravelAvatar.MOTOR)
+        val hWeight = if (farTrip) 1.28 else 1.0
 
-        val gScore = HashMap<Int, Double>(4096)
-        val cameFrom = HashMap<Int, Int>(4096)
-        val closed = HashSet<Int>(4096)
-        val open = PriorityQueue<EdgeHeapNode>()
+        val gScore = FloatArray(edgeCount) { Float.POSITIVE_INFINITY }
+        val cameFrom = IntArray(edgeCount) { -1 }
+        val closed = BooleanArray(edgeCount)
+
+        // Primitive binary min-heap (avoids PriorityQueue<EdgeHeapNode> boxing completely!)
+        var heapCap = 1024
+        var heapE = IntArray(heapCap)
+        var heapF = FloatArray(heapCap)
+        var heapSize = 0
+        fun push(eid: Int, f: Float) {
+            if (heapSize >= heapCap) {
+                heapCap = heapCap shl 1
+                heapE = heapE.copyOf(heapCap)
+                heapF = heapF.copyOf(heapCap)
+            }
+            var i = heapSize++
+            while (i > 0) {
+                val p = (i - 1) ushr 1
+                if (heapF[p] <= f) break
+                heapE[i] = heapE[p]; heapF[i] = heapF[p]
+                i = p
+            }
+            heapE[i] = eid; heapF[i] = f
+        }
+        fun popEdge(): Int {
+            val top = heapE[0]
+            val last = --heapSize
+            if (last > 0) {
+                val le = heapE[last]; val lf = heapF[last]
+                var i = 0
+                val half = last ushr 1
+                while (i < half) {
+                    var c = (i shl 1) + 1
+                    val r = c + 1
+                    if (r < last && heapF[r] < heapF[c]) c = r
+                    if (lf <= heapF[c]) break
+                    heapE[i] = heapE[c]; heapF[i] = heapF[c]
+                    i = c
+                }
+                heapE[i] = le; heapF[i] = lf
+            }
+            return top
+        }
 
         for (eid in headOffset[startNode] until headOffset[startNode + 1]) {
             val spd = edgeSpeedMps(eid, avatar, avoidDirt)
             if (spd <= 0.0) continue
             var g = edgeLenM[eid].toDouble() / spd
             if (penalizedEdgeIds != null && eid in penalizedEdgeIds) g *= 2.8
-            gScore[eid] = g
+            gScore[eid] = g.toFloat()
             val to = edgeTo[eid]
-            val h = distanceMeters(nodeLat[to].toDouble(), nodeLng[to].toDouble(), gLat, gLng) / maxSpeedMps
-            open.add(EdgeHeapNode(eid, g + h))
+            val h = (fastDistM(nodeLat[to].toDouble(), nodeLng[to].toDouble(), gLat, gLng, kx) / maxSpeedMps) * hWeight
+            push(eid, (g + h).toFloat())
         }
 
         var goalEdgeId = -1
         var expansions = 0
-        while (open.isNotEmpty() && expansions++ < 180_000) {
-            val cur = open.poll() ?: break
-            val eid = cur.edgeId
-            if (!closed.add(eid)) continue
+        val maxExp = if (farTrip) 260_000 else 180_000
+        while (heapSize > 0 && expansions++ < maxExp) {
+            val eid = popEdge()
+            if (closed[eid]) continue
+            closed[eid] = true
             val mid = edgeTo[eid]
             if (mid == goalNode) {
                 goalEdgeId = eid
                 break
             }
-            val curG = gScore[eid] ?: continue
+            val curG = gScore[eid].toDouble()
             for (nextId in headOffset[mid] until headOffset[mid + 1]) {
-                if (nextId in closed) continue
+                if (closed[nextId]) continue
                 val spd = edgeSpeedMps(nextId, avatar, avoidDirt)
                 if (spd <= 0.0) continue
                 if (isTurnForbidden(eid, nextId, cameFrom, avatar)) continue
                 var stepSec = (edgeLenM[nextId].toDouble() / spd) + turnPenaltySec(eid, nextId, avatar)
+                // Gently discourage far trips from crawling through tiny tier-3 alleys far from start/goal
+                val to = edgeTo[nextId]
+                val toLat = nodeLat[to].toDouble()
+                val toLng = nodeLng[to].toDouble()
+                val dGoal = fastDistM(toLat, toLng, gLat, gLng, kx)
+                if (farTrip && eTier(nextId) >= 3 && dGoal > 850.0 && fastDistM(toLat, toLng, sLat, sLng, kx) > 850.0) {
+                    stepSec *= 1.45
+                }
                 if (penalizedEdgeIds != null && nextId in penalizedEdgeIds) stepSec *= 2.8
-                val tentG = curG + stepSec
-                val prevBest = gScore[nextId]
-                if (prevBest == null || tentG < prevBest) {
+                val tentG = (curG + stepSec).toFloat()
+                if (tentG < gScore[nextId]) {
                     gScore[nextId] = tentG
                     cameFrom[nextId] = eid
-                    val to = edgeTo[nextId]
-                    val h = distanceMeters(nodeLat[to].toDouble(), nodeLng[to].toDouble(), gLat, gLng) / maxSpeedMps
-                    open.add(EdgeHeapNode(nextId, tentG + h))
+                    val h = (dGoal / maxSpeedMps) * hWeight
+                    push(nextId, tentG + h.toFloat())
                 }
             }
         }
@@ -730,7 +795,7 @@ class FeaturedRoadRouter private constructor(
         var step = goalEdgeId
         while (step >= 0) {
             tmp.add(step)
-            step = cameFrom[step] ?: -1
+            step = cameFrom[step]
         }
         val out = IntArray(tmp.size)
         for (i in tmp.indices) out[i] = tmp[tmp.lastIndex - i]

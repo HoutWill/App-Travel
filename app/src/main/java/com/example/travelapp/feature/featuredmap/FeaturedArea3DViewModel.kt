@@ -70,6 +70,12 @@ data class MapSearchResult(
     val buildingBid: String? = null,
 )
 
+data class UpcomingRoadAlert(
+    val kind: DrivingSignKind,
+    val distanceMeters: Int,
+    val speedKmh: Int = 0,
+)
+
 data class FeaturedArea3DUiState(
     val activeAreaId: String = "phnom_penh",
     val isLoading: Boolean = true,
@@ -87,6 +93,7 @@ data class FeaturedArea3DUiState(
     val userBearingDeg: Float = 0f,
     val liveSpeedKmh: Double = 0.0,
     val activeSpeedLimitKmh: Int? = null,
+    val upcomingAlert: UpcomingRoadAlert? = null,
     val lastSnappedSegIndex: Int = 0,
     val lastSnappedT: Double = 0.0,
     val isSimulating: Boolean = false,
@@ -100,12 +107,11 @@ data class FeaturedArea3DUiState(
     val showParkTrees: Boolean = true,
     val showShadows: Boolean = true,
     val showAtmosphere: Boolean = true,
-    val timeOfDay: MapTimeOfDay = MapTimeOfDay.AUTO,
-    val weatherMode: MapWeatherMode = MapWeatherMode.AUTO,
-    val liveWeather: EffectiveWeather? = null,
+    val timeOfDay: MapTimeOfDay = MapTimeOfDay.DAY,
     val showCityLights: Boolean = true,
-    val showClouds: Boolean = true,
+    val showClouds: Boolean = false,
     val showSandAndDetails: Boolean = true,
+    val deviceProfile: DevicePerformanceProfile? = null,
     val homePlace: SavedHomePlace? = null,
     val isPickingHomeOnMap: Boolean = false,
     val routeOriginOverride: RouteOriginOverride? = null,
@@ -144,6 +150,7 @@ private data class FeaturedLocalControls(
     val userBearingDeg: Float = 0f,
     val liveSpeedKmh: Double = 0.0,
     val activeSpeedLimitKmh: Int? = null,
+    val upcomingAlert: UpcomingRoadAlert? = null,
     val lastSnappedSegIndex: Int = 0,
     val lastSnappedT: Double = 0.0,
     val isSimulating: Boolean = false,
@@ -157,11 +164,9 @@ private data class FeaturedLocalControls(
     val showParkTrees: Boolean = true,
     val showShadows: Boolean = true,
     val showAtmosphere: Boolean = true,
-    val timeOfDay: MapTimeOfDay = MapTimeOfDay.AUTO,
-    val weatherMode: MapWeatherMode = MapWeatherMode.AUTO,
-    val liveWeather: EffectiveWeather? = null,
+    val timeOfDay: MapTimeOfDay = MapTimeOfDay.DAY,
     val showCityLights: Boolean = true,
-    val showClouds: Boolean = true,
+    val showClouds: Boolean = false,
     val showSandAndDetails: Boolean = true,
     val homePlace: SavedHomePlace? = null,
     val isPickingHomeOnMap: Boolean = false,
@@ -172,7 +177,7 @@ private data class FeaturedLocalControls(
 )
 
 private object FeaturedAreaCache {
-    val areas = HashMap<String, FeaturedAreaGeoData>(2)
+    val areas = java.util.concurrent.ConcurrentHashMap<String, FeaturedAreaGeoData>(2)
 }
 
 @HiltViewModel
@@ -184,7 +189,16 @@ class FeaturedArea3DViewModel @Inject constructor(
 ) : ViewModel() {
 
     private val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+    private val deviceProfile = DevicePerformanceDetector.detect(context)
     private val routeArgs = runCatching { savedStateHandle.toRoute<FeaturedArea3DRoute>() }.getOrNull()
+
+    private val defaultQuality = deviceProfile.recommendedQuality
+    private val savedQuality = runCatching {
+        prefs.getString("graphics_quality", null)?.let { MapGraphicsQuality.valueOf(it) }
+    }.getOrNull() ?: defaultQuality
+    private val defaultTrees = savedQuality != MapGraphicsQuality.LOW
+    private val defaultShadows = savedQuality == MapGraphicsQuality.HIGH
+    private val defaultAtmo = savedQuality != MapGraphicsQuality.LOW
 
     private val lastLoc = readLastKnownLocation(context)
     private val cachedGps = lastLoc?.let { RoutePoint(it.latitude, it.longitude) }
@@ -209,24 +223,19 @@ class FeaturedArea3DViewModel @Inject constructor(
         showDrivingSigns = prefs.getBoolean("show_driving_signs", true),
         voiceEnabled = prefs.getBoolean("voice_enabled", true),
         avoidDirtRoads = prefs.getBoolean("avoid_dirt_roads", true),
-        graphicsQuality = runCatching {
-            MapGraphicsQuality.valueOf(prefs.getString("graphics_quality", null) ?: MapGraphicsQuality.HIGH.name)
-        }.getOrDefault(MapGraphicsQuality.HIGH),
+        graphicsQuality = savedQuality,
         slopedBridges3d = prefs.getBoolean("sloped_bridges_3d_beta", false),
         bridgeHeight = runCatching {
             MapBridgeHeight.valueOf(prefs.getString("bridge_height", null) ?: MapBridgeHeight.REAL.name)
         }.getOrDefault(MapBridgeHeight.REAL),
-        showParkTrees = prefs.getBoolean("show_park_trees", true),
-        showShadows = prefs.getBoolean("show_shadows", true),
-        showAtmosphere = prefs.getBoolean("show_atmosphere", true),
+        showParkTrees = prefs.getBoolean("show_park_trees", defaultTrees),
+        showShadows = prefs.getBoolean("show_shadows", defaultShadows),
+        showAtmosphere = prefs.getBoolean("show_atmosphere", defaultAtmo),
         timeOfDay = runCatching {
-            MapTimeOfDay.valueOf(prefs.getString("time_of_day", null) ?: MapTimeOfDay.AUTO.name)
-        }.getOrDefault(MapTimeOfDay.AUTO),
-        weatherMode = runCatching {
-            MapWeatherMode.valueOf(prefs.getString("weather_mode", null) ?: MapWeatherMode.AUTO.name)
-        }.getOrDefault(MapWeatherMode.AUTO),
+            MapTimeOfDay.valueOf(prefs.getString("time_of_day", null) ?: MapTimeOfDay.DAY.name)
+        }.getOrDefault(MapTimeOfDay.DAY),
         showCityLights = prefs.getBoolean("show_city_lights", true),
-        showClouds = prefs.getBoolean("show_clouds", true),
+        showClouds = prefs.getBoolean("show_clouds", false),
         showSandAndDetails = prefs.getBoolean("show_sand_details", true),
         mapStyleMode = runCatching {
             FeaturedMapStyleMode.valueOf(prefs.getString("map_style_mode", null) ?: FeaturedMapStyleMode.VECTOR.name)
@@ -271,6 +280,7 @@ class FeaturedArea3DViewModel @Inject constructor(
             userBearingDeg = local.userBearingDeg,
             liveSpeedKmh = local.liveSpeedKmh,
             activeSpeedLimitKmh = local.activeSpeedLimitKmh,
+            upcomingAlert = local.upcomingAlert,
             lastSnappedSegIndex = local.lastSnappedSegIndex,
             lastSnappedT = local.lastSnappedT,
             isSimulating = local.isSimulating,
@@ -285,11 +295,10 @@ class FeaturedArea3DViewModel @Inject constructor(
             showShadows = local.showShadows,
             showAtmosphere = local.showAtmosphere,
             timeOfDay = local.timeOfDay,
-            weatherMode = local.weatherMode,
-            liveWeather = local.liveWeather,
             showCityLights = local.showCityLights,
             showClouds = local.showClouds,
             showSandAndDetails = local.showSandAndDetails,
+            deviceProfile = deviceProfile,
             homePlace = local.homePlace,
             isPickingHomeOnMap = local.isPickingHomeOnMap,
             routeOriginOverride = local.routeOriginOverride,
@@ -322,10 +331,10 @@ class FeaturedArea3DViewModel @Inject constructor(
             showShadows = initialControls.showShadows,
             showAtmosphere = initialControls.showAtmosphere,
             timeOfDay = initialControls.timeOfDay,
-            weatherMode = initialControls.weatherMode,
             showCityLights = initialControls.showCityLights,
             showClouds = initialControls.showClouds,
             showSandAndDetails = initialControls.showSandAndDetails,
+            deviceProfile = deviceProfile,
             mapStyleMode = initialControls.mapStyleMode,
         ),
     )
@@ -400,6 +409,7 @@ class FeaturedArea3DViewModel @Inject constructor(
             followUser = false,
             liveSpeedKmh = 0.0,
             activeSpeedLimitKmh = null,
+            upcomingAlert = null,
             lastSnappedSegIndex = 0,
             lastSnappedT = 0.0,
         )
@@ -435,6 +445,7 @@ class FeaturedArea3DViewModel @Inject constructor(
                     val labels = FeaturedRoadRouter.parseStreetLabels(labelsRaw)
                     val realSignsRaw = runCatching { context.assets.open("$base/road_signs.json").bufferedReader().use { it.readText() } }.getOrDefault("[]")
                     val realSigns = FeaturedRoadRouter.parseRealOsmSigns(realSignsRaw)
+                    val medianSignsRaw = runCatching { context.assets.open("$base/median_signs.geojson").bufferedReader().use { it.readText() } }.getOrDefault(FeaturedArea3DStyle.EMPTY_FEATURE_COLLECTION)
 
                     FeaturedAreaGeoData(
                         manifest = manifest,
@@ -446,6 +457,7 @@ class FeaturedArea3DViewModel @Inject constructor(
                         trafficLightsGeoJson = FeaturedRoadRouter.buildRealTrafficLightsGeoJson(realSigns),
                         crosswalksGeoJson = FeaturedArea3DStyle.EMPTY_FEATURE_COLLECTION,
                         treesGeoJson = FeaturedArea3DStyle.EMPTY_FEATURE_COLLECTION,
+                        medianSignsGeoJson = medianSignsRaw,
                     )
                 }
             }
@@ -467,17 +479,24 @@ class FeaturedArea3DViewModel @Inject constructor(
                 val worldEnvRaw = runCatching { context.assets.open("$base/world_env.json").bufferedReader().use { it.readText() } }.getOrDefault("{}")
                 val worldEnv = WorldEnvironmentEngine.parseWorldEnv(worldEnvRaw, cityDetailsRaw)
                 val curbSignalsJson = if (worldEnv.trafficSignals.isNotEmpty()) {
-                    WorldEnvironmentEngine.buildCurbTrafficSignalsGeoJson(worldEnv.trafficSignals, phase = 0)
+                    WorldEnvironmentEngine.buildCurbTrafficSignalsGeoJson(worldEnv.trafficSignals)
                 } else {
                     baseData.trafficLightsGeoJson
                 }
-                val bridgesBin = runCatching { context.assets.open("$base/bridges_3d.bin").use { it.readBytes() } }.getOrNull()
+                // Lazy-load 11.8 MB C++ sloped bridges mesh ONLY when Beta toggle is enabled (saves heap on low-RAM phones!)
+                val bridgesBin = if (controls.value.slopedBridges3d) {
+                    runCatching { context.assets.open("$base/bridges_3d.bin").use { it.readBytes() } }.getOrNull()
+                } else {
+                    null
+                }
+                val heroBridgesBin = runCatching { context.assets.open("$base/hero_bridges_3d.bin").use { it.readBytes() } }.getOrNull()
 
                 baseData.copy(
                     namedBuildings = named,
                     roadRouter = router,
                     treesGeoJson = treesRaw,
                     bridgesMeshBytes = bridgesBin,
+                    heroBridgesMeshBytes = heroBridgesBin,
                     trafficLightsGeoJson = curbSignalsJson,
                     worldEnv = worldEnv,
                 ).also { FeaturedAreaCache.areas[areaId] = it }
@@ -491,12 +510,6 @@ class FeaturedArea3DViewModel @Inject constructor(
                         onStartNavigation(h.lat, h.lng, h.label, fallback?.fallbackStartLat ?: h.lat, fallback?.fallbackStartLng ?: h.lng)
                     }
                 }
-            }
-            // Optional online live weather check (silent offline fallback to CLEAR)
-            if (controls.value.weatherMode == MapWeatherMode.AUTO && controls.value.liveWeather == null) {
-                val c = enriched.manifest.defaultCenter
-                val fetched = withContext(Dispatchers.IO) { WorldEnvironmentEngine.fetchLiveWeather(c.lat, c.lng) }
-                if (fetched != null) controls.value = controls.value.copy(liveWeather = fetched)
             }
         }
     }
@@ -736,8 +749,8 @@ class FeaturedArea3DViewModel @Inject constructor(
                 destLat = active.destLat,
                 destLng = active.destLng,
                 destName = active.destinationName,
-                fallbackStartLat = fallback?.fallbackStartLat ?: active.points.first().lat,
-                fallbackStartLng = fallback?.fallbackStartLng ?: active.points.first().lng,
+                fallbackStartLat = fallback?.fallbackStartLat ?: active.points.firstOrNull()?.lat ?: active.destLat,
+                fallbackStartLng = fallback?.fallbackStartLng ?: active.points.firstOrNull()?.lng ?: active.destLng,
                 isReroute = true,
             )
         }
@@ -785,6 +798,24 @@ class FeaturedArea3DViewModel @Inject constructor(
     fun onSetSlopedBridges3d(enabled: Boolean) {
         prefs.edit().putBoolean("sloped_bridges_3d_beta", enabled).putString("graphics_quality", MapGraphicsQuality.CUSTOM.name).apply()
         controls.value = controls.value.copy(slopedBridges3d = enabled, graphicsQuality = MapGraphicsQuality.CUSTOM)
+        // Lazy-load bridges_3d.bin on demand the first time Beta is toggled ON
+        val geo = controls.value.geoData
+        if (enabled && geo != null && geo.bridgesMeshBytes == null) {
+            val areaId = geo.manifest.id
+            viewModelScope.launch {
+                val bytes = withContext(Dispatchers.IO) {
+                    runCatching { context.assets.open("maps/$areaId/bridges_3d.bin").use { it.readBytes() } }.getOrNull()
+                }
+                if (bytes != null) {
+                    val curGeo = controls.value.geoData
+                    if (curGeo?.manifest?.id == areaId) {
+                        val updated = curGeo.copy(bridgesMeshBytes = bytes)
+                        FeaturedAreaCache.areas[areaId] = updated
+                        controls.value = controls.value.copy(geoData = updated)
+                    }
+                }
+            }
+        }
     }
 
     fun onSetBridgeHeight(height: MapBridgeHeight) {
@@ -810,18 +841,6 @@ class FeaturedArea3DViewModel @Inject constructor(
     fun onSetTimeOfDay(mode: MapTimeOfDay) {
         prefs.edit().putString("time_of_day", mode.name).apply()
         controls.value = controls.value.copy(timeOfDay = mode)
-    }
-
-    fun onSetWeatherMode(mode: MapWeatherMode) {
-        prefs.edit().putString("weather_mode", mode.name).apply()
-        controls.value = controls.value.copy(weatherMode = mode)
-        if (mode == MapWeatherMode.AUTO && controls.value.liveWeather == null) {
-            val c = controls.value.geoData?.manifest?.defaultCenter ?: return
-            viewModelScope.launch {
-                val fetched = withContext(Dispatchers.IO) { WorldEnvironmentEngine.fetchLiveWeather(c.lat, c.lng) }
-                if (fetched != null) controls.value = controls.value.copy(liveWeather = fetched)
-            }
-        }
     }
 
     fun onSetShowCityLights(enabled: Boolean) {
@@ -942,6 +961,37 @@ class FeaturedArea3DViewModel @Inject constructor(
             route
         }
 
+        // Real upcoming OSM sign/hazard ahead along vehicle heading (no fake timing or simulation!)
+        val nextAlert: UpcomingRoadAlert? = if (route != null && onRoute) {
+            if (nearLimit != null && smoothedKmh > nearLimit + 3.0) {
+                UpcomingRoadAlert(kind = DrivingSignKind.SPEED, distanceMeters = 0, speedKmh = nearLimit)
+            } else {
+                var bestAlert: UpcomingRoadAlert? = null
+                var bestPriority = Int.MAX_VALUE
+                for (sign in cur.geoData?.drivingSigns.orEmpty()) {
+                    val (maxDist, prio) = when (sign.kind) {
+                        DrivingSignKind.POLICE -> 180.0 to 1
+                        DrivingSignKind.SIGNAL -> 140.0 to 2
+                        DrivingSignKind.STOP -> 110.0 to 3
+                        DrivingSignKind.CROSSWALK -> 110.0 to 4
+                        else -> continue
+                    }
+                    val d = FeaturedRoadRouter.distanceMeters(finalLat, finalLng, sign.lat, sign.lng)
+                    if (d !in 12.0..maxDist) continue
+                    val brgToSign = FeaturedRoadRouter.bearingDegrees(finalLat, finalLng, sign.lat, sign.lng)
+                    if (abs(FeaturedRoadRouter.normalizeSignedAngleDeg(brgToSign - nextBearing)) > 48.0) continue
+                    val isBetter = prio < bestPriority || (prio == bestPriority && d < (bestAlert?.distanceMeters ?: Int.MAX_VALUE))
+                    if (isBetter) {
+                        bestPriority = prio
+                        bestAlert = UpcomingRoadAlert(kind = sign.kind, distanceMeters = d.toInt())
+                    }
+                }
+                bestAlert
+            }
+        } else {
+            null
+        }
+
         controls.value = cur.copy(
             activeRoute = updatedRoute,
             userLocation = RoutePoint(finalLat, finalLng),
@@ -950,6 +1000,7 @@ class FeaturedArea3DViewModel @Inject constructor(
             userBearingDeg = nextBearing,
             liveSpeedKmh = if (smoothedKmh < 0.8) 0.0 else smoothedKmh,
             activeSpeedLimitKmh = nearLimit,
+            upcomingAlert = nextAlert,
             lastSnappedSegIndex = snap?.nearestSegIndex ?: 0,
             lastSnappedT = snap?.tOnSegment ?: 0.0,
         )
@@ -1043,11 +1094,12 @@ class FeaturedArea3DViewModel @Inject constructor(
             val startDisp = route.displayPoints.firstOrNull() ?: route.points.firstOrNull()
             controls.value = cur.copy(
                 activeRoute = route,
-                userLocation = route.points.firstOrNull() ?: cur.userLocation,
-                userDisplayLocation = startDisp ?: cur.userDisplayLocation,
-                userBearingDeg = route.startBearingDeg.toFloat(),
+                userLocation = if (isReroute) cur.userLocation else (route.points.firstOrNull() ?: cur.userLocation),
+                userDisplayLocation = if (isReroute) (cur.userDisplayLocation ?: startDisp) else (startDisp ?: cur.userDisplayLocation),
+                userBearingDeg = if (isReroute) cur.userBearingDeg else route.startBearingDeg.toFloat(),
                 lastSnappedSegIndex = 0,
                 lastSnappedT = 0.0,
+                isSimulating = if (isReroute) cur.isSimulating else false,
                 followUser = true,
                 selectedPlaceId = null,
                 selectedBuilding = null,
@@ -1064,6 +1116,7 @@ class FeaturedArea3DViewModel @Inject constructor(
             followUser = false,
             isSimulating = false,
             liveSpeedKmh = 0.0,
+            upcomingAlert = null,
             lastSnappedSegIndex = 0,
             lastSnappedT = 0.0,
             userDisplayLocation = controls.value.userLocation,

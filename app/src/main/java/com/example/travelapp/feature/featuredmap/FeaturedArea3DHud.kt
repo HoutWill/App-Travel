@@ -116,16 +116,10 @@ internal data class ProjectedDrivingSign(
 internal fun SkyHorizonOverlay(
     tilt: Float,
     palette: FeaturedMapPalette,
-    weather: EffectiveWeather = EffectiveWeather.CLEAR,
     modifier: Modifier = Modifier,
 ) {
-    val alpha = ((tilt - 24f) / 34f).coerceIn(0f, 1f) * if (weather == EffectiveWeather.RAIN) 0.96f else 0.92f
+    val alpha = ((tilt - 24f) / 34f).coerceIn(0f, 1f) * 0.92f
     if (alpha <= 0.01f) return
-    val topColor = when (weather) {
-        EffectiveWeather.RAIN -> Color(0xFF475569)
-        EffectiveWeather.CLOUDY -> Color(palette.skyTopHex).copy(alpha = 0.72f)
-        EffectiveWeather.CLEAR -> Color(palette.skyTopHex)
-    }
     // Smooth atmospheric perspective sky + horizon mist dissolving distant city blocks into depth fog
     Box(
         modifier = modifier
@@ -135,7 +129,7 @@ internal fun SkyHorizonOverlay(
             .background(
                 Brush.verticalGradient(
                     colorStops = arrayOf(
-                        0.0f to topColor.copy(alpha = 0.62f),
+                        0.0f to Color(palette.skyTopHex).copy(alpha = 0.62f),
                         0.24f to Color(palette.skyHorizonHex).copy(alpha = 0.54f),
                         0.52f to Color(palette.fogMistHex).copy(alpha = 0.48f),
                         0.76f to Color(palette.fogMistHex).copy(alpha = 0.22f),
@@ -146,6 +140,17 @@ internal fun SkyHorizonOverlay(
     )
 }
 
+internal fun DrivingSignKind.isTurnSign(): Boolean = when (this) {
+    DrivingSignKind.NO_LEFT_TURN,
+    DrivingSignKind.NO_RIGHT_TURN,
+    DrivingSignKind.NO_U_TURN,
+    DrivingSignKind.NO_STRAIGHT,
+    DrivingSignKind.ONLY_STRAIGHT,
+    DrivingSignKind.ONLY_RIGHT,
+    DrivingSignKind.ONLY_LEFT -> true
+    else -> false
+}
+
 @Composable
 internal fun ProjectedMapSignsOverlay(
     roadSigns: List<ProjectedRoadSignLabel>,
@@ -153,14 +158,16 @@ internal fun ProjectedMapSignsOverlay(
     modifier: Modifier = Modifier,
 ) {
     val density = LocalDensity.current
+    val turnSigns = drivingSigns.filter { it.kind.isTurnSign() }
+    val otherDrivingSigns = drivingSigns.filterNot { it.kind.isTurnSign() }
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
         val maxW = with(density) { maxWidth.toPx() }
         val maxH = with(density) { maxHeight.toPx() }
-        val topSafe = with(density) { 150.dp.toPx() }
-        val bottomSafe = maxH - with(density) { 165.dp.toPx() }
-        val padX = 48f * density.density
+        val topSafe = with(density) { 120.dp.toPx() }
+        val bottomSafe = maxH - with(density) { 150.dp.toPx() }
+        val padX = 28f * density.density
 
-        // Unified collision rects so speed/signal signs NEVER overlap Khmer street-name pills!
+        // Unified collision rects so signs stay legible without swallowing turn signs!
         val occupied = ArrayList<android.graphics.RectF>(roadSigns.size + drivingSigns.size)
         fun tryReserve(cx: Float, cy: Float, halfW: Float, halfH: Float): Boolean {
             if (cx !in padX..(maxW - padX) || cy !in topSafe..bottomSafe) return false
@@ -170,9 +177,23 @@ internal fun ProjectedMapSignsOverlay(
             return true
         }
 
-        // Priority 1: crisp Khmer/English street-name signs
+        // Priority 1: yellow-framed median turn-restriction & mandatory signs (always visible!)
+        turnSigns.forEach { sign ->
+            if (!tryReserve(sign.xPx, sign.yPx, 17f * density.density, 21f * density.density)) return@forEach
+            YellowMedianTurnSign(
+                kind = sign.kind,
+                modifier = Modifier.offset {
+                    IntOffset(
+                        x = (sign.xPx - 15f * density.density).roundToInt(),
+                        y = (sign.yPx - 36f * density.density).roundToInt(),
+                    )
+                },
+            )
+        }
+
+        // Priority 2: crisp Khmer/English street-name signs
         roadSigns.forEach { sign ->
-            if (!tryReserve(sign.xPx, sign.yPx, 68f * density.density, 18f * density.density)) return@forEach
+            if (!tryReserve(sign.xPx, sign.yPx, 64f * density.density, 16f * density.density)) return@forEach
             val bg = when (sign.tier) {
                 1 -> Color(0xFF0F766E)
                 2 -> Color(0xFF0E7490)
@@ -203,9 +224,9 @@ internal fun ProjectedMapSignsOverlay(
             }
         }
 
-        // Priority 2: real OSM driving signs (only placed where space is clear!)
-        drivingSigns.forEach { sign ->
-            if (!tryReserve(sign.xPx, sign.yPx, 28f * density.density, 22f * density.density)) return@forEach
+        // Priority 3: real OSM driving signs (speed, signal, stop, crosswalk, police)
+        otherDrivingSigns.forEach { sign ->
+            if (!tryReserve(sign.xPx, sign.yPx, 17f * density.density, 16f * density.density)) return@forEach
             val mod = Modifier
                 .offset {
                     IntOffset(
@@ -293,56 +314,91 @@ internal fun ProjectedMapSignsOverlay(
                         }
                     }
                 }
-                DrivingSignKind.NO_LEFT_TURN,
-                DrivingSignKind.NO_RIGHT_TURN,
-                DrivingSignKind.NO_U_TURN,
-                DrivingSignKind.NO_STRAIGHT -> {
-                    val signIcon = when (sign.kind) {
-                        DrivingSignKind.NO_LEFT_TURN -> Icons.Rounded.TurnLeft
-                        DrivingSignKind.NO_RIGHT_TURN -> Icons.Rounded.TurnRight
-                        DrivingSignKind.NO_U_TURN -> Icons.Rounded.UTurnLeft
-                        else -> Icons.Rounded.ArrowUpward
+                else -> Unit
+            }
+        }
+    }
+}
+
+@Composable
+private fun YellowMedianTurnSign(
+    kind: DrivingSignKind,
+    modifier: Modifier = Modifier,
+) {
+    val isMandatory = kind == DrivingSignKind.ONLY_STRAIGHT || kind == DrivingSignKind.ONLY_RIGHT || kind == DrivingSignKind.ONLY_LEFT
+    val signIcon = when (kind) {
+        DrivingSignKind.NO_LEFT_TURN, DrivingSignKind.ONLY_LEFT -> Icons.Rounded.TurnLeft
+        DrivingSignKind.NO_RIGHT_TURN, DrivingSignKind.ONLY_RIGHT -> Icons.Rounded.TurnRight
+        DrivingSignKind.NO_U_TURN -> Icons.Rounded.UTurnLeft
+        else -> Icons.Rounded.ArrowUpward
+    }
+    Column(
+        modifier = modifier,
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        // Cambodian-style yellow hazard backing plate with dark frame & mounted traffic sign
+        Surface(
+            shape = RoundedCornerShape(6.dp),
+            color = Color(0xFFFACC15),
+            border = BorderStroke(1.5.dp, Color(0xFF0F172A)),
+            shadowElevation = 4.dp,
+            modifier = Modifier.size(30.dp),
+        ) {
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier.fillMaxSize().drawWithContent {
+                    // Subtle reflective yellow top sheen
+                    drawRect(
+                        color = Color(0xFFFEF08A),
+                        size = size.copy(height = size.height * 0.22f),
+                    )
+                    drawContent()
+                },
+            ) {
+                if (isMandatory) {
+                    Surface(
+                        shape = CircleShape,
+                        color = Color(0xFF2563EB),
+                        border = BorderStroke(1.4.dp, Color.White),
+                        modifier = Modifier.size(21.dp),
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(signIcon, contentDescription = null, tint = Color.White, modifier = Modifier.size(13.dp))
+                        }
                     }
+                } else {
                     Surface(
                         shape = CircleShape,
                         color = Color.White,
                         border = BorderStroke(2.2.dp, Color(0xFFDC2626)),
-                        modifier = mod.size(24.dp).drawWithContent {
+                        modifier = Modifier.size(22.dp).drawWithContent {
                             drawContent()
                             drawLine(
                                 color = Color(0xFFDC2626),
                                 start = Offset(size.width * 0.22f, size.height * 0.22f),
                                 end = Offset(size.width * 0.78f, size.height * 0.78f),
-                                strokeWidth = 2.4.dp.toPx(),
+                                strokeWidth = 2.3.dp.toPx(),
                             )
                         },
                     ) {
                         Box(contentAlignment = Alignment.Center) {
-                            Icon(signIcon, contentDescription = null, tint = Color(0xFF0F172A), modifier = Modifier.size(14.dp))
-                        }
-                    }
-                }
-                DrivingSignKind.ONLY_STRAIGHT,
-                DrivingSignKind.ONLY_RIGHT,
-                DrivingSignKind.ONLY_LEFT -> {
-                    val signIcon = when (sign.kind) {
-                        DrivingSignKind.ONLY_RIGHT -> Icons.Rounded.TurnRight
-                        DrivingSignKind.ONLY_LEFT -> Icons.Rounded.TurnLeft
-                        else -> Icons.Rounded.ArrowUpward
-                    }
-                    Surface(
-                        shape = CircleShape,
-                        color = Color(0xFF2563EB),
-                        border = BorderStroke(1.5.dp, Color.White),
-                        modifier = mod.size(23.dp),
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(signIcon, contentDescription = null, tint = Color.White, modifier = Modifier.size(14.dp))
+                            Icon(signIcon, contentDescription = null, tint = Color(0xFF0F172A), modifier = Modifier.size(13.dp))
                         }
                     }
                 }
             }
         }
+        // Mounting post stem + amber collar anchoring the sign onto the yellow median
+        Box(
+            modifier = Modifier
+                .size(width = 3.dp, height = 6.dp)
+                .background(Color(0xFF0F172A)),
+        )
+        Box(
+            modifier = Modifier
+                .size(width = 8.dp, height = 2.5.dp)
+                .background(Color(0xFFFACC15), RoundedCornerShape(2.dp)),
+        )
     }
 }
 
@@ -769,6 +825,56 @@ private fun laneKindIcon(kind: String): androidx.compose.ui.graphics.vector.Imag
     "sr" -> Icons.Rounded.ForkRight
     "lr" -> Icons.Rounded.UTurnLeft
     else -> Icons.Rounded.ArrowUpward
+}
+
+@Composable
+internal fun UpcomingRoadAlertChip(
+    alert: UpcomingRoadAlert,
+    modifier: Modifier = Modifier,
+) {
+    val bg = when (alert.kind) {
+        DrivingSignKind.SPEED -> Color(0xFFDC2626)
+        DrivingSignKind.POLICE -> Color(0xFF1E3A8A)
+        DrivingSignKind.SIGNAL -> Color(0xFF0F172A)
+        DrivingSignKind.STOP -> Color(0xFFB91C1C)
+        else -> Color(0xFF0E7490)
+    }
+    val text = when (alert.kind) {
+        DrivingSignKind.SPEED -> tr("Speed limit ${alert.speedKmh} km/h", "ល្បឿនកំណត់ ${alert.speedKmh} km/h", "限速 ${alert.speedKmh} km/h")
+        DrivingSignKind.POLICE -> tr("Police ahead ${alert.distanceMeters} m", "ប៉ូលិសខាងមុខ ${alert.distanceMeters} m", "前方警务 ${alert.distanceMeters} 米")
+        DrivingSignKind.SIGNAL -> tr("Traffic light ${alert.distanceMeters} m", "ភ្លើងស្តុបខាងមុខ ${alert.distanceMeters} m", "前方红绿灯 ${alert.distanceMeters} 米")
+        DrivingSignKind.STOP -> tr("Stop sign ${alert.distanceMeters} m", "សញ្ញាឈប់ ${alert.distanceMeters} m", "前方停车 ${alert.distanceMeters} 米")
+        DrivingSignKind.CROSSWALK -> tr("Crosswalk ${alert.distanceMeters} m", "ផ្លូវថ្មើរជើង ${alert.distanceMeters} m", "前方人行道 ${alert.distanceMeters} 米")
+        else -> ""
+    }
+    if (text.isBlank()) return
+    Surface(
+        shape = RoundedCornerShape(50),
+        color = bg.copy(alpha = 0.94f),
+        border = BorderStroke(1.2.dp, Color.White.copy(alpha = 0.85f)),
+        shadowElevation = 6.dp,
+        modifier = modifier.padding(horizontal = 14.dp),
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(7.dp),
+        ) {
+            if (alert.kind == DrivingSignKind.SIGNAL) {
+                Box(Modifier.size(7.dp).background(Color(0xFFEF4444), CircleShape))
+                Box(Modifier.size(7.dp).background(Color(0xFFF59E0B), CircleShape))
+                Box(Modifier.size(7.dp).background(Color(0xFF22C55E), CircleShape))
+            }
+            Text(
+                text = text,
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = Color.White,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
 }
 
 @Composable
@@ -1318,10 +1424,10 @@ internal fun MapSettingsSheet(
     showShadows: Boolean,
     showAtmosphere: Boolean,
     timeOfDay: MapTimeOfDay,
-    weatherMode: MapWeatherMode,
     showCityLights: Boolean,
     showClouds: Boolean,
     showSandAndDetails: Boolean,
+    deviceProfile: DevicePerformanceProfile?,
     onSelectCameraMode: (FeaturedCameraMode) -> Unit,
     onSelectMapStyleMode: (FeaturedMapStyleMode) -> Unit,
     onSelectAvatar: (TravelAvatar) -> Unit,
@@ -1339,7 +1445,6 @@ internal fun MapSettingsSheet(
     onToggleShadows: (Boolean) -> Unit,
     onToggleAtmosphere: (Boolean) -> Unit,
     onSelectTimeOfDay: (MapTimeOfDay) -> Unit,
-    onSelectWeatherMode: (MapWeatherMode) -> Unit,
     onToggleCityLights: (Boolean) -> Unit,
     onToggleClouds: (Boolean) -> Unit,
     onToggleSandAndDetails: (Boolean) -> Unit,
@@ -1441,13 +1546,19 @@ internal fun MapSettingsSheet(
                     style = MaterialTheme.typography.labelLarge,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                if (graphicsQuality == MapGraphicsQuality.CUSTOM) {
+                val badgeText = when {
+                    graphicsQuality == MapGraphicsQuality.CUSTOM -> tr("Custom", "ផ្ទាល់ខ្លួន", "自定义")
+                    deviceProfile != null && graphicsQuality == deviceProfile.recommendedQuality ->
+                        tr("Recommended", "ណែនាំ", "推荐")
+                    else -> null
+                }
+                if (badgeText != null) {
                     Surface(
                         shape = RoundedCornerShape(8.dp),
                         color = primaryColor.copy(alpha = 0.14f),
                     ) {
                         Text(
-                            text = tr("Custom", "ផ្ទាល់ខ្លួន", "自定义"),
+                            text = badgeText,
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.SemiBold,
                             color = primaryColor,
@@ -1455,6 +1566,25 @@ internal fun MapSettingsSheet(
                         )
                     }
                 }
+            }
+            if (deviceProfile != null) {
+                val recLabel = when (deviceProfile.recommendedQuality) {
+                    MapGraphicsQuality.LOW -> tr("Low", "ទាប", "低")
+                    MapGraphicsQuality.BALANCED -> tr("Balanced", "មធ្យម", "均衡")
+                    else -> tr("High", "ខ្ពស់", "高")
+                }
+                val ramTxt = String.format(Locale.US, "%.1f GB", deviceProfile.totalRamGb)
+                Text(
+                    text = tr(
+                        "Best for this phone: $recLabel ($ramTxt RAM, ${deviceProfile.cpuCores} cores)",
+                        "សមស្របសម្រាប់ទូរសព្ទនេះ៖ $recLabel ($ramTxt RAM)",
+                        "本机推荐：$recLabel（$ramTxt 内存）",
+                    ),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf(
@@ -1564,40 +1694,13 @@ internal fun MapSettingsSheet(
                 }
             }
 
-            Text(
-                text = tr("Weather", "អាកាសធាតុ", "天气效果"),
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                MapWeatherMode.entries.forEach { mode ->
-                    val active = weatherMode == mode
-                    Surface(
-                        onClick = { onSelectWeatherMode(mode) },
-                        shape = RoundedCornerShape(10.dp),
-                        color = if (active) primaryColor else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
-                        border = BorderStroke(1.dp, if (active) primaryColor else colors.border),
-                        modifier = Modifier.weight(1f).heightIn(min = 36.dp),
-                    ) {
-                        Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 4.dp)) {
-                            Text(
-                                text = tr(mode.labelEn, mode.labelKm, mode.labelZh),
-                                style = MaterialTheme.typography.labelMedium,
-                                color = if (active) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                    }
-                }
-            }
             SettingsToggleRow(
                 label = tr("Night City Lights", "ភ្លើងទីក្រុងពេលយប់", "夜间城市灯光"),
                 checked = showCityLights,
                 onCheckedChange = onToggleCityLights,
             )
             SettingsToggleRow(
-                label = tr("Clouds & Sky FX", "ពពក និងផ្ទៃមេឃ", "云层与天气"),
+                label = tr("Clouds & Night Stars", "ពពក និងផ្កាយ", "云层与星空"),
                 checked = showClouds,
                 onCheckedChange = onToggleClouds,
             )

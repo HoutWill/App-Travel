@@ -12,9 +12,9 @@ import kotlin.math.min
 import kotlin.math.tan
 
 /**
- * Native C++ OpenGL ES 3.0 MapLibre CustomLayer that renders real displaced 3D DEM mountain
- * terrain (e.g., Phnom Kulen) directly inside the live Web Mercator MapLibre map, with
- * seamless feathered edges, Esri satellite or shaded-relief drape, and draped OSM trails.
+ * Native C++ OpenGL ES 3.0 MapLibre CustomLayer rendering real displaced 3D DEM terrain
+ * with vector-style 3D road ribbons (casing, asphalt, bridges, junction-cleared lane markings),
+ * river ribbons, dirt trails, and 3D buildings/temples seated flush on the mountain.
  */
 internal class TerrainMeshLayerController : AutoCloseable {
     private val handlePtr: Long = TerrainMeshCustomLayer.createHandle()
@@ -37,7 +37,7 @@ internal class TerrainMeshLayerController : AutoCloseable {
 
         fun edgeWeight(u: Float, v: Float): Float {
             val d = min(min(u, 1f - u), min(v, 1f - v))
-            return smoothstep(0f, 0.14f, d)
+            return smoothstep(0f, 0.10f, d)
         }
 
         val gw = meshRes
@@ -67,7 +67,6 @@ internal class TerrainMeshLayerController : AutoCloseable {
             }
         }
 
-        // Compute ENU slope gradients (dElev/dEast, dElev/dNorth) for real-time sun shading
         val cellEastM = max(1f, ((toEastM(bundle.east) - toEastM(bundle.west)) / (gw - 1)))
         val cellNorthM = max(1f, ((toNorthM(bundle.north) - toNorthM(bundle.south)) / (gh - 1)))
         for (y in 0 until gh) {
@@ -76,7 +75,6 @@ internal class TerrainMeshLayerController : AutoCloseable {
             for (x in 0 until gw) {
                 val xm = max(0, x - 1)
                 val xp = min(gw - 1, x + 1)
-                // East increases with +x; North decreases with +y
                 val dhDEast = (heights[y * gw + xp] - heights[y * gw + xm]) / ((xp - xm).coerceAtLeast(1) * cellEastM)
                 val dhDNorth = (heights[ym * gw + x] - heights[yp * gw + x]) / ((yp - ym).coerceAtLeast(1) * cellNorthM)
                 val base = (y * gw + x) * 8
@@ -103,40 +101,15 @@ internal class TerrainMeshLayerController : AutoCloseable {
             }
         }
 
-        // Build draped real OSM polyline segments (5 floats/vert: eastM, northM, elevM, kind, edge)
-        val osmList = ArrayList<Float>(bundle.osmPolylines.size * 20)
-        for (line in bundle.osmPolylines) {
-            val kindCode = when (line.kind) {
-                "water" -> 0f
-                "trail" -> 1f
-                else -> 2f
-            }
-            for (j in 0 until line.coords.size - 1) {
-                val (lat0, lng0) = line.coords[j]
-                val (lat1, lng1) = line.coords[j + 1]
-                val u0 = ((lng0 - bundle.west) / (bundle.east - bundle.west)).toFloat()
-                val v0 = ((bundle.north - lat0) / (bundle.north - bundle.south)).toFloat()
-                val u1 = ((lng1 - bundle.west) / (bundle.east - bundle.west)).toFloat()
-                val v1 = ((bundle.north - lat1) / (bundle.north - bundle.south)).toFloat()
-                val ew0 = edgeWeight(u0, v0)
-                val ew1 = edgeWeight(u1, v1)
-                val e0 = max(0f, bundle.sampleElevationMeters(lat0, lng0) - bundle.minElevationM) * ew0
-                val e1 = max(0f, bundle.sampleElevationMeters(lat1, lng1) - bundle.minElevationM) * ew1
-                osmList.add(toEastM(lng0)); osmList.add(toNorthM(lat0)); osmList.add(e0); osmList.add(kindCode); osmList.add(ew0)
-                osmList.add(toEastM(lng1)); osmList.add(toNorthM(lat1)); osmList.add(e1); osmList.add(kindCode); osmList.add(ew1)
-            }
-        }
-
         val satRgba = bitmapToRgbaBytes(bundle.satelliteBitmap)
         val topoRgba = bitmapToRgbaBytes(bundle.topoBitmap)
 
-        return TerrainMeshCustomLayer.uploadTerrain(
+        val okTerrain = TerrainMeshCustomLayer.uploadTerrain(
             handlePtr = handlePtr,
             centerLat = centerLat,
             centerLng = centerLng,
             meshVerts = verts,
             meshIndices = indices,
-            osmVerts = osmList.toFloatArray(),
             satW = bundle.satelliteBitmap.width,
             satH = bundle.satelliteBitmap.height,
             satRgba = satRgba,
@@ -144,27 +117,45 @@ internal class TerrainMeshLayerController : AutoCloseable {
             topoH = bundle.topoBitmap.height,
             topoRgba = topoRgba,
         )
+
+        val okVec = bundle.vectorBinBytes?.let { bytes ->
+            TerrainMeshCustomLayer.uploadVectorBin(handlePtr, bytes)
+        } ?: false
+
+        return okTerrain && okVec
     }
 
     fun updateParams(
         visible: Boolean,
         useSatellite: Boolean,
-        showOsm: Boolean,
+        showRoads: Boolean,
         exaggeration: Float,
         opacity: Float = 1.0f,
         showAtmosphere: Boolean,
         darkMode: Boolean,
+        fogR: Float = 0.847f,
+        fogG: Float = 0.894f,
+        fogB: Float = 0.855f,
+        tintR: Float = 1.0f,
+        tintG: Float = 1.0f,
+        tintB: Float = 1.0f,
     ) {
         if (!closed && handlePtr != 0L) {
             TerrainMeshCustomLayer.setParams(
                 handlePtr = handlePtr,
                 visible = visible,
                 useSatellite = useSatellite,
-                showOsm = showOsm,
+                showRoads = showRoads,
                 exaggeration = exaggeration,
                 opacity = opacity,
                 showAtmosphere = showAtmosphere,
                 darkMode = darkMode,
+                fogR = fogR,
+                fogG = fogG,
+                fogB = fogB,
+                tintR = tintR,
+                tintG = tintG,
+                tintB = tintB,
             )
         }
     }
@@ -223,7 +214,6 @@ internal object TerrainMeshCustomLayer {
         centerLng: Double,
         meshVerts: FloatArray,
         meshIndices: ShortArray,
-        osmVerts: FloatArray,
         satW: Int,
         satH: Int,
         satRgba: ByteArray,
@@ -232,23 +222,35 @@ internal object TerrainMeshCustomLayer {
         topoRgba: ByteArray,
     ): Boolean = loaded && handlePtr != 0L && nativeUploadTerrain(
         handlePtr, centerLat, centerLng,
-        meshVerts, meshIndices, osmVerts,
+        meshVerts, meshIndices,
         satW, satH, satRgba,
         topoW, topoH, topoRgba,
     )
+
+    fun uploadVectorBin(handlePtr: Long, bytes: ByteArray): Boolean =
+        loaded && handlePtr != 0L && nativeUploadVectorBin(handlePtr, bytes)
 
     fun setParams(
         handlePtr: Long,
         visible: Boolean,
         useSatellite: Boolean,
-        showOsm: Boolean,
+        showRoads: Boolean,
         exaggeration: Float,
         opacity: Float,
         showAtmosphere: Boolean,
         darkMode: Boolean,
+        fogR: Float,
+        fogG: Float,
+        fogB: Float,
+        tintR: Float,
+        tintG: Float,
+        tintB: Float,
     ) {
         if (loaded && handlePtr != 0L) {
-            nativeSetParams(handlePtr, visible, useSatellite, showOsm, exaggeration, opacity, showAtmosphere, darkMode)
+            nativeSetParams(
+                handlePtr, visible, useSatellite, showRoads, exaggeration, opacity,
+                showAtmosphere, darkMode, fogR, fogG, fogB, tintR, tintG, tintB,
+            )
         }
     }
 
@@ -272,7 +274,6 @@ internal object TerrainMeshCustomLayer {
         centerLng: Double,
         meshVerts: FloatArray,
         meshIndices: ShortArray,
-        osmVerts: FloatArray,
         satW: Int,
         satH: Int,
         satRgba: ByteArray,
@@ -282,14 +283,23 @@ internal object TerrainMeshCustomLayer {
     ): Boolean
 
     @JvmStatic
+    private external fun nativeUploadVectorBin(handlePtr: Long, bytes: ByteArray): Boolean
+
+    @JvmStatic
     private external fun nativeSetParams(
         handlePtr: Long,
         visible: Boolean,
         useSatellite: Boolean,
-        showOsm: Boolean,
+        showRoads: Boolean,
         exaggeration: Float,
         opacity: Float,
         showAtmosphere: Boolean,
         darkMode: Boolean,
+        fogR: Float,
+        fogG: Float,
+        fogB: Float,
+        tintR: Float,
+        tintG: Float,
+        tintB: Float,
     )
 }

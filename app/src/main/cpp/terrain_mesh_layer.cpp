@@ -34,11 +34,6 @@ inline double mercY01(double latDeg) {
     return (1.0 - std::log(std::tan(rad) + 1.0 / std::cos(rad)) / kPi) * 0.5;
 }
 
-inline float smoothstep(float e0, float e1, float x) {
-    float t = std::clamp((x - e0) / (e1 - e0), 0.0f, 1.0f);
-    return t * t * (3.0f - 2.0f * t);
-}
-
 inline void mulMat4Double(const double a[16], const double b[16], float out[16]) {
     for (int col = 0; col < 4; ++col) {
         for (int row = 0; row < 4; ++row) {
@@ -51,6 +46,7 @@ inline void mulMat4Double(const double a[16], const double b[16], float out[16])
     }
 }
 
+// 1) Displaced real DEM terrain mesh (matching active MapLibre fog/tint!)
 constexpr const char* kTerrainVertSrc = R"GLSL(#version 300 es
 precision highp float;
 
@@ -60,9 +56,9 @@ layout(location = 2) in vec2 aUV;
 layout(location = 3) in float aEdge;
 layout(location = 4) in vec2 aSlopeXY;
 
-uniform mat4 uMvp;
-uniform float uExaggeration;
-uniform vec2 uCamLocalXY;
+uniform highp mat4 uMvp;
+uniform highp float uExaggeration;
+uniform highp vec2 uCamLocalXY;
 
 out vec2 vUV;
 out float vEdge;
@@ -82,7 +78,7 @@ void main() {
 )GLSL";
 
 constexpr const char* kTerrainFragSrc = R"GLSL(#version 300 es
-precision highp float;
+precision mediump float;
 
 in vec2 vUV;
 in float vEdge;
@@ -91,13 +87,14 @@ in float vElevM;
 in float vDistM;
 
 uniform sampler2D uTex;
-uniform float uExaggeration;
-uniform float uLightMix;
-uniform vec3 uSunDir;
-uniform vec3 uFogColor;
-uniform float uFogEnabled;
-uniform float uIsDark;
-uniform float uOpacity;
+uniform highp float uExaggeration;
+uniform highp float uLightMix;
+uniform highp vec3 uSunDir;
+uniform highp vec3 uFogColor;
+uniform highp vec3 uTintColor;
+uniform highp float uFogEnabled;
+uniform highp float uIsDark;
+uniform highp float uOpacity;
 
 out vec4 fragColor;
 
@@ -105,73 +102,179 @@ void main() {
     if (vEdge <= 0.005) discard;
     vec3 base = texture(uTex, vUV).rgb;
 
-    // Live slope normal scaled accurately by uExaggeration
     vec3 n = normalize(vec3(-vSlopeXY.x * uExaggeration, -vSlopeXY.y * uExaggeration, 1.0));
     float ndl = max(dot(n, normalize(uSunDir)), 0.0);
-    float ambient = mix(0.56, 0.72, clamp(n.z * 0.5 + 0.5, 0.0, 1.0));
-    float shade = mix(1.0, ambient + 0.58 * ndl, uLightMix);
+    float ambient = mix(0.46, 0.72, clamp(n.z * 0.5 + 0.5, 0.0, 1.0));
+    float shade = mix(1.0, ambient + 0.62 * ndl, uLightMix);
 
-    // Subtle elevation warmth & crisp dark-theme adaptation
-    vec3 col = base * shade;
+    vec3 col = base * shade * uTintColor;
     col = mix(col, col * vec3(0.56, 0.66, 0.78), uIsDark);
 
-    // Subtle elevation rim on high cliffs so plateau edge reads like Google Earth 3D
-    float ridgeBoost = smoothstep(180.0, 420.0, vElevM) * 0.06 * (1.0 - uIsDark);
-    col += vec3(ridgeBoost * 0.9, ridgeBoost * 1.0, ridgeBoost * 0.8);
+    // Subtle sunlit ridge highlight on high plateau cliffs
+    float ridgeBoost = smoothstep(160.0, 420.0, vElevM) * 0.055 * (1.0 - uIsDark);
+    col += vec3(ridgeBoost * 0.9, ridgeBoost * 1.0, ridgeBoost * 0.75);
 
-    // Horizon distance fog matching MapLibre sky/atmosphere
     if (uFogEnabled > 0.5) {
-        float fogT = smoothstep(9000.0, 34000.0, vDistM);
-        col = mix(col, uFogColor, fogT * 0.58);
+        float fogT = smoothstep(10500.0, 38000.0, vDistM);
+        col = mix(col, uFogColor, fogT * 0.52);
     }
 
-    float alpha = smoothstep(0.0, 0.85, vEdge) * uOpacity;
+    float alpha = smoothstep(0.0, 0.78, vEdge) * uOpacity;
     fragColor = vec4(clamp(col, 0.0, 1.0), alpha);
 }
 )GLSL";
 
-constexpr const char* kOsmVertSrc = R"GLSL(#version 300 es
+// 2) TNV3 zoom-adaptive 3D road/casing/bridge/water/trail & junction-cleared lane-marking ribbons
+constexpr const char* kRibbonVertSrc = R"GLSL(#version 300 es
 precision highp float;
 
-layout(location = 0) in vec2 aPosXY;
+layout(location = 0) in vec2 aCenterXY;
 layout(location = 1) in float aElevM;
-layout(location = 2) in float aKind;
-layout(location = 3) in float aEdge;
+layout(location = 2) in float aLiftM;
+layout(location = 3) in vec2 aPerpXY;
+layout(location = 4) in float aOffsetM;
+layout(location = 5) in float aTag;
+layout(location = 6) in vec3 aColor;
+layout(location = 7) in float aDash;
 
-uniform mat4 uMvp;
-uniform float uExaggeration;
-uniform float uLiftM;
+uniform highp mat4 uMvp;
+uniform highp float uExaggeration;
+uniform highp float uLiftScale;
+uniform highp float uMajorScale;
+uniform highp float uMinorScale;
+uniform highp float uTrailScale;
+uniform highp vec2 uCamLocalXY;
 
-out float vKind;
-out float vEdge;
+out vec3 vColor;
+out float vDash;
+out float vTag;
+out float vDistM;
 
 void main() {
-    float zM = aElevM * uExaggeration + uLiftM + aKind * 1.5;
-    gl_Position = uMvp * vec4(aPosXY.x, aPosXY.y, zM, 1.0);
-    vKind = aKind;
-    vEdge = aEdge;
+    float wScale = 1.0;
+    if (aTag > 2.5) {
+        wScale = uTrailScale;
+    } else if (aTag > 1.5) {
+        wScale = uMinorScale;
+    } else if (aTag > 0.5) {
+        wScale = uMajorScale;
+    }
+    vec2 posXY = aCenterXY + aPerpXY * (aOffsetM * wScale);
+    float zM = aElevM * uExaggeration + aLiftM * uLiftScale;
+    gl_Position = uMvp * vec4(posXY.x, posXY.y, zM, 1.0);
+    vColor = aColor;
+    vDash = aDash;
+    vTag = aTag;
+    vDistM = length(posXY - uCamLocalXY);
 }
 )GLSL";
 
-constexpr const char* kOsmFragSrc = R"GLSL(#version 300 es
-precision highp float;
+constexpr const char* kRibbonFragSrc = R"GLSL(#version 300 es
+precision mediump float;
 
-in float vKind;
-in float vEdge;
-uniform float uOpacity;
+in vec3 vColor;
+in float vDash;
+in float vTag;
+in float vDistM;
+
+uniform highp float uZoom;
+uniform highp vec3 uFogColor;
+uniform highp vec3 uTintColor;
+uniform highp float uFogEnabled;
+uniform highp float uIsDark;
+uniform highp float uOpacity;
+
 out vec4 fragColor;
 
 void main() {
-    if (vEdge <= 0.02) discard;
-    vec3 col;
-    if (vKind < 0.5) {
-        col = vec3(0.22, 0.78, 0.96); // real OSM streams & rivers
-    } else if (vKind < 1.5) {
-        col = vec3(0.98, 0.56, 0.24); // real OSM hiking trails (Coral)
-    } else {
-        col = vec3(0.99, 0.95, 0.78); // real OSM roads
+    float layerAlpha = 1.0;
+    if (vTag < 0.5) {
+        // Junction-cleared lane markings: hide below z=13.7 to prevent sub-pixel speckles!
+        layerAlpha = smoothstep(13.7, 14.7, uZoom);
+        if (layerAlpha <= 0.02) discard;
+        if (vDash >= 0.0) {
+            float p = mod(vDash, 11.5);
+            if (p > 5.4) discard;
+        }
+    } else if (vTag > 2.5) {
+        // Hiking trails / paths: smoothly fade in past z=11.6
+        layerAlpha = smoothstep(11.6, 12.6, uZoom);
+        if (layerAlpha <= 0.02) discard;
+    } else if (vTag > 1.5) {
+        // Local residential / village roads: smoothly fade in past z=11.3
+        layerAlpha = smoothstep(11.3, 12.3, uZoom);
+        if (layerAlpha <= 0.02) discard;
     }
-    fragColor = vec4(col, vEdge * uOpacity * 0.92);
+
+    vec3 col = vColor * uTintColor;
+    col = mix(col, col * vec3(0.55, 0.62, 0.72), uIsDark);
+    if (uFogEnabled > 0.5) {
+        float fogT = smoothstep(10500.0, 38000.0, vDistM);
+        col = mix(col, uFogColor, fogT * 0.48);
+    }
+    fragColor = vec4(clamp(col, 0.0, 1.0), layerAlpha * uOpacity);
+}
+)GLSL";
+
+// 3) 3D buildings & temples seated flush on real DEM elevation
+constexpr const char* kBldVertSrc = R"GLSL(#version 300 es
+precision highp float;
+
+layout(location = 0) in vec2 aPosXY;
+layout(location = 1) in float aBaseElevM;
+layout(location = 2) in float aHeightM;
+layout(location = 3) in vec3 aNormal;
+layout(location = 4) in vec3 aColor;
+
+uniform highp mat4 uMvp;
+uniform highp float uExaggeration;
+uniform highp vec2 uCamLocalXY;
+
+out vec3 vNormal;
+out vec3 vColor;
+out float vDistM;
+out float vH;
+
+void main() {
+    float zM = aBaseElevM * uExaggeration + aHeightM;
+    gl_Position = uMvp * vec4(aPosXY.x, aPosXY.y, zM, 1.0);
+    vNormal = aNormal;
+    vColor = aColor;
+    vDistM = length(aPosXY - uCamLocalXY);
+    vH = aHeightM;
+}
+)GLSL";
+
+constexpr const char* kBldFragSrc = R"GLSL(#version 300 es
+precision mediump float;
+
+in vec3 vNormal;
+in vec3 vColor;
+in float vDistM;
+in float vH;
+
+uniform highp vec3 uSunDir;
+uniform highp vec3 uFogColor;
+uniform highp vec3 uTintColor;
+uniform highp float uFogEnabled;
+uniform highp float uIsDark;
+uniform highp float uOpacity;
+
+out vec4 fragColor;
+
+void main() {
+    vec3 n = normalize(vNormal);
+    float ndl = max(dot(n, normalize(uSunDir)), 0.0);
+    float hemi = clamp(n.z * 0.5 + 0.5, 0.0, 1.0);
+    float ao = mix(0.84, 1.0, clamp(vH / 3.5, 0.0, 1.0));
+    vec3 base = vColor * uTintColor;
+    base = mix(base, base * vec3(0.50, 0.58, 0.68), uIsDark);
+    vec3 lit = base * (mix(0.46, 0.72, hemi) + 0.48 * ndl) * ao;
+    if (uFogEnabled > 0.5) {
+        float fogT = smoothstep(9000.0, 32000.0, vDistM);
+        lit = mix(lit, uFogColor, fogT * 0.55);
+    }
+    fragColor = vec4(clamp(lit, 0.0, 1.0), uOpacity);
 }
 )GLSL";
 
@@ -218,15 +321,12 @@ GLuint linkProgram(const char* vsSrc, const char* fsSrc) {
 }
 
 struct TerrainUploadPayload {
-    double centerLat = 0.0;
-    double centerLng = 0.0;
     double originMercX01 = 0.0;
     double originMercY01 = 0.0;
     double cosOriginLat = 1.0;
 
-    std::vector<float> meshVerts;     // 8 floats/vert: x, y, elev, u, v, edge, sx, sy
+    std::vector<float> meshVerts;
     std::vector<uint16_t> meshIndices;
-    std::vector<float> osmVerts;      // 5 floats/vert: x, y, elev, kind, edge
 
     int satW = 0, satH = 0;
     std::vector<uint8_t> satRgba;
@@ -234,18 +334,35 @@ struct TerrainUploadPayload {
     std::vector<uint8_t> topoRgba;
 };
 
+struct VectorBinPayload {
+    std::vector<float> ribVerts;      // 12 floats/vert
+    std::vector<uint32_t> ribIndices;
+    std::vector<float> bldVerts;      // 10 floats/vert
+    uint32_t ribIdxCount = 0;
+    uint32_t bldVertCount = 0;
+};
+
 struct TerrainSharedState {
     std::mutex mu;
-    std::shared_ptr<TerrainUploadPayload> pending;
-    uint64_t version = 0;
+    std::shared_ptr<TerrainUploadPayload> pendingTerrain;
+    uint64_t terrainVersion = 0;
+
+    std::shared_ptr<VectorBinPayload> pendingVector;
+    uint64_t vectorVersion = 0;
 
     std::atomic<bool> visible{true};
     std::atomic<bool> useSatellite{true};
-    std::atomic<bool> showOsm{true};
-    std::atomic<float> exaggeration{2.4f};
+    std::atomic<bool> showRoads{true};
+    std::atomic<float> exaggeration{3.6f};
     std::atomic<float> opacity{1.0f};
     std::atomic<bool> showAtmosphere{true};
     std::atomic<bool> darkMode{false};
+    std::atomic<float> fogR{0.847f};
+    std::atomic<float> fogG{0.894f};
+    std::atomic<float> fogB{0.855f};
+    std::atomic<float> tintR{1.0f};
+    std::atomic<float> tintG{1.0f};
+    std::atomic<float> tintB{1.0f};
 };
 
 class TerrainMeshLayerHost final : public mln::style::CustomLayerHost {
@@ -257,7 +374,8 @@ public:
 
     void initialize(const mln::style::CustomLayerInitParameters&) override {
         terrainProg_ = linkProgram(kTerrainVertSrc, kTerrainFragSrc);
-        osmProg_ = linkProgram(kOsmVertSrc, kOsmFragSrc);
+        ribbonProg_ = linkProgram(kRibbonVertSrc, kRibbonFragSrc);
+        bldProg_ = linkProgram(kBldVertSrc, kBldFragSrc);
 
         if (terrainProg_) {
             uTMvp_ = glGetUniformLocation(terrainProg_, "uMvp");
@@ -267,24 +385,49 @@ public:
             uTLightMix_ = glGetUniformLocation(terrainProg_, "uLightMix");
             uTSunDir_ = glGetUniformLocation(terrainProg_, "uSunDir");
             uTFogColor_ = glGetUniformLocation(terrainProg_, "uFogColor");
+            uTTintColor_ = glGetUniformLocation(terrainProg_, "uTintColor");
             uTFogEnabled_ = glGetUniformLocation(terrainProg_, "uFogEnabled");
             uTIsDark_ = glGetUniformLocation(terrainProg_, "uIsDark");
             uTOpacity_ = glGetUniformLocation(terrainProg_, "uOpacity");
         }
-        if (osmProg_) {
-            uOMvp_ = glGetUniformLocation(osmProg_, "uMvp");
-            uOExag_ = glGetUniformLocation(osmProg_, "uExaggeration");
-            uOLiftM_ = glGetUniformLocation(osmProg_, "uLiftM");
-            uOOpacity_ = glGetUniformLocation(osmProg_, "uOpacity");
+        if (ribbonProg_) {
+            uRMvp_ = glGetUniformLocation(ribbonProg_, "uMvp");
+            uRExag_ = glGetUniformLocation(ribbonProg_, "uExaggeration");
+            uRLiftScale_ = glGetUniformLocation(ribbonProg_, "uLiftScale");
+            uRMajorScale_ = glGetUniformLocation(ribbonProg_, "uMajorScale");
+            uRMinorScale_ = glGetUniformLocation(ribbonProg_, "uMinorScale");
+            uRTrailScale_ = glGetUniformLocation(ribbonProg_, "uTrailScale");
+            uRZoom_ = glGetUniformLocation(ribbonProg_, "uZoom");
+            uRCamXY_ = glGetUniformLocation(ribbonProg_, "uCamLocalXY");
+            uRFogColor_ = glGetUniformLocation(ribbonProg_, "uFogColor");
+            uRTintColor_ = glGetUniformLocation(ribbonProg_, "uTintColor");
+            uRFogEnabled_ = glGetUniformLocation(ribbonProg_, "uFogEnabled");
+            uRIsDark_ = glGetUniformLocation(ribbonProg_, "uIsDark");
+            uROpacity_ = glGetUniformLocation(ribbonProg_, "uOpacity");
+        }
+        if (bldProg_) {
+            uBMvp_ = glGetUniformLocation(bldProg_, "uMvp");
+            uBExag_ = glGetUniformLocation(bldProg_, "uExaggeration");
+            uBCamXY_ = glGetUniformLocation(bldProg_, "uCamLocalXY");
+            uBSunDir_ = glGetUniformLocation(bldProg_, "uSunDir");
+            uBFogColor_ = glGetUniformLocation(bldProg_, "uFogColor");
+            uBTintColor_ = glGetUniformLocation(bldProg_, "uTintColor");
+            uBFogEnabled_ = glGetUniformLocation(bldProg_, "uFogEnabled");
+            uBIsDark_ = glGetUniformLocation(bldProg_, "uIsDark");
+            uBOpacity_ = glGetUniformLocation(bldProg_, "uOpacity");
         }
 
         glGenVertexArrays(1, &meshVao_);
         glGenBuffers(1, &meshVbo_);
         glGenBuffers(1, &meshEbo_);
-        glGenVertexArrays(1, &osmVao_);
-        glGenBuffers(1, &osmVbo_);
-        uploadedVersion_ = 0;
-        LOGI("Initialized TerrainMeshLayerHost (tProg=%u, oProg=%u)", terrainProg_, osmProg_);
+        glGenVertexArrays(1, &ribVao_);
+        glGenBuffers(1, &ribVbo_);
+        glGenBuffers(1, &ribEbo_);
+        glGenVertexArrays(1, &bldVao_);
+        glGenBuffers(1, &bldVbo_);
+        uploadedTerrainVer_ = 0;
+        uploadedVectorVer_ = 0;
+        LOGI("Initialized TerrainMeshLayerHost (t=%u, r=%u, b=%u)", terrainProg_, ribbonProg_, bldProg_);
     }
 
     void render(const mln::style::CustomLayerRenderParameters& params) override {
@@ -311,10 +454,16 @@ public:
 
         const float exag = shared_->exaggeration.load(std::memory_order_relaxed);
         const bool useSat = shared_->useSatellite.load(std::memory_order_relaxed);
-        const bool showOsm = shared_->showOsm.load(std::memory_order_relaxed);
+        const bool showRoads = shared_->showRoads.load(std::memory_order_relaxed);
         const float opacity = shared_->opacity.load(std::memory_order_relaxed);
         const bool fogOn = shared_->showAtmosphere.load(std::memory_order_relaxed);
         const bool isDark = shared_->darkMode.load(std::memory_order_relaxed);
+        const float fogR = shared_->fogR.load(std::memory_order_relaxed);
+        const float fogG = shared_->fogG.load(std::memory_order_relaxed);
+        const float fogB = shared_->fogB.load(std::memory_order_relaxed);
+        const float tintR = shared_->tintR.load(std::memory_order_relaxed);
+        const float tintG = shared_->tintG.load(std::memory_order_relaxed);
+        const float tintB = shared_->tintB.load(std::memory_order_relaxed);
 
         const double camMX = mercX01(params.longitude);
         const double camMY = mercY01(params.latitude);
@@ -329,21 +478,17 @@ public:
         glEnable(GL_BLEND);
         glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
 
-        // 1. Real displaced 3D mountain terrain with satellite/topo drape
+        // 1. Real displaced 3D DEM terrain mesh
         glUseProgram(terrainProg_);
         glUniformMatrix4fv(uTMvp_, 1, GL_FALSE, mvp);
         glUniform1f(uTExag_, exag);
         glUniform2f(uTCamXY_, camEastM, camNorthM);
-        glUniform1f(uTLightMix_, useSat ? 0.58f : 0.24f);
+        glUniform1f(uTLightMix_, useSat ? 0.56f : 0.34f);
         glUniform3f(uTSunDir_, -0.58f, -0.58f, 0.56f);
-        if (isDark) {
-            glUniform3f(uTFogColor_, 0.035f, 0.067f, 0.110f);
-            glUniform1f(uTIsDark_, 1.0f);
-        } else {
-            glUniform3f(uTFogColor_, 0.847f, 0.894f, 0.855f);
-            glUniform1f(uTIsDark_, 0.0f);
-        }
+        glUniform3f(uTFogColor_, fogR, fogG, fogB);
+        glUniform3f(uTTintColor_, tintR, tintG, tintB);
         glUniform1f(uTFogEnabled_, fogOn ? 1.0f : 0.0f);
+        glUniform1f(uTIsDark_, isDark ? 1.0f : 0.0f);
         glUniform1f(uTOpacity_, opacity);
 
         glActiveTexture(GL_TEXTURE0);
@@ -354,19 +499,50 @@ public:
         glDrawElements(GL_TRIANGLES, static_cast<GLsizei>(meshIdxCount_), GL_UNSIGNED_SHORT, nullptr);
         glBindVertexArray(0);
 
-        // 2. Real OSM roads, hiking trails & streams draped directly on the 3D mountain slopes
-        if (showOsm && osmProg_ && osmVertCount_ > 0) {
-            glUseProgram(osmProg_);
-            glUniformMatrix4fv(uOMvp_, 1, GL_FALSE, mvp);
-            glUniform1f(uOExag_, exag);
-            // Scale tiny vertical anti-z-fighting lift gracefully across zoom levels
-            const float liftM = static_cast<float>(std::clamp(18.0 * std::pow(2.0, 12.5 - params.zoom), 4.0, 35.0));
-            glUniform1f(uOLiftM_, liftM);
-            glUniform1f(uOOpacity_, opacity);
-            glLineWidth(3.0f);
+        // 2. TNV3 zoom-adaptive 3D road/casing/bridge/water/trail & junction-cleared lane markings
+        if (showRoads && ribbonProg_ && ribIdxCount_ > 0) {
+            glEnable(GL_BLEND);
+            glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+            glUseProgram(ribbonProg_);
+            glUniformMatrix4fv(uRMvp_, 1, GL_FALSE, mvp);
+            glUniform1f(uRExag_, exag);
+            const float liftScale = static_cast<float>(std::clamp(std::pow(2.0, 14.3 - params.zoom) * 0.90, 0.75, 4.2));
+            const float majorScale = static_cast<float>(std::clamp(std::pow(2.0, 14.4 - params.zoom) * 0.65, 1.0, 7.8));
+            const float minorScale = static_cast<float>(std::clamp(std::pow(2.0, 14.3 - params.zoom) * 0.36, 1.0, 4.2));
+            const float trailScale = static_cast<float>(std::clamp(std::pow(2.0, 14.2 - params.zoom) * 0.28, 1.0, 3.0));
+            glUniform1f(uRLiftScale_, liftScale);
+            glUniform1f(uRMajorScale_, majorScale);
+            glUniform1f(uRMinorScale_, minorScale);
+            glUniform1f(uRTrailScale_, trailScale);
+            glUniform1f(uRZoom_, static_cast<float>(params.zoom));
+            glUniform2f(uRCamXY_, camEastM, camNorthM);
+            glUniform3f(uRFogColor_, fogR, fogG, fogB);
+            glUniform3f(uRTintColor_, tintR, tintG, tintB);
+            glUniform1f(uRFogEnabled_, fogOn ? 1.0f : 0.0f);
+            glUniform1f(uRIsDark_, isDark ? 1.0f : 0.0f);
+            glUniform1f(uROpacity_, opacity);
 
-            glBindVertexArray(osmVao_);
-            glDrawArrays(GL_LINES, 0, static_cast<GLsizei>(osmVertCount_));
+            glBindVertexArray(ribVao_);
+            glDrawElements(GL_TRIANGLES, static_cast<GLsizei>(ribIdxCount_), GL_UNSIGNED_INT, nullptr);
+            glBindVertexArray(0);
+        }
+
+        // 3. Real 3D temples & landmark village buildings seated flush on DEM elevation
+        if (showRoads && bldProg_ && bldVertCount_ > 0 && params.zoom >= 11.4 && exag > 0.01f) {
+            glDisable(GL_BLEND);
+            glUseProgram(bldProg_);
+            glUniformMatrix4fv(uBMvp_, 1, GL_FALSE, mvp);
+            glUniform1f(uBExag_, exag);
+            glUniform2f(uBCamXY_, camEastM, camNorthM);
+            glUniform3f(uBSunDir_, -0.58f, -0.58f, 0.56f);
+            glUniform3f(uBFogColor_, fogR, fogG, fogB);
+            glUniform3f(uBTintColor_, tintR, tintG, tintB);
+            glUniform1f(uBFogEnabled_, fogOn ? 1.0f : 0.0f);
+            glUniform1f(uBIsDark_, isDark ? 1.0f : 0.0f);
+            glUniform1f(uBOpacity_, opacity);
+
+            glBindVertexArray(bldVao_);
+            glDrawArrays(GL_TRIANGLES, 0, static_cast<GLsizei>(bldVertCount_));
             glBindVertexArray(0);
         }
 
@@ -376,25 +552,34 @@ public:
     }
 
     void contextLost() override {
-        terrainProg_ = osmProg_ = 0;
+        terrainProg_ = ribbonProg_ = bldProg_ = 0;
         meshVao_ = meshVbo_ = meshEbo_ = 0;
-        osmVao_ = osmVbo_ = 0;
+        ribVao_ = ribVbo_ = ribEbo_ = 0;
+        bldVao_ = bldVbo_ = 0;
         satTex_ = topoTex_ = 0;
-        uploadedVersion_ = 0;
+        uploadedTerrainVer_ = 0;
+        uploadedVectorVer_ = 0;
     }
 
     void deinitialize() override {
         if (meshVao_) glDeleteVertexArrays(1, &meshVao_);
-        if (osmVao_) glDeleteVertexArrays(1, &osmVao_);
+        if (ribVao_) glDeleteVertexArrays(1, &ribVao_);
+        if (bldVao_) glDeleteVertexArrays(1, &bldVao_);
         if (meshVbo_) glDeleteBuffers(1, &meshVbo_);
         if (meshEbo_) glDeleteBuffers(1, &meshEbo_);
-        if (osmVbo_) glDeleteBuffers(1, &osmVbo_);
+        if (ribVbo_) glDeleteBuffers(1, &ribVbo_);
+        if (ribEbo_) glDeleteBuffers(1, &ribEbo_);
+        if (bldVbo_) glDeleteBuffers(1, &bldVbo_);
         if (satTex_) glDeleteTextures(1, &satTex_);
         if (topoTex_) glDeleteTextures(1, &topoTex_);
         if (terrainProg_) glDeleteProgram(terrainProg_);
-        if (osmProg_) glDeleteProgram(osmProg_);
-        meshVao_ = osmVao_ = meshVbo_ = meshEbo_ = osmVbo_ = satTex_ = topoTex_ = terrainProg_ = osmProg_ = 0;
-        uploadedVersion_ = 0;
+        if (ribbonProg_) glDeleteProgram(ribbonProg_);
+        if (bldProg_) glDeleteProgram(bldProg_);
+        meshVao_ = ribVao_ = bldVao_ = 0;
+        meshVbo_ = meshEbo_ = ribVbo_ = ribEbo_ = bldVbo_ = 0;
+        satTex_ = topoTex_ = terrainProg_ = ribbonProg_ = bldProg_ = 0;
+        uploadedTerrainVer_ = 0;
+        uploadedVectorVer_ = 0;
     }
 
 private:
@@ -414,88 +599,122 @@ private:
     }
 
     void uploadIfNeeded() {
-        std::shared_ptr<TerrainUploadPayload> next;
-        uint64_t nextVer = 0;
+        std::shared_ptr<TerrainUploadPayload> nextT;
+        uint64_t nextTVer = 0;
+        std::shared_ptr<VectorBinPayload> nextV;
+        uint64_t nextVVer = 0;
         {
             std::lock_guard<std::mutex> lock(shared_->mu);
-            if (shared_->version != uploadedVersion_ && shared_->pending) {
-                next = shared_->pending;
-                nextVer = shared_->version;
+            if (shared_->terrainVersion != uploadedTerrainVer_ && shared_->pendingTerrain) {
+                nextT = shared_->pendingTerrain;
+                nextTVer = shared_->terrainVersion;
+            }
+            if (shared_->vectorVersion != uploadedVectorVer_ && shared_->pendingVector) {
+                nextV = shared_->pendingVector;
+                nextVVer = shared_->vectorVersion;
             }
         }
-        if (!next) return;
 
-        // Upload mesh VAO
-        glBindVertexArray(meshVao_);
-        glBindBuffer(GL_ARRAY_BUFFER, meshVbo_);
-        glBufferData(GL_ARRAY_BUFFER,
-                     static_cast<GLsizeiptr>(next->meshVerts.size() * sizeof(float)),
-                     next->meshVerts.data(),
-                     GL_STATIC_DRAW);
-        glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, meshEbo_);
-        glBufferData(GL_ELEMENT_ARRAY_BUFFER,
-                     static_cast<GLsizeiptr>(next->meshIndices.size() * sizeof(uint16_t)),
-                     next->meshIndices.data(),
-                     GL_STATIC_DRAW);
-        constexpr GLsizei kStride = 8 * sizeof(float);
-        glEnableVertexAttribArray(0);
-        glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, kStride, reinterpret_cast<void*>(0));
-        glEnableVertexAttribArray(1);
-        glVertexAttribPointer(1, 1, GL_FLOAT, GL_FALSE, kStride, reinterpret_cast<void*>(2 * sizeof(float)));
-        glEnableVertexAttribArray(2);
-        glVertexAttribPointer(2, 2, GL_FLOAT, GL_FALSE, kStride, reinterpret_cast<void*>(3 * sizeof(float)));
-        glEnableVertexAttribArray(3);
-        glVertexAttribPointer(3, 1, GL_FLOAT, GL_FALSE, kStride, reinterpret_cast<void*>(5 * sizeof(float)));
-        glEnableVertexAttribArray(4);
-        glVertexAttribPointer(4, 2, GL_FLOAT, GL_FALSE, kStride, reinterpret_cast<void*>(6 * sizeof(float)));
-        glBindVertexArray(0);
+        if (nextT) {
+            glBindVertexArray(meshVao_);
+            glBindBuffer(GL_ARRAY_BUFFER, meshVbo_);
+            glBufferData(GL_ARRAY_BUFFER, static_cast<GLsizeiptr>(nextT->meshVerts.size() * sizeof(float)), nextT->meshVerts.data(), GL_STATIC_DRAW);
+            glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, meshEbo_);
+            glBufferData(GL_ELEMENT_ARRAY_BUFFER, static_cast<GLsizeiptr>(nextT->meshIndices.size() * sizeof(uint16_t)), nextT->meshIndices.data(), GL_STATIC_DRAW);
+            constexpr GLsizei kStride = 8 * sizeof(float);
+            glEnableVertexAttribArray(0);
+            glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, kStride, reinterpret_cast<void*>(0));
+            glEnableVertexAttribArray(1);
+            glVertexAttribPointer(1, 1, GL_FLOAT, GL_FALSE, kStride, reinterpret_cast<void*>(2 * sizeof(float)));
+            glEnableVertexAttribArray(2);
+            glVertexAttribPointer(2, 2, GL_FLOAT, GL_FALSE, kStride, reinterpret_cast<void*>(3 * sizeof(float)));
+            glEnableVertexAttribArray(3);
+            glVertexAttribPointer(3, 1, GL_FLOAT, GL_FALSE, kStride, reinterpret_cast<void*>(5 * sizeof(float)));
+            glEnableVertexAttribArray(4);
+            glVertexAttribPointer(4, 2, GL_FLOAT, GL_FALSE, kStride, reinterpret_cast<void*>(6 * sizeof(float)));
+            glBindVertexArray(0);
 
-        // Upload OSM lines VAO
-        glBindVertexArray(osmVao_);
-        glBindBuffer(GL_ARRAY_BUFFER, osmVbo_);
-        glBufferData(GL_ARRAY_BUFFER,
-                     static_cast<GLsizeiptr>(next->osmVerts.size() * sizeof(float)),
-                     next->osmVerts.data(),
-                     GL_STATIC_DRAW);
-        constexpr GLsizei kOStride = 5 * sizeof(float);
-        glEnableVertexAttribArray(0);
-        glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, kOStride, reinterpret_cast<void*>(0));
-        glEnableVertexAttribArray(1);
-        glVertexAttribPointer(1, 1, GL_FLOAT, GL_FALSE, kOStride, reinterpret_cast<void*>(2 * sizeof(float)));
-        glEnableVertexAttribArray(2);
-        glVertexAttribPointer(2, 1, GL_FLOAT, GL_FALSE, kOStride, reinterpret_cast<void*>(3 * sizeof(float)));
-        glEnableVertexAttribArray(3);
-        glVertexAttribPointer(3, 1, GL_FLOAT, GL_FALSE, kOStride, reinterpret_cast<void*>(4 * sizeof(float)));
-        glBindVertexArray(0);
+            satTex_ = uploadRgbaTexture(nextT->satW, nextT->satH, nextT->satRgba, satTex_);
+            topoTex_ = uploadRgbaTexture(nextT->topoW, nextT->topoH, nextT->topoRgba, topoTex_);
+            meshIdxCount_ = static_cast<uint32_t>(nextT->meshIndices.size());
+            activeMeta_ = nextT;
+            uploadedTerrainVer_ = nextTVer;
+            LOGI("Uploaded terrain DEM v%llu (%u tris, sat %dx%d, topo %dx%d)",
+                 static_cast<unsigned long long>(nextTVer), meshIdxCount_ / 3, nextT->satW, nextT->satH, nextT->topoW, nextT->topoH);
+        }
 
-        satTex_ = uploadRgbaTexture(next->satW, next->satH, next->satRgba, satTex_);
-        topoTex_ = uploadRgbaTexture(next->topoW, next->topoH, next->topoRgba, topoTex_);
+        if (nextV) {
+            glBindVertexArray(ribVao_);
+            glBindBuffer(GL_ARRAY_BUFFER, ribVbo_);
+            glBufferData(GL_ARRAY_BUFFER, static_cast<GLsizeiptr>(nextV->ribVerts.size() * sizeof(float)), nextV->ribVerts.data(), GL_STATIC_DRAW);
+            glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, ribEbo_);
+            glBufferData(GL_ELEMENT_ARRAY_BUFFER, static_cast<GLsizeiptr>(nextV->ribIndices.size() * sizeof(uint32_t)), nextV->ribIndices.data(), GL_STATIC_DRAW);
+            constexpr GLsizei kRStride = 12 * sizeof(float);
+            glEnableVertexAttribArray(0);
+            glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, kRStride, reinterpret_cast<void*>(0));
+            glEnableVertexAttribArray(1);
+            glVertexAttribPointer(1, 1, GL_FLOAT, GL_FALSE, kRStride, reinterpret_cast<void*>(2 * sizeof(float)));
+            glEnableVertexAttribArray(2);
+            glVertexAttribPointer(2, 1, GL_FLOAT, GL_FALSE, kRStride, reinterpret_cast<void*>(3 * sizeof(float)));
+            glEnableVertexAttribArray(3);
+            glVertexAttribPointer(3, 2, GL_FLOAT, GL_FALSE, kRStride, reinterpret_cast<void*>(4 * sizeof(float)));
+            glEnableVertexAttribArray(4);
+            glVertexAttribPointer(4, 1, GL_FLOAT, GL_FALSE, kRStride, reinterpret_cast<void*>(6 * sizeof(float)));
+            glEnableVertexAttribArray(5);
+            glVertexAttribPointer(5, 1, GL_FLOAT, GL_FALSE, kRStride, reinterpret_cast<void*>(7 * sizeof(float)));
+            glEnableVertexAttribArray(6);
+            glVertexAttribPointer(6, 3, GL_FLOAT, GL_FALSE, kRStride, reinterpret_cast<void*>(8 * sizeof(float)));
+            glEnableVertexAttribArray(7);
+            glVertexAttribPointer(7, 1, GL_FLOAT, GL_FALSE, kRStride, reinterpret_cast<void*>(11 * sizeof(float)));
+            glBindVertexArray(0);
+
+            glBindVertexArray(bldVao_);
+            glBindBuffer(GL_ARRAY_BUFFER, bldVbo_);
+            glBufferData(GL_ARRAY_BUFFER, static_cast<GLsizeiptr>(nextV->bldVerts.size() * sizeof(float)), nextV->bldVerts.data(), GL_STATIC_DRAW);
+            constexpr GLsizei kBStride = 10 * sizeof(float);
+            glEnableVertexAttribArray(0);
+            glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, kBStride, reinterpret_cast<void*>(0));
+            glEnableVertexAttribArray(1);
+            glVertexAttribPointer(1, 1, GL_FLOAT, GL_FALSE, kBStride, reinterpret_cast<void*>(2 * sizeof(float)));
+            glEnableVertexAttribArray(2);
+            glVertexAttribPointer(2, 1, GL_FLOAT, GL_FALSE, kBStride, reinterpret_cast<void*>(3 * sizeof(float)));
+            glEnableVertexAttribArray(3);
+            glVertexAttribPointer(3, 3, GL_FLOAT, GL_FALSE, kBStride, reinterpret_cast<void*>(4 * sizeof(float)));
+            glEnableVertexAttribArray(4);
+            glVertexAttribPointer(4, 3, GL_FLOAT, GL_FALSE, kBStride, reinterpret_cast<void*>(7 * sizeof(float)));
+            glBindVertexArray(0);
+
+            ribIdxCount_ = nextV->ribIdxCount;
+            bldVertCount_ = nextV->bldVertCount;
+            uploadedVectorVer_ = nextVVer;
+            LOGI("Uploaded TNV3 ribbons v%llu (%u ribbon tris, %u bld tris)",
+                 static_cast<unsigned long long>(nextVVer), ribIdxCount_ / 3, bldVertCount_ / 3);
+        }
 
         glBindBuffer(GL_ARRAY_BUFFER, 0);
         glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, 0);
-
-        meshIdxCount_ = static_cast<uint32_t>(next->meshIndices.size());
-        osmVertCount_ = static_cast<uint32_t>(next->osmVerts.size() / 5);
-        activeMeta_ = next;
-        uploadedVersion_ = nextVer;
-        LOGI("Uploaded terrain mesh v%llu (%u tris, %u osm verts, sat %dx%d)",
-             static_cast<unsigned long long>(nextVer), meshIdxCount_ / 3, osmVertCount_, next->satW, next->satH);
     }
 
     std::shared_ptr<TerrainSharedState> shared_;
     std::shared_ptr<TerrainUploadPayload> activeMeta_;
-    uint64_t uploadedVersion_ = 0;
+    uint64_t uploadedTerrainVer_ = 0;
+    uint64_t uploadedVectorVer_ = 0;
     uint32_t meshIdxCount_ = 0;
-    uint32_t osmVertCount_ = 0;
+    uint32_t ribIdxCount_ = 0;
+    uint32_t bldVertCount_ = 0;
 
-    GLuint terrainProg_ = 0, osmProg_ = 0;
+    GLuint terrainProg_ = 0, ribbonProg_ = 0, bldProg_ = 0;
     GLuint meshVao_ = 0, meshVbo_ = 0, meshEbo_ = 0;
-    GLuint osmVao_ = 0, osmVbo_ = 0;
+    GLuint ribVao_ = 0, ribVbo_ = 0, ribEbo_ = 0;
+    GLuint bldVao_ = 0, bldVbo_ = 0;
     GLuint satTex_ = 0, topoTex_ = 0;
 
     GLint uTMvp_ = -1, uTExag_ = -1, uTCamXY_ = -1, uTTex_ = -1, uTLightMix_ = -1;
-    GLint uTSunDir_ = -1, uTFogColor_ = -1, uTFogEnabled_ = -1, uTIsDark_ = -1, uTOpacity_ = -1;
-    GLint uOMvp_ = -1, uOExag_ = -1, uOLiftM_ = -1, uOOpacity_ = -1;
+    GLint uTSunDir_ = -1, uTFogColor_ = -1, uTTintColor_ = -1, uTFogEnabled_ = -1, uTIsDark_ = -1, uTOpacity_ = -1;
+    GLint uRMvp_ = -1, uRExag_ = -1, uRLiftScale_ = -1, uRMajorScale_ = -1, uRMinorScale_ = -1, uRTrailScale_ = -1;
+    GLint uRZoom_ = -1, uRCamXY_ = -1, uRFogColor_ = -1, uRTintColor_ = -1, uRFogEnabled_ = -1, uRIsDark_ = -1, uROpacity_ = -1;
+    GLint uBMvp_ = -1, uBExag_ = -1, uBCamXY_ = -1, uBSunDir_ = -1;
+    GLint uBFogColor_ = -1, uBTintColor_ = -1, uBFogEnabled_ = -1, uBIsDark_ = -1, uBOpacity_ = -1;
 };
 
 struct TerrainHandle {
@@ -507,18 +726,13 @@ struct TerrainHandle {
 extern "C" {
 
 JNIEXPORT jlong JNICALL
-Java_com_example_travelapp_feature_featuredmap_TerrainMeshCustomLayer_nativeCreateHandle(
-    JNIEnv*,
-    jclass) {
+Java_com_example_travelapp_feature_featuredmap_TerrainMeshCustomLayer_nativeCreateHandle(JNIEnv*, jclass) {
     auto* handle = new TerrainHandle{std::make_shared<TerrainSharedState>()};
     return reinterpret_cast<jlong>(handle);
 }
 
 JNIEXPORT jlong JNICALL
-Java_com_example_travelapp_feature_featuredmap_TerrainMeshCustomLayer_nativeCreateHost(
-    JNIEnv*,
-    jclass,
-    jlong handlePtr) {
+Java_com_example_travelapp_feature_featuredmap_TerrainMeshCustomLayer_nativeCreateHost(JNIEnv*, jclass, jlong handlePtr) {
     auto* handle = reinterpret_cast<TerrainHandle*>(handlePtr);
     if (!handle) return 0L;
     auto* host = new TerrainMeshLayerHost(handle->shared);
@@ -526,10 +740,7 @@ Java_com_example_travelapp_feature_featuredmap_TerrainMeshCustomLayer_nativeCrea
 }
 
 JNIEXPORT void JNICALL
-Java_com_example_travelapp_feature_featuredmap_TerrainMeshCustomLayer_nativeDestroyHandle(
-    JNIEnv*,
-    jclass,
-    jlong handlePtr) {
+Java_com_example_travelapp_feature_featuredmap_TerrainMeshCustomLayer_nativeDestroyHandle(JNIEnv*, jclass, jlong handlePtr) {
     delete reinterpret_cast<TerrainHandle*>(handlePtr);
 }
 
@@ -542,7 +753,6 @@ Java_com_example_travelapp_feature_featuredmap_TerrainMeshCustomLayer_nativeUplo
     jdouble centerLng,
     jfloatArray meshVertsArr,
     jshortArray meshIndicesArr,
-    jfloatArray osmVertsArr,
     jint satW,
     jint satH,
     jbyteArray satRgbaArr,
@@ -553,8 +763,6 @@ Java_com_example_travelapp_feature_featuredmap_TerrainMeshCustomLayer_nativeUplo
     if (!handle || !meshVertsArr || !meshIndicesArr) return JNI_FALSE;
 
     auto payload = std::make_shared<TerrainUploadPayload>();
-    payload->centerLat = centerLat;
-    payload->centerLng = centerLng;
     payload->originMercX01 = mercX01(centerLng);
     payload->originMercY01 = mercY01(centerLat);
     payload->cosOriginLat = std::cos(centerLat * (kPi / 180.0));
@@ -566,14 +774,6 @@ Java_com_example_travelapp_feature_featuredmap_TerrainMeshCustomLayer_nativeUplo
     const jsize miLen = env->GetArrayLength(meshIndicesArr);
     payload->meshIndices.resize(static_cast<size_t>(miLen));
     env->GetShortArrayRegion(meshIndicesArr, 0, miLen, reinterpret_cast<jshort*>(payload->meshIndices.data()));
-
-    if (osmVertsArr) {
-        const jsize ovLen = env->GetArrayLength(osmVertsArr);
-        if (ovLen > 0) {
-            payload->osmVerts.resize(static_cast<size_t>(ovLen));
-            env->GetFloatArrayRegion(osmVertsArr, 0, ovLen, payload->osmVerts.data());
-        }
-    }
 
     if (satRgbaArr && satW > 0 && satH > 0) {
         const jsize len = env->GetArrayLength(satRgbaArr);
@@ -593,10 +793,71 @@ Java_com_example_travelapp_feature_featuredmap_TerrainMeshCustomLayer_nativeUplo
 
     {
         std::lock_guard<std::mutex> lock(handle->shared->mu);
-        handle->shared->pending = std::move(payload);
-        handle->shared->version++;
+        handle->shared->pendingTerrain = std::move(payload);
+        handle->shared->terrainVersion++;
     }
-    LOGI("Staged terrain payload (%d verts, %d indices)", mvLen / 8, miLen);
+    LOGI("Staged terrain DEM (%d verts, %d indices)", mvLen / 8, miLen);
+    return JNI_TRUE;
+}
+
+JNIEXPORT jboolean JNICALL
+Java_com_example_travelapp_feature_featuredmap_TerrainMeshCustomLayer_nativeUploadVectorBin(
+    JNIEnv* env,
+    jclass,
+    jlong handlePtr,
+    jbyteArray bytes) {
+    auto* handle = reinterpret_cast<TerrainHandle*>(handlePtr);
+    if (!handle || !bytes) return JNI_FALSE;
+
+    const jsize len = env->GetArrayLength(bytes);
+    if (len < 32) return JNI_FALSE;
+
+    std::vector<uint8_t> buf(static_cast<size_t>(len));
+    env->GetByteArrayRegion(bytes, 0, len, reinterpret_cast<jbyte*>(buf.data()));
+
+    if (std::memcmp(buf.data(), "TNV3", 4) != 0) {
+        LOGE("Invalid TNV3 magic");
+        return JNI_FALSE;
+    }
+
+    size_t off = 4 + 16;
+    auto readU32 = [&](uint32_t& out) {
+        std::memcpy(&out, buf.data() + off, 4);
+        off += 4;
+    };
+    uint32_t ribVCount = 0, ribICount = 0, bldVCount = 0;
+    readU32(ribVCount);
+    readU32(ribICount);
+    readU32(bldVCount);
+
+    const size_t rvBytes = static_cast<size_t>(ribVCount) * 12 * sizeof(float);
+    const size_t riBytes = static_cast<size_t>(ribICount) * sizeof(uint32_t);
+    const size_t bvBytes = static_cast<size_t>(bldVCount) * 10 * sizeof(float);
+    if (off + rvBytes + riBytes + bvBytes > buf.size()) {
+        LOGE("Truncated TNV3 payload (%zu > %zu)", off + rvBytes + riBytes + bvBytes, buf.size());
+        return JNI_FALSE;
+    }
+
+    auto v = std::make_shared<VectorBinPayload>();
+    v->ribIdxCount = ribICount;
+    v->bldVertCount = bldVCount;
+    v->ribVerts.resize(static_cast<size_t>(ribVCount) * 12);
+    std::memcpy(v->ribVerts.data(), buf.data() + off, rvBytes);
+    off += rvBytes;
+
+    v->ribIndices.resize(ribICount);
+    std::memcpy(v->ribIndices.data(), buf.data() + off, riBytes);
+    off += riBytes;
+
+    v->bldVerts.resize(static_cast<size_t>(bldVCount) * 10);
+    std::memcpy(v->bldVerts.data(), buf.data() + off, bvBytes);
+
+    {
+        std::lock_guard<std::mutex> lock(handle->shared->mu);
+        handle->shared->pendingVector = std::move(v);
+        handle->shared->vectorVersion++;
+    }
+    LOGI("Staged TNV3 (%u rib verts, %u rib tris, %u bld tris)", ribVCount, ribICount / 3, bldVCount / 3);
     return JNI_TRUE;
 }
 
@@ -607,20 +868,32 @@ Java_com_example_travelapp_feature_featuredmap_TerrainMeshCustomLayer_nativeSetP
     jlong handlePtr,
     jboolean visible,
     jboolean useSatellite,
-    jboolean showOsm,
+    jboolean showRoads,
     jfloat exaggeration,
     jfloat opacity,
     jboolean showAtmosphere,
-    jboolean darkMode) {
+    jboolean darkMode,
+    jfloat fogR,
+    jfloat fogG,
+    jfloat fogB,
+    jfloat tintR,
+    jfloat tintG,
+    jfloat tintB) {
     auto* handle = reinterpret_cast<TerrainHandle*>(handlePtr);
     if (!handle) return;
     handle->shared->visible.store(visible == JNI_TRUE, std::memory_order_relaxed);
     handle->shared->useSatellite.store(useSatellite == JNI_TRUE, std::memory_order_relaxed);
-    handle->shared->showOsm.store(showOsm == JNI_TRUE, std::memory_order_relaxed);
+    handle->shared->showRoads.store(showRoads == JNI_TRUE, std::memory_order_relaxed);
     handle->shared->exaggeration.store(exaggeration, std::memory_order_relaxed);
     handle->shared->opacity.store(opacity, std::memory_order_relaxed);
     handle->shared->showAtmosphere.store(showAtmosphere == JNI_TRUE, std::memory_order_relaxed);
     handle->shared->darkMode.store(darkMode == JNI_TRUE, std::memory_order_relaxed);
+    handle->shared->fogR.store(fogR, std::memory_order_relaxed);
+    handle->shared->fogG.store(fogG, std::memory_order_relaxed);
+    handle->shared->fogB.store(fogB, std::memory_order_relaxed);
+    handle->shared->tintR.store(tintR, std::memory_order_relaxed);
+    handle->shared->tintG.store(tintG, std::memory_order_relaxed);
+    handle->shared->tintB.store(tintB, std::memory_order_relaxed);
 }
 
 } // extern "C"

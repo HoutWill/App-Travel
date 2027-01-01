@@ -41,6 +41,7 @@ data class PhnomKulenTerrainBundle(
     val osmPolylines: List<KulenPolyline>,
     val satelliteBitmap: Bitmap,
     val topoBitmap: Bitmap,
+    val vectorBinBytes: ByteArray? = null,
 ) {
     /** Real horizontal span in kilometers (east-west). */
     val widthKm: Double
@@ -86,7 +87,7 @@ data class PhnomKulenTerrainBundle(
     companion object {
         private const val ASSET_DIR = "maps/phnom_kulen"
 
-        fun loadFromAssets(context: Context): PhnomKulenTerrainBundle {
+        fun loadFromAssets(context: Context, parseGeoJson: Boolean = true): PhnomKulenTerrainBundle {
             val am = context.assets
             val metaRaw = am.open("$ASSET_DIR/terrain_meta.json").bufferedReader().use { it.readText() }
             val meta = JSONObject(metaRaw)
@@ -125,30 +126,41 @@ data class PhnomKulenTerrainBundle(
                 elevs[i] = buf.float
             }
 
-            // Read real OSM GeoJSON and extract polylines for 3D terrain draping
-            val osmRaw = am.open("$ASSET_DIR/osm_features.geojson").bufferedReader().use { it.readText() }
-            val osmObj = JSONObject(osmRaw)
-            val feats = osmObj.getJSONArray("features")
-            val lines = ArrayList<KulenPolyline>(feats.length())
-            for (i in 0 until feats.length()) {
-                val f = feats.optJSONObject(i) ?: continue
-                val geom = f.optJSONObject("geometry") ?: continue
-                if (geom.optString("type") != "LineString") continue
-                val kind = f.optJSONObject("properties")?.optString("kind") ?: continue
-                if (kind != "road" && kind != "trail" && kind != "water") continue
-                val coords = geom.optJSONArray("coordinates") ?: continue
-                if (coords.length() < 2) continue
-                val pts = ArrayList<Pair<Double, Double>>(coords.length())
-                for (j in 0 until coords.length()) {
-                    val c = coords.getJSONArray(j)
-                    val lng = c.getDouble(0)
-                    val lat = c.getDouble(1)
-                    if (lat in south..north && lng in west..east) {
-                        pts.add(lat to lng)
+            // Load pre-baked TNV2 binary ribbons & 3D buildings if available (fast <15ms load!)
+            val vectorBinBytes = runCatching {
+                am.open("$ASSET_DIR/kulen_vector.bin").use { it.readBytes() }
+            }.getOrNull()
+
+            // Only parse GeoJSON if legacy GL view requests osmPolylines/osmGeoJson
+            val osmRaw = if (parseGeoJson) {
+                am.open("$ASSET_DIR/osm_features.geojson").bufferedReader().use { it.readText() }
+            } else {
+                ""
+            }
+            val lines = ArrayList<KulenPolyline>()
+            if (osmRaw.isNotEmpty()) {
+                val osmObj = JSONObject(osmRaw)
+                val feats = osmObj.getJSONArray("features")
+                for (i in 0 until feats.length()) {
+                    val f = feats.optJSONObject(i) ?: continue
+                    val geom = f.optJSONObject("geometry") ?: continue
+                    if (geom.optString("type") != "LineString") continue
+                    val kind = f.optJSONObject("properties")?.optString("kind") ?: continue
+                    if (kind != "road" && kind != "trail" && kind != "water") continue
+                    val coords = geom.optJSONArray("coordinates") ?: continue
+                    if (coords.length() < 2) continue
+                    val pts = ArrayList<Pair<Double, Double>>(coords.length())
+                    for (j in 0 until coords.length()) {
+                        val c = coords.getJSONArray(j)
+                        val lng = c.getDouble(0)
+                        val lat = c.getDouble(1)
+                        if (lat in south..north && lng in west..east) {
+                            pts.add(lat to lng)
+                        }
                     }
-                }
-                if (pts.size >= 2) {
-                    lines.add(KulenPolyline(kind = kind, coords = pts))
+                    if (pts.size >= 2) {
+                        lines.add(KulenPolyline(kind = kind, coords = pts))
+                    }
                 }
             }
 
@@ -172,6 +184,7 @@ data class PhnomKulenTerrainBundle(
                 osmPolylines = lines,
                 satelliteBitmap = satBmp,
                 topoBitmap = topoBmp,
+                vectorBinBytes = vectorBinBytes,
             )
         }
     }

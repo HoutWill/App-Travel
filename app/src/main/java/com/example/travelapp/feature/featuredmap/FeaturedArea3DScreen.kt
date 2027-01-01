@@ -144,6 +144,7 @@ private const val SRC_PLACES = "src-places"
 private const val SRC_CROSSWALKS = "src-crosswalks"
 private const val SRC_TRAFFIC_LIGHTS = "src-traffic-lights"
 private const val SRC_TREES_3D = "src-trees-3d"
+private const val SRC_MEDIAN_SIGNS = "src-median-signs"
 private const val SRC_CITY_DETAILS = "src-city-details"
 private const val SRC_STREET_LAMPS = "src-street-lamps"
 private const val SRC_HEADLIGHT = "src-headlight"
@@ -158,6 +159,12 @@ private const val LYR_USER_ACCURACY = "lyr-user-accuracy"
 private const val LYR_DROPPED_PIN = "lyr-dropped-pin"
 private const val IMG_HOME_PIN = "img-home-pin"
 private const val IMG_DROPPED_PIN = "img-dropped-pin"
+private const val IMG_MEDIAN_SIGN = "img-median-sign"
+private const val LYR_MEDIANS_AO = "lyr-medians-ao"
+private const val LYR_MEDIANS_BASE = "lyr-medians-base"
+private const val LYR_MEDIANS_CAP = "lyr-medians-cap"
+private const val LYR_MEDIANS_STRIPE = "lyr-medians-stripe"
+private const val LYR_MEDIAN_SIGNS = "lyr-median-signs"
 
 private const val LYR_GREEN_FILL = "lyr-green-fill"
 private const val LYR_GREEN_CANOPY = "lyr-green-canopy"
@@ -202,12 +209,13 @@ private const val LYR_TREES_3D = "lyr-trees-3d"
 private const val LYR_BRIDGE_SHADOW = "lyr-bridge-shadow"
 private const val LYR_BRIDGES_3D = "lyr-bridges-3d"
 private const val LYR_SLOPED_BRIDGES_GL = "lyr-sloped-bridges-gl"
+private const val LYR_HERO_BRIDGES_GL = "lyr-hero-bridges-gl"
 private const val LYR_TERRAIN_MESH_GL = "lyr-terrain-mesh-gl"
 private const val SRC_KULEN_PINS = "src-kulen-pins"
 private const val LYR_KULEN_PINS_HALO = "lyr-kulen-pins-halo"
 private const val LYR_KULEN_PINS_DOT = "lyr-kulen-pins-dot"
 private const val KULEN_CENTER_LAT = 13.568
-private const val KULEN_CENTER_LNG = 104.115
+private const val KULEN_CENTER_LNG = 104.095
 
 private const val IMG_ARROW_S = "img-arrow-s"
 private const val IMG_ARROW_L = "img-arrow-l"
@@ -247,7 +255,7 @@ private val GROUND_ROAD_IDS = listOf(
     LYR_ROAD_OW_EDGE_LEFT, LYR_ROAD_OW_EDGE_RIGHT,
     LYR_ROAD_LANE_LEFT, LYR_ROAD_LANE_RIGHT, LYR_ROAD_EDGE_LEFT, LYR_ROAD_EDGE_RIGHT,
     LYR_CROSSWALKS, LYR_STOP_BARS, LYR_ROAD_ARROWS,
-    "lyr-medians-3d",
+    LYR_MEDIANS_AO, LYR_MEDIANS_BASE, "lyr-medians-3d", LYR_MEDIANS_CAP, LYR_MEDIANS_STRIPE,
 )
 private const val LYR_BUILDINGS_SHADOW = "lyr-buildings-shadow"
 private const val LYR_BUILDINGS_2D = "lyr-buildings-2d"
@@ -255,6 +263,7 @@ private const val LYR_BUILDINGS_2D_OUTLINE = "lyr-buildings-2d-outline"
 private const val LYR_BUILDINGS_3D = "lyr-buildings-3d"
 private const val LYR_HIGHLIGHT_3D = "lyr-highlight-3d"
 private const val LYR_HIGHLIGHT_OUTLINE = "lyr-highlight-outline"
+private const val LYR_ROUTE_LANE_RIBBON = "lyr-route-lane-ribbon"
 private const val LYR_ROUTE_CASING = "lyr-route-casing"
 private const val LYR_ROUTE_LINE = "lyr-route-line"
 private const val LYR_ROUTE_LINE_WALK = "lyr-route-line-walk"
@@ -412,6 +421,50 @@ private fun createDroppedPinBitmap(): Bitmap {
     return bmp
 }
 
+private fun createMedianSignBitmap(): Bitmap {
+    val w = 48
+    val h = 68
+    val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+    bmp.density = DisplayMetrics.DENSITY_DEFAULT
+    val c = Canvas(bmp)
+    val shadow = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = android.graphics.Color.argb(95, 15, 23, 42) }
+    val dark = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = android.graphics.Color.parseColor("#0F172A") }
+    val yellow = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = android.graphics.Color.parseColor("#FACC15") }
+    val hiYellow = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = android.graphics.Color.parseColor("#FEF08A") }
+    val border = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = android.graphics.Color.parseColor("#0F172A")
+        style = Paint.Style.STROKE
+        strokeWidth = 3.5f
+    }
+    // Ground shadow + dark steel post + amber collar
+    c.drawOval(RectF(12f, 60f, 36f, 67f), shadow)
+    c.drawRect(21f, 46f, 27f, 64f, dark)
+    c.drawRoundRect(RectF(18f, 58f, 30f, 64f), 2f, 2f, yellow)
+    // Yellow signboard with crisp black border + subtle reflective top glint
+    val board = RectF(6f, 4f, 42f, 48f)
+    c.drawRoundRect(board, 6f, 6f, yellow)
+    c.drawRoundRect(RectF(9f, 7f, 39f, 12f), 2f, 2f, hiYellow)
+    // Three stacked black hazard chevron bars (Cambodian keep-right median nose sign)
+    c.save()
+    c.clipRect(RectF(8f, 6f, 40f, 46f))
+    val stripe = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = android.graphics.Color.parseColor("#0F172A") }
+    for (yOff in listOf(10f, 23f, 36f)) {
+        val chev = Path().apply {
+            moveTo(6f, yOff - 2f)
+            lineTo(24f, yOff + 6f)
+            lineTo(42f, yOff - 2f)
+            lineTo(42f, yOff + 5f)
+            lineTo(24f, yOff + 13f)
+            lineTo(6f, yOff + 5f)
+            close()
+        }
+        c.drawPath(chev, stripe)
+    }
+    c.restore()
+    c.drawRoundRect(board, 6f, 6f, border)
+    return bmp
+}
+
 private fun accuracyCircleGeoJson(lat: Double, lng: Double, radiusMeters: Float): String {
     if (radiusMeters <= 3f) return FeaturedArea3DStyle.EMPTY_FEATURE_COLLECTION
     val r = radiusMeters.coerceIn(4f, 200f).toDouble()
@@ -459,9 +512,6 @@ fun FeaturedArea3DScreen(
     val effectiveLighting = remember(state.timeOfDay) {
         WorldEnvironmentEngine.resolveLighting(state.timeOfDay)
     }
-    val effectiveWeather = remember(state.weatherMode, state.liveWeather) {
-        WorldEnvironmentEngine.resolveWeather(state.weatherMode, state.liveWeather)
-    }
     val isDark = effectiveLighting == EffectiveLighting.NIGHT
     val palette = remember(effectiveLighting) { FeaturedArea3DStyle.paletteForLighting(effectiveLighting) }
 
@@ -495,6 +545,12 @@ fun FeaturedArea3DScreen(
     DisposableEffect(slopedBridgeController) {
         onDispose { slopedBridgeController?.close() }
     }
+    val heroBridgeController = remember {
+        if (SlopedBridgeCustomLayer.isAvailable) SlopedBridgeLayerController() else null
+    }
+    DisposableEffect(heroBridgeController) {
+        onDispose { heroBridgeController?.close() }
+    }
     val terrainMeshController = remember {
         if (TerrainMeshCustomLayer.isAvailable) TerrainMeshLayerController() else null
     }
@@ -512,22 +568,32 @@ fun FeaturedArea3DScreen(
         if (state.activeAreaId == "siem_reap" && !kulenUploaded) {
             val loaded = withContext(Dispatchers.IO) {
                 runCatching {
-                    val b = PhnomKulenTerrainBundle.loadFromAssets(context)
-                    ctrl.uploadBundle(b)
+                    val b = PhnomKulenTerrainBundle.loadFromAssets(context, parseGeoJson = false)
+                    val ok = ctrl.uploadBundle(b)
+                    android.util.Log.i("TovNaTerrainGL", "Uploaded Kulen bundle ok=$ok vecBytes=${b.vectorBinBytes?.size ?: 0}")
                     b
+                }.onFailure { err ->
+                    android.util.Log.e("TovNaTerrainGL", "Failed loading Kulen bundle", err)
                 }.getOrNull()
             }
             if (loaded != null) {
                 kulenBundle = loaded
                 kulenUploaded = true
+                val fogC = Color(palette.fogMistHex)
                 ctrl.updateParams(
                     visible = state.activeAreaId == "siem_reap",
                     useSatellite = state.mapStyleMode != FeaturedMapStyleMode.VECTOR,
-                    showOsm = true,
-                    exaggeration = if (state.cameraMode == FeaturedCameraMode.VIEW_2D) 0.0f else 2.6f,
+                    showRoads = true,
+                    exaggeration = if (state.cameraMode == FeaturedCameraMode.VIEW_2D) 0.0f else 3.6f,
                     opacity = 1.0f,
                     showAtmosphere = state.showAtmosphere,
                     darkMode = isDark,
+                    fogR = fogC.red,
+                    fogG = fogC.green,
+                    fogB = fogC.blue,
+                    tintR = 1.0f,
+                    tintG = 1.0f,
+                    tintB = 1.0f,
                 )
                 mapLibreMap?.triggerRepaint()
             }
@@ -684,16 +750,30 @@ fun FeaturedArea3DScreen(
             projectedRoadSigns = emptyList()
         }
 
-        // Project REAL OSM driving signs (Speed limits, Traffic Signals, Crosswalks, Police, Stop)
+        // Project REAL OSM driving signs: turn restrictions FIRST so they are NEVER hidden by the cap!
         val allDriveSigns = latestState.geoData?.drivingSigns.orEmpty()
-        if (latestState.showDrivingSigns && allDriveSigns.isNotEmpty() && cam.zoom >= 15.6) {
+        if (latestState.showDrivingSigns && allDriveSigns.isNotEmpty() && cam.zoom >= 14.5) {
             val visBounds = map.projection.visibleRegion.latLngBounds
-            val driveLabels = ArrayList<ProjectedDrivingSign>(20)
+            val driveLabels = ArrayList<ProjectedDrivingSign>(44)
+            var turnCount = 0
+            // Pass 1: priority yellow-median / turn-prohibition signs (show ALL visible up to 28!)
             for (s in allDriveSigns) {
+                if (!s.kind.isTurnSign()) continue
                 if (s.lat !in visBounds.latitudeSouth..visBounds.latitudeNorth || s.lng !in visBounds.longitudeWest..visBounds.longitudeEast) continue
                 val pt = map.projection.toScreenLocation(LatLng(s.lat, s.lng))
                 driveLabels.add(ProjectedDrivingSign(kind = s.kind, xPx = pt.x, yPx = pt.y, value = s.value))
-                if (driveLabels.size >= 24) break
+                turnCount++
+                if (turnCount >= 28) break
+            }
+            // Pass 2: remaining real OSM driving signs (speed, stop, police, signal, crosswalk)
+            if (cam.zoom >= 15.3) {
+                for (s in allDriveSigns) {
+                    if (s.kind.isTurnSign()) continue
+                    if (driveLabels.size >= 44) break
+                    if (s.lat !in visBounds.latitudeSouth..visBounds.latitudeNorth || s.lng !in visBounds.longitudeWest..visBounds.longitudeEast) continue
+                    val pt = map.projection.toScreenLocation(LatLng(s.lat, s.lng))
+                    driveLabels.add(ProjectedDrivingSign(kind = s.kind, xPx = pt.x, yPx = pt.y, value = s.value))
+                }
             }
             projectedDrivingSigns = driveLabels
         } else {
@@ -742,9 +822,10 @@ fun FeaturedArea3DScreen(
         }
     }
 
-    // Rotation-vector compass sensor (throttled to ~3 Hz / NORMAL delay so battery stays cool!)
-    DisposableEffect(lifecycleOwner, context, state.isSimulating) {
-        if (state.isSimulating) return@DisposableEffect onDispose { }
+    // Rotation-vector compass sensor: active ONLY when navigating, following user, or walking (saves battery while browsing!)
+    val needCompass = !state.isSimulating && (state.followUser || isNavigating || state.selectedAvatar == TravelAvatar.HUMAN)
+    DisposableEffect(lifecycleOwner, context, needCompass) {
+        if (!needCompass) return@DisposableEffect onDispose { }
         val sm = context.getSystemService(Context.SENSOR_SERVICE) as? SensorManager ?: return@DisposableEffect onDispose { }
         val rotSensor = sm.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR) ?: return@DisposableEffect onDispose { }
         val rotMatrix = FloatArray(9)
@@ -803,10 +884,14 @@ fun FeaturedArea3DScreen(
         fun startUpdates() {
             if (registered) return
             registered = true
-            val gpsMs = if (isNavigating) 1_000L else 2_500L
-            val gpsM = if (isNavigating) 1f else 3f
+            val prof = latestState.deviceProfile
+            val gpsMs = if (isNavigating) (prof?.navGpsIntervalMs ?: 1_000L) else (prof?.idleGpsIntervalMs ?: 5_000L)
+            val gpsM = if (isNavigating) (prof?.navGpsMinMeters ?: 2f) else (prof?.idleGpsMinMeters ?: 12f)
             runCatching { lm.requestLocationUpdates(LocationManager.GPS_PROVIDER, gpsMs, gpsM, listener) }
-            runCatching { lm.requestLocationUpdates(LocationManager.NETWORK_PROVIDER, 4_000L, 10f, listener) }
+            // Skip redundant cell/network provider while navigating to cut battery drain!
+            if (!isNavigating) {
+                runCatching { lm.requestLocationUpdates(LocationManager.NETWORK_PROVIDER, 10_000L, 25f, listener) }
+            }
         }
         fun stopUpdates() {
             if (!registered) return
@@ -941,6 +1026,26 @@ fun FeaturedArea3DScreen(
             else -> "In ${bucket} meters, ${hint.instruction.replaceFirstChar { it.lowercase() }}"
         }
         ttsEngine?.speak(phrase, TextToSpeech.QUEUE_FLUSH, null, "tovna_nav")
+    }
+
+    val lastAlertSpokenAt = remember { mutableMapOf<DrivingSignKind, Long>() }
+    // Cooldown voice alert for real upcoming OSM hazards/speed limit (never spams!)
+    LaunchedEffect(state.upcomingAlert?.kind, state.voiceEnabled) {
+        val alert = state.upcomingAlert ?: return@LaunchedEffect
+        if (!state.voiceEnabled) return@LaunchedEffect
+        val now = System.currentTimeMillis()
+        val prev = lastAlertSpokenAt[alert.kind] ?: 0L
+        if (now - prev < 20_000L) return@LaunchedEffect
+        val phrase = when (alert.kind) {
+            DrivingSignKind.SPEED -> "Slow down, speed limit ${alert.speedKmh}"
+            DrivingSignKind.POLICE -> "Police ahead"
+            DrivingSignKind.SIGNAL -> "Traffic light ahead"
+            DrivingSignKind.STOP -> "Stop sign ahead"
+            DrivingSignKind.CROSSWALK -> "Crosswalk ahead"
+            else -> return@LaunchedEffect
+        }
+        lastAlertSpokenAt[alert.kind] = now
+        ttsEngine?.speak(phrase, TextToSpeech.QUEUE_ADD, null, "tovna_alert")
     }
 
     DisposableEffect(lifecycleOwner, mapView) {
@@ -1152,6 +1257,10 @@ fun FeaturedArea3DScreen(
             )
             style.addImage(IMG_HOME_PIN, createHomePinBitmap())
             style.addImage(IMG_DROPPED_PIN, createDroppedPinBitmap())
+            style.addImage(IMG_MEDIAN_SIGN, createMedianSignBitmap())
+            style.addSource(
+                GeoJsonSource(SRC_MEDIAN_SIGNS, geo.medianSignsGeoJson),
+            )
             style.addSource(
                 GeoJsonSource(SRC_PLACES, FeaturedArea3DStyle.placesToGeoJson(latestState.places, isKhmer)),
             )
@@ -1186,8 +1295,11 @@ fun FeaturedArea3DScreen(
             )
             // Real 3D Phnom Kulen DEM terrain mesh rendered directly inside MapLibre Web Mercator space
             if (terrainMeshController != null && geo.manifest.id == "siem_reap") {
-                runCatching {
+                try {
                     style.addLayer(terrainMeshController.createLayer(LYR_TERRAIN_MESH_GL))
+                    android.util.Log.i("TovNaTerrainGL", "Added $LYR_TERRAIN_MESH_GL to style")
+                } catch (e: Throwable) {
+                    android.util.Log.e("TovNaTerrainGL", "Failed adding $LYR_TERRAIN_MESH_GL", e)
                 }
             }
             // Multi-tone natural land classes (deep forest, manicured park, sunlit golden-lime farmland)
@@ -1316,7 +1428,7 @@ fun FeaturedArea3DScreen(
             style.addLayer(
                 LineLayer(LYR_WATER_OUTLINE, SRC_CITY).apply {
                     sourceLayer = "water_polys"
-                    setProperties(PropertyFactory.lineColor(p.waterOutline), PropertyFactory.lineWidth(1.2f), PropertyFactory.lineOpacity(if (effectiveLighting == EffectiveLighting.SUNSET) 0.85f else 0.68f))
+                    setProperties(PropertyFactory.lineColor(p.waterOutline), PropertyFactory.lineWidth(1.2f), PropertyFactory.lineOpacity(0.76f))
                 },
             )
             style.addLayer(
@@ -2003,17 +2115,90 @@ fun FeaturedArea3DScreen(
                     )
                 },
             )
-            // Real 3D yellow Jersey barrier median separators down the gap between twin dual-carriageway roads!
+            // Designed multi-tier Cambodian yellow median barriers (AO skirt -> concrete curb -> safety yellow -> reflective cap -> black/yellow stripes!)
             style.addLayer(
-                FillExtrusionLayer("lyr-medians-3d", SRC_CITY).apply {
+                FillLayer(LYR_MEDIANS_AO, SRC_CITY).apply {
                     sourceLayer = "medians"
-                    minZoom = 14.5f
+                    minZoom = 14.2f
                     setProperties(
-                        PropertyFactory.fillExtrusionColor("#F59E0B"),
-                        PropertyFactory.fillExtrusionHeight(Expression.coalesce(Expression.toNumber(Expression.get("h")), Expression.literal(0.68))),
+                        PropertyFactory.fillColor("#0F172A"),
+                        PropertyFactory.fillOpacity(0.28f),
+                        PropertyFactory.fillOutlineColor("#0F172A"),
+                    )
+                },
+            )
+            style.addLayer(
+                FillExtrusionLayer(LYR_MEDIANS_BASE, SRC_CITY).apply {
+                    sourceLayer = "medians"
+                    minZoom = 14.4f
+                    setProperties(
+                        PropertyFactory.fillExtrusionColor("#1E293B"),
+                        PropertyFactory.fillExtrusionHeight(Expression.literal(0.26)),
                         PropertyFactory.fillExtrusionBase(Expression.literal(0.0)),
                         PropertyFactory.fillExtrusionOpacity(0.98f),
                         PropertyFactory.fillExtrusionVerticalGradient(true),
+                    )
+                },
+            )
+            style.addLayer(
+                FillExtrusionLayer("lyr-medians-3d", SRC_CITY).apply {
+                    sourceLayer = "medians"
+                    minZoom = 14.4f
+                    setProperties(
+                        PropertyFactory.fillExtrusionColor(if (isDark) "#FACC15" else "#F59E0B"),
+                        PropertyFactory.fillExtrusionHeight(
+                            Expression.max(
+                                Expression.literal(0.45),
+                                Expression.coalesce(Expression.toNumber(Expression.get("h")), Expression.literal(0.68)),
+                            ),
+                        ),
+                        PropertyFactory.fillExtrusionBase(Expression.literal(0.26)),
+                        PropertyFactory.fillExtrusionOpacity(0.99f),
+                        PropertyFactory.fillExtrusionVerticalGradient(true),
+                    )
+                },
+            )
+            style.addLayer(
+                FillExtrusionLayer(LYR_MEDIANS_CAP, SRC_CITY).apply {
+                    sourceLayer = "medians"
+                    minZoom = 14.5f
+                    setProperties(
+                        PropertyFactory.fillExtrusionColor("#FEF08A"),
+                        PropertyFactory.fillExtrusionHeight(Expression.literal(0.84)),
+                        PropertyFactory.fillExtrusionBase(Expression.literal(0.68)),
+                        PropertyFactory.fillExtrusionOpacity(0.98f),
+                        PropertyFactory.fillExtrusionVerticalGradient(true),
+                    )
+                },
+            )
+            style.addLayer(
+                LineLayer(LYR_MEDIANS_STRIPE, SRC_CITY).apply {
+                    sourceLayer = "medians"
+                    minZoom = 14.8f
+                    setProperties(
+                        PropertyFactory.lineColor("#0F172A"),
+                        PropertyFactory.lineDasharray(arrayOf(2.2f, 2.2f)),
+                        PropertyFactory.lineWidth(
+                            Expression.interpolate(Expression.linear(), Expression.zoom(), Expression.stop(14.8, 0.9f), Expression.stop(18.5, 2.1f)),
+                        ),
+                        PropertyFactory.lineOpacity(0.75f),
+                    )
+                },
+            )
+            // Upright black-and-yellow hazard chevron bollard signs mounted on every median nose!
+            style.addLayer(
+                SymbolLayer(LYR_MEDIAN_SIGNS, SRC_MEDIAN_SIGNS).apply {
+                    minZoom = 14.8f
+                    setProperties(
+                        PropertyFactory.iconImage(IMG_MEDIAN_SIGN),
+                        PropertyFactory.iconAnchor(Property.ICON_ANCHOR_BOTTOM),
+                        PropertyFactory.iconAllowOverlap(true),
+                        PropertyFactory.iconIgnorePlacement(true),
+                        PropertyFactory.iconRotationAlignment(Property.ICON_ROTATION_ALIGNMENT_VIEWPORT),
+                        PropertyFactory.iconPitchAlignment(Property.ICON_PITCH_ALIGNMENT_VIEWPORT),
+                        PropertyFactory.iconSize(
+                            Expression.interpolate(Expression.linear(), Expression.zoom(), Expression.stop(14.8, 0.34f), Expression.stop(17.5, 0.50f), Expression.stop(19.0, 0.62f)),
+                        ),
                     )
                 },
             )
@@ -2038,6 +2223,28 @@ fun FeaturedArea3DScreen(
                         PropertyFactory.lineJoin(Property.LINE_JOIN_ROUND),
                         PropertyFactory.lineWidth(5.8f),
                         PropertyFactory.lineOpacity(0.75f),
+                    )
+                },
+            )
+            // Amap-style 3D meter-locked target-lane carpet ribbon beneath the active route line
+            style.addLayer(
+                LineLayer(LYR_ROUTE_LANE_RIBBON, SRC_ROUTE).apply {
+                    setProperties(
+                        PropertyFactory.lineColor(latestState.selectedAvatar.accentHex),
+                        PropertyFactory.lineCap(Property.LINE_CAP_ROUND),
+                        PropertyFactory.lineJoin(Property.LINE_JOIN_ROUND),
+                        PropertyFactory.lineWidth(
+                            Expression.interpolate(
+                                Expression.exponential(2.0f),
+                                Expression.zoom(),
+                                Expression.stop(13, 3.2f),
+                                Expression.stop(15, 7.2f),
+                                Expression.stop(19, 46.0f),
+                            ),
+                        ),
+                        PropertyFactory.lineBlur(1.4f),
+                        PropertyFactory.lineOpacity(0.30f),
+                        PropertyFactory.visibility(if (latestState.selectedAvatar == TravelAvatar.HUMAN) Property.NONE else Property.VISIBLE),
                     )
                 },
             )
@@ -2202,6 +2409,12 @@ fun FeaturedArea3DScreen(
                     style.addLayer(slopedBridgeController.createLayer(LYR_SLOPED_BRIDGES_GL))
                 }
             }
+            // Dedicated always-on architectural landmark bridges (Koh Pich - Koh Norea cable-stayed pylons & Bayon crowns!)
+            if (heroBridgeController != null) {
+                runCatching {
+                    style.addLayer(heroBridgeController.createLayer(LYR_HERO_BRIDGES_GL))
+                }
+            }
             style.addLayer(
                 FillExtrusionLayer(LYR_HIGHLIGHT_3D, SRC_HIGHLIGHT).apply {
                     setProperties(
@@ -2346,7 +2559,7 @@ fun FeaturedArea3DScreen(
                     }
                 } else if (hasDeepLink && !initialDiveDone) {
                     initialDiveDone = true
-                    val isKulenLink = focusLat in 13.48..13.66 && focusLng in 103.98..104.22
+                    val isKulenLink = focusLat in 13.43..13.66 && focusLng in 103.90..104.22
                     if (isKulenLink) {
                         map.cameraPosition = CameraPosition.Builder().target(LatLng(KULEN_CENTER_LAT, KULEN_CENTER_LNG)).zoom(11.2).tilt(36.0).bearing(-36.0).build()
                         activeSpotId = latestState.initialPlaceId
@@ -2396,6 +2609,7 @@ fun FeaturedArea3DScreen(
         state.showDrivingSigns,
         state.showCityLights,
         state.showSandAndDetails,
+        state.geoData?.heroBridgesMeshBytes != null,
         effectiveLighting,
     ) {
         val style = activeStyle ?: return@LaunchedEffect
@@ -2423,6 +2637,9 @@ fun FeaturedArea3DScreen(
         style.getLayer(LYR_HEADLIGHT)?.setProperties(PropertyFactory.visibility(showLampsVis))
         style.getLayer(LYR_TRAFFIC_LIGHTS_3D)?.setProperties(
             PropertyFactory.visibility(if (show3DBuildings && !isSat && state.showDrivingSigns) Property.VISIBLE else Property.NONE),
+        )
+        style.getLayer(LYR_MEDIAN_SIGNS)?.setProperties(
+            PropertyFactory.visibility(if (!isSat && state.showDrivingSigns) Property.VISIBLE else Property.NONE),
         )
         // Keep subtle roads visible on Sat 3D, hide heavy opaque fills on pure Satellite
         val roadVis = if (state.mapStyleMode == FeaturedMapStyleMode.SATELLITE) Property.NONE else Property.VISIBLE
@@ -2463,14 +2680,28 @@ fun FeaturedArea3DScreen(
             showAtmosphere = state.showAtmosphere && !isSat,
             darkMode = isDark,
         )
+        heroBridgeController?.updateParams(
+            visible = show3DBuildings && state.geoData?.heroBridgesMeshBytes != null,
+            heightScale = if (useSlopedBridges) state.bridgeHeight.scale else 0.0f,
+            showShadows = state.showShadows && !isSat,
+            showAtmosphere = state.showAtmosphere && !isSat,
+            darkMode = isDark,
+        )
+        val fogC = Color(palette.fogMistHex)
         terrainMeshController?.updateParams(
             visible = state.activeAreaId == "siem_reap",
             useSatellite = isSat,
-            showOsm = true,
-            exaggeration = if (state.cameraMode == FeaturedCameraMode.VIEW_2D) 0.0f else 2.6f,
+            showRoads = true,
+            exaggeration = if (state.cameraMode == FeaturedCameraMode.VIEW_2D) 0.0f else 3.6f,
             opacity = 1.0f,
             showAtmosphere = state.showAtmosphere,
             darkMode = isDark,
+            fogR = fogC.red,
+            fogG = fogC.green,
+            fogB = fogC.blue,
+            tintR = 1.0f,
+            tintG = 1.0f,
+            tintB = 1.0f,
         )
         mapLibreMap?.triggerRepaint()
     }
@@ -2513,36 +2744,31 @@ fun FeaturedArea3DScreen(
         style.getSourceAs<GeoJsonSource>(SRC_STREET_LAMPS)?.setGeoJson(env.streetLampsGeoJson)
     }
 
-    // Curb-side traffic lights — draw once immediately; cycle only visible signals on HIGH quality at street zoom!
-    LaunchedEffect(activeStyle, mapLibreMap, state.geoData?.worldEnv, state.showDrivingSigns, state.graphicsQuality, lifecycleOwner) {
+    // Static real OSM curb-side traffic lights (no fake cycling/countdown; 0% ongoing CPU!)
+    LaunchedEffect(activeStyle, state.geoData?.worldEnv, state.showDrivingSigns) {
         val style = activeStyle ?: return@LaunchedEffect
         val signals = state.geoData?.worldEnv?.trafficSignals.orEmpty()
         if (!state.showDrivingSigns || signals.isEmpty()) return@LaunchedEffect
-        val sigSrc = style.getSourceAs<GeoJsonSource>(SRC_TRAFFIC_LIGHTS)
-        sigSrc?.setGeoJson(WorldEnvironmentEngine.buildCurbTrafficSignalsGeoJson(signals, 0))
-        if (state.graphicsQuality != MapGraphicsQuality.HIGH) return@LaunchedEffect
-        var phase = 1
-        while (true) {
-            delay(6_000L)
-            if (!lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) continue
-            val map = mapLibreMap ?: continue
-            if (map.cameraPosition.zoom < 14.8) continue
-            val b = map.projection.visibleRegion.latLngBounds
-            val visSignals = signals.filter {
-                it.lat in b.latitudeSouth..b.latitudeNorth && it.lng in b.longitudeWest..b.longitudeEast
-            }
-            if (visSignals.isEmpty()) continue
-            sigSrc?.setGeoJson(WorldEnvironmentEngine.buildCurbTrafficSignalsGeoJson(visSignals, phase))
-            phase = (phase + 1) % 3
-        }
+        style.getSourceAs<GeoJsonSource>(SRC_TRAFFIC_LIGHTS)
+            ?.setGeoJson(WorldEnvironmentEngine.buildCurbTrafficSignalsGeoJson(signals))
     }
 
-    // Push background-loaded binary TNB3 sloped bridge mesh to the native C++ OpenGL layer!
-    LaunchedEffect(slopedBridgeController, activeStyle, state.geoData?.bridgesMeshBytes) {
+    // Push background-loaded binary TNB3 meshes once per byte array (C++ re-uploads on GL context reset automatically!)
+    LaunchedEffect(slopedBridgeController, state.geoData?.bridgesMeshBytes) {
         val bytes = state.geoData?.bridgesMeshBytes ?: return@LaunchedEffect
         if (slopedBridgeController?.uploadMesh(bytes) == true) {
             mapLibreMap?.triggerRepaint()
         }
+    }
+    LaunchedEffect(heroBridgeController, state.geoData?.heroBridgesMeshBytes) {
+        val bytes = state.geoData?.heroBridgesMeshBytes ?: return@LaunchedEffect
+        if (heroBridgeController?.uploadMesh(bytes) == true) {
+            mapLibreMap?.triggerRepaint()
+        }
+    }
+    LaunchedEffect(activeStyle, state.geoData?.medianSignsGeoJson) {
+        val json = state.geoData?.medianSignsGeoJson ?: return@LaunchedEffect
+        activeStyle?.getSourceAs<GeoJsonSource>(SRC_MEDIAN_SIGNS)?.setGeoJson(json)
     }
 
     LaunchedEffect(activeStyle, state.selectedBuilding) {
@@ -2560,6 +2786,10 @@ fun FeaturedArea3DScreen(
         val pt = state.userDisplayLocation ?: state.userLocation ?: route?.displayPoints?.firstOrNull()
         style.getLayer(LYR_USER_HALO)?.setProperties(PropertyFactory.circleColor(avatar.accentHex))
         style.getLayer(LYR_USER_ACCURACY)?.setProperties(PropertyFactory.fillColor(avatar.accentHex))
+        style.getLayer(LYR_ROUTE_LANE_RIBBON)?.setProperties(
+            PropertyFactory.lineColor(avatar.accentHex),
+            PropertyFactory.visibility(if (avatar == TravelAvatar.HUMAN) Property.NONE else Property.VISIBLE),
+        )
         style.getLayer(LYR_ROUTE_LINE)?.setProperties(
             PropertyFactory.lineColor(avatar.accentHex),
             PropertyFactory.visibility(if (avatar == TravelAvatar.HUMAN) Property.NONE else Property.VISIBLE),
@@ -2738,12 +2968,10 @@ fun FeaturedArea3DScreen(
             SkyHorizonOverlay(
                 tilt = cameraTilt,
                 palette = palette,
-                weather = effectiveWeather,
                 modifier = Modifier.align(Alignment.TopCenter),
             )
             WorldAtmosphereOverlay(
                 lighting = effectiveLighting,
-                weather = effectiveWeather,
                 tilt = cameraTilt,
                 showClouds = state.showClouds,
             )
@@ -2910,11 +3138,16 @@ fun FeaturedArea3DScreen(
                     }
                 }
             } else if (activeNavHint != null) {
-                TurnHintBanner(
-                    hint = activeNavHint,
-                    accentColor = Color(android.graphics.Color.parseColor(state.selectedAvatar.accentHex)),
-                    onClick = { showStepsSheet = true },
-                )
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    TurnHintBanner(
+                        hint = activeNavHint,
+                        accentColor = Color(android.graphics.Color.parseColor(state.selectedAvatar.accentHex)),
+                        onClick = { showStepsSheet = true },
+                    )
+                    state.upcomingAlert?.let { alert ->
+                        UpcomingRoadAlertChip(alert = alert)
+                    }
+                }
             } else if (spots.isNotEmpty()) {
                 LazyRow(contentPadding = PaddingValues(horizontal = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     val savedHome = state.homePlace
@@ -3199,9 +3432,10 @@ fun FeaturedArea3DScreen(
         }
     }
 
-    if (showStepsSheet && state.activeRoute != null) {
+    val stepsRoute = state.activeRoute
+    if (showStepsSheet && stepsRoute != null) {
         RouteStepsSheet(
-            route = state.activeRoute!!,
+            route = stepsRoute,
             accentColor = Color(android.graphics.Color.parseColor(state.selectedAvatar.accentHex)),
             onDismiss = { showStepsSheet = false },
         )
@@ -3224,10 +3458,10 @@ fun FeaturedArea3DScreen(
             showShadows = state.showShadows,
             showAtmosphere = state.showAtmosphere,
             timeOfDay = state.timeOfDay,
-            weatherMode = state.weatherMode,
             showCityLights = state.showCityLights,
             showClouds = state.showClouds,
             showSandAndDetails = state.showSandAndDetails,
+            deviceProfile = state.deviceProfile,
             onSelectCameraMode = viewModel::onSetCameraMode,
             onSelectMapStyleMode = viewModel::onSetMapStyleMode,
             onSelectAvatar = viewModel::onSelectAvatar,
@@ -3253,7 +3487,6 @@ fun FeaturedArea3DScreen(
             onToggleShadows = viewModel::onSetShowShadows,
             onToggleAtmosphere = viewModel::onSetShowAtmosphere,
             onSelectTimeOfDay = viewModel::onSetTimeOfDay,
-            onSelectWeatherMode = viewModel::onSetWeatherMode,
             onToggleCityLights = viewModel::onSetShowCityLights,
             onToggleClouds = viewModel::onSetShowClouds,
             onToggleSandAndDetails = viewModel::onSetShowSandAndDetails,
