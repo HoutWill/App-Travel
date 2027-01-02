@@ -14,3 +14,5 @@
 .cxx
 .kotlin/
 local.properties
+__pycache__/
+*.pyc

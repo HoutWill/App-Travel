@@ -76,6 +76,8 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -577,6 +579,8 @@ fun FeaturedArea3DScreen(
     var projectedDrivingSigns by remember { mutableStateOf<List<ProjectedDrivingSign>>(emptyList()) }
     var initialDiveDone by remember { mutableStateOf(false) }
     var lastLoadedAreaId by remember { mutableStateOf<String?>(null) }
+    var peerSyncNonce by remember { mutableIntStateOf(0) }
+    val mountedPeerAreas = remember { mutableStateListOf<String>() }
     var isLocating by remember { mutableStateOf(false) }
     var locationCancelSignal by remember { mutableStateOf<CancellationSignal?>(null) }
     var hasAutoCenteredOnUser by remember { mutableStateOf(false) }
@@ -889,29 +893,49 @@ fun FeaturedArea3DScreen(
             projectedRoadSigns = emptyList()
         }
 
-        // Project REAL OSM driving signs: turn restrictions FIRST so they are NEVER hidden by the cap!
-        val allDriveSigns = latestState.geoData?.drivingSigns.orEmpty()
-        if (latestState.showDrivingSigns && allDriveSigns.isNotEmpty() && cam.zoom >= 14.5) {
+        // Project REAL OSM driving signs (city + nationwide National Roads: police, checkpoints, tolls, cameras!)
+        val cityDriveSigns = latestState.geoData?.drivingSigns.orEmpty()
+        val natDriveSigns = latestState.nationalDrivingSigns
+        if (latestState.showDrivingSigns && (cityDriveSigns.isNotEmpty() || natDriveSigns.isNotEmpty()) && cam.zoom >= 11.5) {
             val visBounds = map.projection.visibleRegion.latLngBounds
-            val driveLabels = ArrayList<ProjectedDrivingSign>(44)
-            var turnCount = 0
-            // Pass 1: priority yellow-median / turn-prohibition signs (show ALL visible up to 28!)
-            for (s in allDriveSigns) {
-                if (!s.kind.isTurnSign()) continue
-                if (s.lat !in visBounds.latitudeSouth..visBounds.latitudeNorth || s.lng !in visBounds.longitudeWest..visBounds.longitudeEast) continue
+            val driveLabels = ArrayList<ProjectedDrivingSign>(48)
+            val seenByKind = ArrayList<DrivingSignPoint>(48)
+            fun tryAddSign(s: DrivingSignPoint) {
+                if (s.lat !in visBounds.latitudeSouth..visBounds.latitudeNorth || s.lng !in visBounds.longitudeWest..visBounds.longitudeEast) return
+                // Deduplicate same-kind signs within ~200m (e.g. city + national road_signs police overlap)
+                val dupThresh = if (s.kind == DrivingSignKind.POLICE || s.kind == DrivingSignKind.CHECKPOINT || s.kind == DrivingSignKind.CAMERA || s.kind == DrivingSignKind.TOLL) 0.0022 else 0.0003
+                if (seenByKind.any { it.kind == s.kind && kotlin.math.abs(it.lat - s.lat) < dupThresh && kotlin.math.abs(it.lng - s.lng) < dupThresh }) return
+                seenByKind.add(s)
                 val pt = map.projection.toScreenLocation(LatLng(s.lat, s.lng))
                 driveLabels.add(ProjectedDrivingSign(kind = s.kind, xPx = pt.x, yPx = pt.y, value = s.value))
-                turnCount++
-                if (turnCount >= 28) break
             }
-            // Pass 2: remaining real OSM driving signs (speed, stop, police, signal, crosswalk)
-            if (cam.zoom >= 15.3) {
-                for (s in allDriveSigns) {
-                    if (s.kind.isTurnSign()) continue
-                    if (driveLabels.size >= 44) break
-                    if (s.lat !in visBounds.latitudeSouth..visBounds.latitudeNorth || s.lng !in visBounds.longitudeWest..visBounds.longitudeEast) continue
-                    val pt = map.projection.toScreenLocation(LatLng(s.lat, s.lng))
-                    driveLabels.add(ProjectedDrivingSign(kind = s.kind, xPx = pt.x, yPx = pt.y, value = s.value))
+            // Always show priority highway hazards (police, checkpoint, toll, speed camera) from z11.5+
+            for (s in natDriveSigns) {
+                if (driveLabels.size >= 24) break
+                if (s.kind == DrivingSignKind.POLICE || s.kind == DrivingSignKind.CHECKPOINT || s.kind == DrivingSignKind.CAMERA || s.kind == DrivingSignKind.TOLL) {
+                    tryAddSign(s)
+                }
+            }
+            if (cam.zoom >= 14.5) {
+                var turnCount = 0
+                for (s in cityDriveSigns) {
+                    if (!s.kind.isTurnSign()) continue
+                    if (turnCount >= 24) break
+                    val before = driveLabels.size
+                    tryAddSign(s)
+                    if (driveLabels.size > before) turnCount++
+                }
+            }
+            if (cam.zoom >= 15.2) {
+                for (s in cityDriveSigns) {
+                    if (driveLabels.size >= 48) break
+                    if (!s.kind.isTurnSign()) tryAddSign(s)
+                }
+                for (s in natDriveSigns) {
+                    if (driveLabels.size >= 48) break
+                    if (s.kind == DrivingSignKind.SPEED || s.kind == DrivingSignKind.SIGNAL || s.kind == DrivingSignKind.BUMP || s.kind == DrivingSignKind.STOP || s.kind == DrivingSignKind.CROSSWALK) {
+                        tryAddSign(s)
+                    }
                 }
             }
             projectedDrivingSigns = driveLabels
@@ -1258,7 +1282,11 @@ fun FeaturedArea3DScreen(
         if (now - prev < 20_000L) return@LaunchedEffect
         val phrase = when (alert.kind) {
             DrivingSignKind.SPEED -> "Slow down, speed limit ${alert.speedKmh}"
+            DrivingSignKind.CAMERA -> "Speed camera ahead"
             DrivingSignKind.POLICE -> "Police ahead"
+            DrivingSignKind.CHECKPOINT -> "Checkpoint ahead"
+            DrivingSignKind.TOLL -> "Toll booth ahead"
+            DrivingSignKind.BUMP -> "Speed bump ahead"
             DrivingSignKind.SIGNAL -> "Traffic light ahead"
             DrivingSignKind.STOP -> "Stop sign ahead"
             DrivingSignKind.CROSSWALK -> "Crosswalk ahead"
@@ -1319,7 +1347,7 @@ fun FeaturedArea3DScreen(
             }
             map.setMinZoomPreference(5.6)
             map.setMaxZoomPreference(19.0)
-            map.setMaxPitchPreference(78.0)
+            map.setMaxPitchPreference(60.0)
 
             map.addOnCameraMoveListener {
                 val now = System.currentTimeMillis()
@@ -1333,6 +1361,19 @@ fun FeaturedArea3DScreen(
             map.addOnCameraIdleListener {
                 lastHudProjectMs = System.currentTimeMillis()
                 refreshHudFromMap(map)
+                val c = map.cameraPosition
+                val qRect = android.graphics.RectF(0f, 0f, mapView.width.toFloat(), mapView.height.toFloat())
+                val khHits = map.queryRenderedFeatures(qRect, LYR_KH_ROADS_TRUNK, LYR_KH_ROADS_PRI)
+                val khMinor = map.queryRenderedFeatures(qRect, "lyr-kh-roads-minor")
+                val khWater = map.queryRenderedFeatures(qRect, LYR_KH_WATER)
+                val ppHits = map.queryRenderedFeatures(qRect, LYR_ROAD_PRIMARY, LYR_ROAD_MINOR)
+                val src = map.style?.getSourceAs<VectorSource>(SRC_CAMBODIA_BASE)
+                val srcFeats = src?.querySourceFeatures(arrayOf("kh_roads"), null)?.size ?: -1
+                val khSample = khHits.take(6).joinToString { "${it.getStringProperty("c")}:${it.getStringProperty("n")}" }
+                android.util.Log.i("TovNaDiag", "IDLE zoom=${"%.2f".format(c.zoom)} lat=${"%.5f".format(c.target?.latitude ?: 0.0)} lng=${"%.5f".format(c.target?.longitude ?: 0.0)} pp=${ppHits.size} srcFeats=$srcFeats tp=${khHits.size} min=${khMinor.size} w=${khWater.size} [$khSample]")
+                if (c.zoom >= 10.0) {
+                    peerSyncNonce++
+                }
             }
             map.addOnCameraMoveStartedListener { reason ->
                 if (reason == MapLibreMap.OnCameraMoveStartedListener.REASON_API_GESTURE && latestState.followUser) {
@@ -1441,6 +1482,7 @@ fun FeaturedArea3DScreen(
         val isFirstLoad = activeStyle == null
         // Clear old style reference immediately so city-switch updates never push onto the previous city's style
         activeStyle = null
+        mountedPeerAreas.clear()
 
         map.setStyle(Style.Builder().fromJson(FeaturedArea3DStyle.baseStyleJson(p, latestState.cambodiaDemPath, isDark))) { style ->
             latestState.cambodiaBasePath?.let { khPath ->
@@ -1553,13 +1595,15 @@ fun FeaturedArea3DScreen(
                             Expression.match(
                                 Expression.get("k"),
                                 Expression.literal("forest"), Expression.literal(p.forestFill),
+                                Expression.literal("wood"), Expression.literal(p.forestFill),
                                 Expression.literal("crop"), Expression.literal(p.cropFill),
                                 Expression.literal("park"), Expression.literal(p.parkFill),
+                                Expression.literal("beach"), Expression.literal(p.sandFill),
                                 Expression.literal(p.greenFill),
                             ),
                         ),
-                        PropertyFactory.fillOutlineColor(p.greenOutline),
-                        PropertyFactory.fillOpacity(0.95f),
+                        // No hard outline along clipped city pack edges so green blends seamlessly into cambodia_base
+                        PropertyFactory.fillOpacity(0.72f),
                     )
                 },
             )
@@ -1572,52 +1616,67 @@ fun FeaturedArea3DScreen(
                     setProperties(PropertyFactory.fillPattern(IMG_PARK_CANOPY), PropertyFactory.fillOpacity(0.58f))
                 },
             )
-            // Real OSM city surface color layer: beaches/sand, parks, sports pitches, clay courts, dirt/construction
-            style.addLayer(
-                FillLayer(LYR_CITY_DETAILS, SRC_CITY_DETAILS).apply {
-                    setProperties(
-                        PropertyFactory.fillColor(
-                            Expression.match(
-                                Expression.get("k"),
-                                Expression.literal("sand"), Expression.literal(p.sandFill),
-                                Expression.literal("dirt"), Expression.literal(p.dirtFill),
-                                Expression.literal("park"), Expression.literal(p.parkFill),
-                                Expression.literal("wood"), Expression.literal(p.forestFill),
-                                Expression.literal("pitch"), Expression.literal(p.pitchFill),
-                                Expression.literal("clay_pitch"), Expression.literal(p.clayPitchFill),
-                                Expression.literal("meadow"), Expression.literal(p.cropFill),
-                                Expression.literal(p.greenFill),
-                            ),
+            // Real OSM city surface color layer: placed BELOW kh water & roads so parks/meadows never hide rivers or streets!
+            val cityDetailsLayer = FillLayer(LYR_CITY_DETAILS, SRC_CITY_DETAILS).apply {
+                setProperties(
+                    PropertyFactory.fillColor(
+                        Expression.match(
+                            Expression.get("k"),
+                            Expression.literal("sand"), Expression.literal(p.sandFill),
+                            Expression.literal("dirt"), Expression.literal(p.dirtFill),
+                            Expression.literal("park"), Expression.literal(p.parkFill),
+                            Expression.literal("wood"), Expression.literal(p.forestFill),
+                            Expression.literal("pitch"), Expression.literal(p.pitchFill),
+                            Expression.literal("clay_pitch"), Expression.literal(p.clayPitchFill),
+                            Expression.literal("meadow"), Expression.literal(p.cropFill),
+                            Expression.literal(p.greenFill),
                         ),
-                        PropertyFactory.fillOutlineColor(
-                            Expression.match(
-                                Expression.get("k"),
-                                Expression.literal("sand"), Expression.literal(p.sandOutline),
-                                Expression.literal("park"), Expression.literal(p.parkOutline),
-                                Expression.literal(p.greenOutline),
-                            ),
-                        ),
-                        PropertyFactory.fillOpacity(0.94f),
-                    )
-                },
+                    ),
+                    PropertyFactory.fillOpacity(0.88f),
+                )
+            }
+            if (style.getLayer(LYR_KH_WATER) != null) {
+                style.addLayerBelow(cityDetailsLayer, LYR_KH_WATER)
+            } else if (style.getLayer("lyr-kh-roads-track") != null) {
+                style.addLayerBelow(cityDetailsLayer, "lyr-kh-roads-track")
+            } else {
+                style.addLayer(cityDetailsLayer)
+            }
+            // Archaeological grounds (below water & roads)
+            val siteFillLayer = FillLayer(LYR_SITE_FILL, SRC_CITY).apply {
+                sourceLayer = "sites"
+                setProperties(PropertyFactory.fillColor(p.siteFill), PropertyFactory.fillOpacity(0.88f))
+            }
+            val siteOutlineLayer = LineLayer(LYR_SITE_OUTLINE, SRC_CITY).apply {
+                sourceLayer = "sites"
+                setProperties(PropertyFactory.lineColor(p.siteOutline), PropertyFactory.lineWidth(1.4f))
+            }
+            if (style.getLayer(LYR_KH_WATER) != null) {
+                style.addLayerBelow(siteFillLayer, LYR_KH_WATER)
+                style.addLayerBelow(siteOutlineLayer, LYR_KH_WATER)
+            } else {
+                style.addLayer(siteFillLayer)
+                style.addLayer(siteOutlineLayer)
+            }
+            // Sandy riverbank shoreline rim underneath water edges (only close up to avoid clipped bbox edges)
+            val waterBelowAnchor = if (style.getLayer(LYR_KH_BORDERS) != null) LYR_KH_BORDERS else null
+            fun addWaterLayer(layer: org.maplibre.android.style.layers.Layer) {
+                if (waterBelowAnchor != null && style.getLayer(waterBelowAnchor) != null) {
+                    style.addLayerBelow(layer, waterBelowAnchor)
+                } else {
+                    style.addLayer(layer)
+                }
+            }
+            val unifiedWaterColor = Expression.interpolate(
+                Expression.linear(),
+                Expression.zoom(),
+                Expression.stop(13.5, p.waterFill),
+                Expression.stop(17.5, p.waterShallow),
             )
-            // Archaeological grounds
-            style.addLayer(
-                FillLayer(LYR_SITE_FILL, SRC_CITY).apply {
-                    sourceLayer = "sites"
-                    setProperties(PropertyFactory.fillColor(p.siteFill), PropertyFactory.fillOpacity(0.88f))
-                },
-            )
-            style.addLayer(
-                LineLayer(LYR_SITE_OUTLINE, SRC_CITY).apply {
-                    sourceLayer = "sites"
-                    setProperties(PropertyFactory.lineColor(p.siteOutline), PropertyFactory.lineWidth(1.4f))
-                },
-            )
-            // Sandy riverbank shoreline rim underneath water edges
-            style.addLayer(
+            addWaterLayer(
                 LineLayer(LYR_WATER_SAND_BANK, SRC_CITY).apply {
                     sourceLayer = "water_polys"
+                    minZoom = 14.2f
                     setProperties(
                         PropertyFactory.lineColor(p.sandFill),
                         PropertyFactory.lineJoin(Property.LINE_JOIN_ROUND),
@@ -1628,26 +1687,18 @@ fun FeaturedArea3DScreen(
                     )
                 },
             )
-            // Water moats, rivers & lakes with rich depth-toned blues
-            style.addLayer(
+            // Water moats, rivers & lakes (consistent color with cambodia_base kh_water so city borders never show color seams!)
+            addWaterLayer(
                 FillLayer(LYR_WATER_FILL, SRC_CITY).apply {
                     sourceLayer = "water_polys"
                     setProperties(
-                        PropertyFactory.fillColor(
-                            Expression.interpolate(
-                                Expression.linear(),
-                                Expression.zoom(),
-                                Expression.stop(11, p.waterDeep),
-                                Expression.stop(14.5, p.waterFill),
-                                Expression.stop(17.5, p.waterShallow),
-                            ),
-                        ),
+                        PropertyFactory.fillColor(unifiedWaterColor),
                         PropertyFactory.fillOpacity(0.97f),
                     )
                 },
             )
             // Embankment inner drop shadow along river/moat shorelines
-            style.addLayer(
+            addWaterLayer(
                 LineLayer(LYR_WATER_BANK_SHADOW, SRC_CITY).apply {
                     sourceLayer = "water_polys"
                     minZoom = 12.0f
@@ -1663,29 +1714,53 @@ fun FeaturedArea3DScreen(
                     )
                 },
             )
-            style.addLayer(
+            addWaterLayer(
                 LineLayer(LYR_WATER_OUTLINE, SRC_CITY).apply {
                     sourceLayer = "water_polys"
-                    setProperties(PropertyFactory.lineColor(p.waterOutline), PropertyFactory.lineWidth(1.2f), PropertyFactory.lineOpacity(0.76f))
+                    minZoom = 15.0f
+                    setProperties(PropertyFactory.lineColor(p.waterOutline), PropertyFactory.lineWidth(1.0f), PropertyFactory.lineOpacity(0.42f))
                 },
             )
-            style.addLayer(
+            addWaterLayer(
                 LineLayer(LYR_WATER_LINES, SRC_CITY).apply {
                     sourceLayer = "water_lines"
+                    setFilter(Expression.eq(Expression.get("w"), Expression.literal("river")))
                     setProperties(
-                        PropertyFactory.lineColor(p.waterFill),
+                        PropertyFactory.lineColor(unifiedWaterColor),
                         PropertyFactory.lineCap(Property.LINE_CAP_ROUND),
                         PropertyFactory.lineJoin(Property.LINE_JOIN_ROUND),
                         PropertyFactory.lineWidth(
                             Expression.interpolate(
                                 Expression.linear(),
                                 Expression.zoom(),
-                                Expression.stop(11, 3.5f),
-                                Expression.stop(14, 11.0f),
-                                Expression.stop(16, 26.0f),
-                                Expression.stop(18, 52.0f),
+                                Expression.stop(11, 2.2f),
+                                Expression.stop(14, 5.5f),
+                                Expression.stop(16, 10.0f),
+                                Expression.stop(18, 16.0f),
                             ),
                         ),
+                    )
+                },
+            )
+            addWaterLayer(
+                LineLayer("lyr-water-canals", SRC_CITY).apply {
+                    sourceLayer = "water_lines"
+                    minZoom = 13.0f
+                    setFilter(Expression.neq(Expression.get("w"), Expression.literal("river")))
+                    setProperties(
+                        PropertyFactory.lineColor(unifiedWaterColor),
+                        PropertyFactory.lineCap(Property.LINE_CAP_ROUND),
+                        PropertyFactory.lineJoin(Property.LINE_JOIN_ROUND),
+                        PropertyFactory.lineWidth(
+                            Expression.interpolate(
+                                Expression.linear(),
+                                Expression.zoom(),
+                                Expression.stop(13, 1.2f),
+                                Expression.stop(16, 3.0f),
+                                Expression.stop(18, 5.5f),
+                            ),
+                        ),
+                        PropertyFactory.lineOpacity(0.88f),
                     )
                 },
             )
@@ -2882,9 +2957,17 @@ fun FeaturedArea3DScreen(
 
             if (shouldMoveCamera) {
                 val c = geo.manifest.defaultCenter
-                val curUser = latestState.userLocation
+                val curUser = latestState.userDisplayLocation ?: latestState.userLocation
+                val keepOnNav = areaChanged && latestState.activeRoute != null && latestState.followUser && curUser != null
                 val userInside = curUser != null && curUser.lat in b.south..b.north && curUser.lng in b.west..b.east
-                if (hasDeepLink && !initialDiveDone) {
+                if (keepOnNav) {
+                    map.cameraPosition = CameraPosition.Builder()
+                        .target(LatLng(curUser!!.lat, curUser.lng))
+                        .zoom(map.cameraPosition.zoom.coerceAtLeast(16.0))
+                        .tilt(if (latestState.is3DEnabled) map.cameraPosition.tilt.coerceAtLeast(52.0) else 0.0)
+                        .bearing(latestState.userBearingDeg.toDouble())
+                        .build()
+                } else if (hasDeepLink && !initialDiveDone) {
                     initialDiveDone = true
                     map.cameraPosition = CameraPosition.Builder().target(LatLng(focusLat, focusLng)).zoom(14.0).tilt(22.0).bearing(-36.0).build()
                     activeSpotId = latestState.initialPlaceId
@@ -2943,12 +3026,33 @@ fun FeaturedArea3DScreen(
         }
         val showVectorGround = if (isSat) Property.NONE else Property.VISIBLE
         style.getLayer(LYR_SATELLITE)?.setProperties(PropertyFactory.visibility(if (isSat) Property.VISIBLE else Property.NONE))
-        listOf(LYR_GREEN_FILL, LYR_GREEN_CANOPY, LYR_SITE_FILL, LYR_SITE_OUTLINE, LYR_WATER_FILL, LYR_WATER_BANK_SHADOW, LYR_WATER_OUTLINE, LYR_WATER_LINES).forEach { id ->
+        listOf(
+            LYR_KH_COUNTRY, LYR_KH_PARKS, LYR_KH_WATER, LYR_KH_WATER_LINES, "lyr-kh-canals",
+            LYR_SITE_FILL, LYR_SITE_OUTLINE,
+        ).forEach { id ->
             style.getLayer(id)?.setProperties(PropertyFactory.visibility(showVectorGround))
+        }
+        // Keep clipped per-city green hidden (unified cambodia_base kh_parks gives seamless olive-sage land),
+        // while keeping active city crisp z14 roads, bridges, lane markings, water & Overture 3D buildings!
+        listOf(LYR_GREEN_FILL, LYR_GREEN_CANOPY, LYR_WATER_SAND_BANK).forEach { id ->
+            style.getLayer(id)?.setProperties(PropertyFactory.visibility(Property.NONE))
+        }
+        listOf(LYR_WATER_FILL, LYR_WATER_BANK_SHADOW, LYR_WATER_OUTLINE, LYR_WATER_LINES, "lyr-water-canals").forEach { id ->
+            style.getLayer(id)?.setProperties(PropertyFactory.visibility(showVectorGround))
+        }
+        val khRoadVis = if (state.mapStyleMode == FeaturedMapStyleMode.SATELLITE) Property.NONE else Property.VISIBLE
+        listOf(
+            "lyr-kh-roads-track", "lyr-kh-roads-minor-casing", "lyr-kh-roads-minor",
+            "lyr-kh-roads-tertiary-casing", "lyr-kh-roads-tertiary",
+            "lyr-kh-roads-sec-casing", LYR_KH_ROADS_SEC,
+            "lyr-kh-roads-pri-casing", LYR_KH_ROADS_PRI,
+            "lyr-kh-roads-trunk-casing", LYR_KH_ROADS_TRUNK,
+            "lyr-kh-motorway-casing", "lyr-kh-motorway",
+        ).forEach { id ->
+            style.getLayer(id)?.setProperties(PropertyFactory.visibility(khRoadVis))
         }
         val showDetailsVis = if (!isSat && state.showSandAndDetails) Property.VISIBLE else Property.NONE
         style.getLayer(LYR_CITY_DETAILS)?.setProperties(PropertyFactory.visibility(showDetailsVis))
-        style.getLayer(LYR_WATER_SAND_BANK)?.setProperties(PropertyFactory.visibility(showDetailsVis))
         val showLampsVis = if (!isSat && state.showCityLights && palette.cityGlowIntensity > 0.05f) Property.VISIBLE else Property.NONE
         val showLampPolesVis = if (show3DBuildings && !isSat && state.showCityLights) Property.VISIBLE else Property.NONE
         style.getLayer(LYR_STREET_LAMPS_GLOW)?.setProperties(PropertyFactory.visibility(showLampsVis))
@@ -2965,12 +3069,11 @@ fun FeaturedArea3DScreen(
         style.getLayer(LYR_MEDIAN_SIGNS)?.setProperties(
             PropertyFactory.visibility(if (!isSat && state.showDrivingSigns) Property.VISIBLE else Property.NONE),
         )
-        // Keep subtle roads visible on Sat 3D, hide heavy opaque fills on pure Satellite
+        // Active city renders crisp z14 roads, sidewalks, lane markings, bridges & Overture 3D buildings!
         val roadVis = if (state.mapStyleMode == FeaturedMapStyleMode.SATELLITE) Property.NONE else Property.VISIBLE
         GROUND_ROAD_IDS.forEach { id ->
             style.getLayer(id)?.setProperties(PropertyFactory.visibility(roadVis))
         }
-        // Google Maps-style layered shadow bridges (Option A+)
         val googleBridgeVis = if (roadVis == Property.VISIBLE) Property.VISIBLE else Property.NONE
         GOOGLE_BRIDGE_DECK_IDS.forEach { id ->
             style.getLayer(id)?.setProperties(PropertyFactory.visibility(googleBridgeVis))
@@ -2999,6 +3102,21 @@ fun FeaturedArea3DScreen(
         val show2D = state.mapStyleMode == FeaturedMapStyleMode.VECTOR && state.cameraMode == FeaturedCameraMode.VIEW_2D
         style.getLayer(LYR_BUILDINGS_2D)?.setProperties(PropertyFactory.visibility(if (show2D) Property.VISIBLE else Property.NONE))
         style.getLayer(LYR_BUILDINGS_2D_OUTLINE)?.setProperties(PropertyFactory.visibility(if (show2D) Property.VISIBLE else Property.NONE))
+        val peerBldg3DVis = if (show3DBuildings) Property.VISIBLE else Property.NONE
+        val peerBldg2DVis = if (show2D) Property.VISIBLE else Property.NONE
+        val peerRoadVis = if (roadVis == Property.VISIBLE) Property.VISIBLE else Property.NONE
+        mountedPeerAreas.forEach { pid ->
+            style.getLayer("lyr-peer-$pid-bldg3d")?.setProperties(
+                PropertyFactory.visibility(peerBldg3DVis),
+                PropertyFactory.fillExtrusionOpacity(if (state.mapStyleMode == FeaturedMapStyleMode.SATELLITE_3D) 0.62f else 0.94f),
+            )
+            style.getLayer("lyr-peer-$pid-bldg2d")?.setProperties(PropertyFactory.visibility(peerBldg2DVis))
+            style.getLayer("lyr-peer-$pid-road-c")?.setProperties(PropertyFactory.visibility(peerRoadVis))
+            style.getLayer("lyr-peer-$pid-road")?.setProperties(PropertyFactory.visibility(peerRoadVis))
+            style.getLayer("lyr-peer-$pid-green")?.setProperties(PropertyFactory.visibility(Property.NONE))
+            style.getLayer("lyr-peer-$pid-water")?.setProperties(PropertyFactory.visibility(Property.NONE))
+            style.getLayer("lyr-peer-$pid-water-l")?.setProperties(PropertyFactory.visibility(Property.NONE))
+        }
 
         heroBridgeController?.updateParams(
             visible = show3DBuildings && state.geoData?.heroBridgesMeshBytes != null,
@@ -3015,7 +3133,87 @@ fun FeaturedArea3DScreen(
         val style = activeStyle ?: return@LaunchedEffect
         val khPath = state.cambodiaBasePath ?: return@LaunchedEffect
         if (style.getSource(SRC_CAMBODIA_BASE) == null) {
-            attachCambodiaBaseLayers(style, khPath, palette, isDark, belowLayerId = LYR_GREEN_FILL)
+            attachCambodiaBaseLayers(
+                style = style,
+                mbtilesPath = khPath,
+                p = palette,
+                isDark = isDark,
+                groundBelowLayerId = LYR_CITY_DETAILS,
+                waterBelowLayerId = LYR_WATER_FILL,
+                roadsBelowLayerId = LYR_WALKWAY_PLAZAS,
+            )
+        }
+    }
+
+    // Attach peer city pack overlays near viewport or along active cross-province route
+    LaunchedEffect(activeStyle, mapLibreMap, peerSyncNonce, state.activeAreaId, state.activeRoute?.routeId, palette, isDark) {
+        val style = activeStyle ?: return@LaunchedEffect
+        val map = mapLibreMap ?: return@LaunchedEffect
+        val activeId = state.activeAreaId
+        val zoom = map.cameraPosition.zoom
+        val wanted = LinkedHashSet<String>(3)
+
+        // Always keep route start/end city packs warm when navigating cross-province
+        state.activeRoute?.let { r ->
+            r.points.firstOrNull()?.let { s ->
+                FeaturedAreaRegistry.areaFor(s.lat, s.lng)?.takeIf { it != activeId }?.let { wanted.add(it) }
+            }
+            FeaturedAreaRegistry.areaFor(r.destLat, r.destLng)?.takeIf { it != activeId }?.let { wanted.add(it) }
+        }
+
+        if (zoom >= 10.0 && wanted.size < 3) {
+            val vb = map.projection.visibleRegion.latLngBounds
+            val center = map.cameraPosition.target
+            val cLat = center?.latitude ?: 11.5564
+            val cLng = center?.longitude ?: 104.9282
+            FeaturedAreaRegistry.areas
+                .asSequence()
+                .filter { area ->
+                    area.areaId != activeId &&
+                        area.areaId !in wanted &&
+                        area.south <= vb.latitudeNorth &&
+                        area.north >= vb.latitudeSouth &&
+                        area.west <= vb.longitudeEast &&
+                        area.east >= vb.longitudeWest
+                }
+                .sortedBy { area ->
+                    val mLat = (area.south + area.north) * 0.5
+                    val mLng = (area.west + area.east) * 0.5
+                    (mLat - cLat) * (mLat - cLat) + (mLng - cLng) * (mLng - cLng)
+                }
+                .take(3 - wanted.size)
+                .forEach { wanted.add(it.areaId) }
+        }
+
+        // Unmount stale peers that left the viewport
+        val toRemove = mountedPeerAreas.filter { it !in wanted }
+        for (pid in toRemove) {
+            removePeerCityLayers(style, pid)
+            mountedPeerAreas.remove(pid)
+        }
+
+        // Mount newly visible peers below the active city's detailed stack
+        val show3D = state.mapStyleMode != FeaturedMapStyleMode.SATELLITE && state.cameraMode != FeaturedCameraMode.VIEW_2D
+        val show2D = state.mapStyleMode == FeaturedMapStyleMode.VECTOR && state.cameraMode == FeaturedCameraMode.VIEW_2D
+        val showRoads = state.mapStyleMode != FeaturedMapStyleMode.SATELLITE
+        for (pid in wanted) {
+            if (pid in mountedPeerAreas) continue
+            val mbtilesPath = viewModel.ensurePeerMbtilesPath(pid) ?: continue
+            // Guard against style swap while copying MBTiles on IO thread
+            if (activeStyle !== style) return@LaunchedEffect
+            attachPeerCityLayers(
+                style = style,
+                areaId = pid,
+                mbtilesPath = mbtilesPath,
+                p = palette,
+                isDark = isDark,
+                belowLayerId = LYR_GREEN_FILL,
+                show3D = show3D,
+                show2D = show2D,
+                showRoads = showRoads,
+                sat3D = state.mapStyleMode == FeaturedMapStyleMode.SATELLITE_3D,
+            )
+            mountedPeerAreas.add(pid)
         }
     }
 
@@ -3736,7 +3934,7 @@ fun FeaturedArea3DScreen(
 
         val hasBottomCard = state.selectedPlace != null || state.selectedBuilding != null || state.selectedPoi != null || state.selectedProvince != null || state.droppedPin != null || state.activeRoute != null
         val effectiveBottomInset = if (isFullscreenActive || isNavigating) 0.dp else bottomBarInset
-        val bottomPadOffset = (if (hasBottomCard) (if (isLandscape) 124.dp else 176.dp) else 18.dp) + effectiveBottomInset
+        val bottomPadOffset = (if (hasBottomCard) (if (isLandscape) 144.dp else 176.dp) else 18.dp) + effectiveBottomInset
         val navBarMod = if (effectiveBottomInset > 0.dp) {
             Modifier.padding(bottom = effectiveBottomInset)
         } else if (isFullscreenActive) {
@@ -3755,11 +3953,11 @@ fun FeaturedArea3DScreen(
             )
         }
 
-        Column(
-            modifier = Modifier.align(Alignment.BottomEnd).then(if (effectiveBottomInset > 0.dp || isFullscreenActive) Modifier.displayCutoutPadding() else Modifier.navigationBarsPadding()).padding(end = 14.dp, bottom = bottomPadOffset),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
+        val mapControlsModifier = Modifier
+            .align(Alignment.BottomEnd)
+            .then(if (effectiveBottomInset > 0.dp || isFullscreenActive) Modifier.displayCutoutPadding() else Modifier.navigationBarsPadding())
+            .padding(end = 14.dp, bottom = bottomPadOffset)
+        val mapControlButtons: @Composable () -> Unit = {
             // Front 2D / 3D quick toggle directly on the map screen (high-contrast in Light & Dark!)
             val is3dActive = state.cameraMode != FeaturedCameraMode.VIEW_2D
             Surface(
@@ -3799,6 +3997,24 @@ fun FeaturedArea3DScreen(
                 } else {
                     Icon(Icons.Rounded.MyLocation, contentDescription = tr("My location", "ទីតាំងខ្ញុំ", "我的位置"), tint = primaryColor)
                 }
+            }
+        }
+        if (isLandscape && hasBottomCard) {
+            // In short landscape screens, lay controls horizontally so all 4 buttons clear both top banner & bottom card
+            Row(
+                modifier = mapControlsModifier,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                mapControlButtons()
+            }
+        } else {
+            Column(
+                modifier = mapControlsModifier,
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                mapControlButtons()
             }
         }
 
@@ -3974,12 +4190,22 @@ fun FeaturedArea3DScreen(
                 )
             }
             selectedProvince != null -> {
+                val areaFallback = FeaturedAreaRegistry.getArea(state.activeAreaId)
                 val refLat = state.userLocation?.lat ?: state.geoData?.manifest?.defaultCenter?.lat ?: 11.5564
                 val refLng = state.userLocation?.lng ?: state.geoData?.manifest?.defaultCenter?.lng ?: 104.9282
                 ProvinceDetailBottomCard(
                     province = selectedProvince,
                     distanceLabel = MapPoiHelper.formatDistance(MapPoiHelper.distanceMeters(refLat, refLng, selectedProvince.lat, selectedProvince.lng)),
                     isActive3d = selectedProvince.builtIn3dAreaId == state.activeAreaId,
+                    onNavigateHere = {
+                        viewModel.onStartNavigation(
+                            selectedProvince.lat,
+                            selectedProvince.lng,
+                            selectedProvince.nameEn,
+                            areaFallback?.fallbackStartLat ?: 11.5637,
+                            areaFallback?.fallbackStartLng ?: 104.9313,
+                        )
+                    },
                     onOpen3d = { areaId -> viewModel.onSwitchArea(areaId) },
                     onOpenExternalMaps = { MapIntentHelper.openDirections(context, selectedProvince.lat, selectedProvince.lng, selectedProvince.nameEn) },
                     onDismiss = { viewModel.onClearSelection() },
@@ -4257,21 +4483,17 @@ fun FeaturedArea3DScreen(
             onSelectProvince = { prov ->
                 showSearchSheet = false
                 searchQuery = ""
-                if (prov.builtIn3dAreaId != null && prov.builtIn3dAreaId != state.activeAreaId) {
-                    viewModel.onSwitchArea(prov.builtIn3dAreaId)
-                } else {
-                    mapLibreMap?.animateCamera(
-                        CameraUpdateFactory.newCameraPosition(
-                            CameraPosition.Builder()
-                                .target(LatLng(prov.lat, prov.lng))
-                                .zoom(prov.defaultZoom)
-                                .tilt(if (prov.builtIn3dAreaId != null) 45.0 else 0.0)
-                                .bearing(0.0)
-                                .build(),
-                        ),
-                        700,
-                    )
-                }
+                mapLibreMap?.animateCamera(
+                    CameraUpdateFactory.newCameraPosition(
+                        CameraPosition.Builder()
+                            .target(LatLng(prov.lat, prov.lng))
+                            .zoom(if (prov.builtIn3dAreaId != null) 12.6 else prov.defaultZoom)
+                            .tilt(if (prov.builtIn3dAreaId != null) 45.0 else 0.0)
+                            .bearing(0.0)
+                            .build(),
+                    ),
+                    700,
+                )
                 viewModel.onSelectProvince(prov)
             },
             routeOriginOverride = state.routeOriginOverride,
@@ -4303,9 +4525,6 @@ fun FeaturedArea3DScreen(
                 when {
                     item.provinceId != null -> {
                         CambodiaProvincesRegistry.byId(item.provinceId)?.let { prov ->
-                            if (prov.builtIn3dAreaId != null && prov.builtIn3dAreaId != state.activeAreaId) {
-                                viewModel.onSwitchArea(prov.builtIn3dAreaId)
-                            }
                             viewModel.onSelectProvince(prov)
                         }
                     }
@@ -4342,11 +4561,29 @@ private fun attachCambodiaBaseLayers(
     mbtilesPath: String,
     p: FeaturedMapPalette,
     isDark: Boolean,
-    belowLayerId: String? = null,
+    groundBelowLayerId: String? = null,
+    waterBelowLayerId: String? = null,
+    roadsBelowLayerId: String? = null,
 ) {
-    fun add(layer: org.maplibre.android.style.layers.Layer) {
-        if (belowLayerId != null && style.getLayer(belowLayerId) != null) {
-            style.addLayerBelow(layer, belowLayerId)
+    fun addLand(layer: org.maplibre.android.style.layers.Layer) {
+        val anchor = groundBelowLayerId?.takeIf { style.getLayer(it) != null }
+            ?: waterBelowLayerId?.takeIf { style.getLayer(it) != null }
+        if (anchor != null) {
+            style.addLayerBelow(layer, anchor)
+        } else {
+            style.addLayer(layer)
+        }
+    }
+    fun addGround(layer: org.maplibre.android.style.layers.Layer) {
+        if (waterBelowLayerId != null && style.getLayer(waterBelowLayerId) != null) {
+            style.addLayerBelow(layer, waterBelowLayerId)
+        } else {
+            style.addLayer(layer)
+        }
+    }
+    fun addRoad(layer: org.maplibre.android.style.layers.Layer) {
+        if (roadsBelowLayerId != null && style.getLayer(roadsBelowLayerId) != null) {
+            style.addLayerBelow(layer, roadsBelowLayerId)
         } else {
             style.addLayer(layer)
         }
@@ -4354,106 +4591,490 @@ private fun attachCambodiaBaseLayers(
     if (style.getSource(SRC_CAMBODIA_BASE) == null) {
         style.addSource(VectorSource(SRC_CAMBODIA_BASE, "mbtiles://$mbtilesPath"))
     }
-    add(
+    val unifiedWaterColor = Expression.interpolate(
+        Expression.linear(),
+        Expression.zoom(),
+        Expression.stop(13.5, p.waterFill),
+        Expression.stop(17.5, p.waterShallow),
+    )
+    addLand(
         FillLayer(LYR_KH_COUNTRY, SRC_CAMBODIA_BASE).apply {
             sourceLayer = "country"
             setProperties(
-                PropertyFactory.fillColor(if (isDark) "#0E1A2A" else "#C9DCCB"),
-                PropertyFactory.fillOpacity(0.18f),
-                PropertyFactory.fillOutlineColor(if (isDark) "#64748B" else "#64748B"),
+                PropertyFactory.fillColor(if (isDark) "#0E1A2A" else "#90A47A"),
+                PropertyFactory.fillOpacity(if (isDark) 0.55f else 0.72f),
             )
         },
     )
-    add(
+    addLand(
         FillLayer(LYR_KH_PARKS, SRC_CAMBODIA_BASE).apply {
             sourceLayer = "kh_parks"
-            setProperties(PropertyFactory.fillColor(if (isDark) "#143028" else "#CCE8C9"), PropertyFactory.fillOpacity(0.75f))
+            setProperties(
+                PropertyFactory.fillColor(if (isDark) "#153328" else p.forestFill),
+                PropertyFactory.fillOpacity(if (isDark) 0.72f else 0.70f),
+            )
         },
     )
-    add(
+    addGround(
         FillLayer(LYR_KH_WATER, SRC_CAMBODIA_BASE).apply {
             sourceLayer = "kh_water"
-            setProperties(PropertyFactory.fillColor(p.waterFill))
+            setProperties(PropertyFactory.fillColor(unifiedWaterColor))
         },
     )
-    add(
+    addGround(
         LineLayer(LYR_KH_WATER_LINES, SRC_CAMBODIA_BASE).apply {
             sourceLayer = "kh_water_lines"
-            setProperties(PropertyFactory.lineColor(p.waterFill), PropertyFactory.lineWidth(1.6f))
+            setFilter(Expression.eq(Expression.get("c"), Expression.literal("river")))
+            setProperties(
+                PropertyFactory.lineColor(unifiedWaterColor),
+                PropertyFactory.lineCap(Property.LINE_CAP_ROUND),
+                PropertyFactory.lineJoin(Property.LINE_JOIN_ROUND),
+                PropertyFactory.lineWidth(
+                    Expression.interpolate(Expression.linear(), Expression.zoom(), Expression.stop(6, 0.8f), Expression.stop(12, 2.2f), Expression.stop(17, 7.0f)),
+                ),
+            )
         },
     )
-    add(
+    // Keep straight Delta irrigation canals/streams subtle and z12.8+ so they never slash across rural highways
+    addGround(
+        LineLayer("lyr-kh-canals", SRC_CAMBODIA_BASE).apply {
+            sourceLayer = "kh_water_lines"
+            minZoom = 12.8f
+            setFilter(Expression.neq(Expression.get("c"), Expression.literal("river")))
+            setProperties(
+                PropertyFactory.lineColor(if (isDark) "#1D5E82" else "#4A9EC2"),
+                PropertyFactory.lineOpacity(0.65f),
+                PropertyFactory.lineWidth(
+                    Expression.interpolate(Expression.linear(), Expression.zoom(), Expression.stop(12.8, 0.7f), Expression.stop(16, 2.2f)),
+                ),
+            )
+        },
+    )
+    addRoad(
         LineLayer(LYR_KH_BORDERS, SRC_CAMBODIA_BASE).apply {
             sourceLayer = "borders"
             setProperties(
-                PropertyFactory.lineColor(if (isDark) "#475569" else "#94A3B8"),
+                PropertyFactory.lineColor(if (isDark) "#475569" else "#64748B"),
                 PropertyFactory.lineWidth(1.0f),
                 PropertyFactory.lineDasharray(arrayOf(3f, 2f)),
             )
         },
     )
-    add(
-        LineLayer(LYR_KH_ROADS_SEC, SRC_CAMBODIA_BASE).apply {
+    // Seamless nationwide roads (all 175,439 OSM roads across Cambodia, exact `kh_roads` schema!)
+    val isDirtExpr = Expression.eq(
+        Expression.coalesce(Expression.get("sf"), Expression.literal("")),
+        Expression.literal("dirt"),
+    )
+    addRoad(
+        LineLayer("lyr-kh-roads-track", SRC_CAMBODIA_BASE).apply {
             sourceLayer = "kh_roads"
-            setFilter(Expression.eq(Expression.get("c"), Expression.literal("secondary")))
-            minZoom = 8.0f
-            setProperties(PropertyFactory.lineColor(if (isDark) "#273449" else "#CBD5E1"), PropertyFactory.lineWidth(0.9f))
+            minZoom = 11.8f
+            setFilter(Expression.eq(Expression.get("c"), Expression.literal("track")))
+            setProperties(
+                PropertyFactory.lineColor("#A67B5B"),
+                PropertyFactory.lineCap(Property.LINE_CAP_ROUND),
+                PropertyFactory.lineJoin(Property.LINE_JOIN_ROUND),
+                PropertyFactory.lineWidth(
+                    Expression.interpolate(Expression.linear(), Expression.zoom(), Expression.stop(11.8, 0.8f), Expression.stop(14, 2.4f), Expression.stop(17, 5.0f)),
+                ),
+                PropertyFactory.lineDasharray(arrayOf(2.5f, 1.8f)),
+                PropertyFactory.lineOpacity(0.90f),
+            )
         },
     )
-    add(
+    addRoad(
+        LineLayer("lyr-kh-roads-minor-casing", SRC_CAMBODIA_BASE).apply {
+            sourceLayer = "kh_roads"
+            minZoom = 11.5f
+            setFilter(Expression.eq(Expression.get("c"), Expression.literal("minor")))
+            setProperties(
+                PropertyFactory.lineColor(if (isDark) "#1E293B" else "#CBD5E1"),
+                PropertyFactory.lineCap(Property.LINE_CAP_ROUND),
+                PropertyFactory.lineJoin(Property.LINE_JOIN_ROUND),
+                PropertyFactory.lineWidth(
+                    Expression.interpolate(Expression.linear(), Expression.zoom(), Expression.stop(11.5, 1.4f), Expression.stop(14, 4.4f), Expression.stop(17, 10.2f)),
+                ),
+            )
+        },
+    )
+    addRoad(
+        LineLayer("lyr-kh-roads-minor", SRC_CAMBODIA_BASE).apply {
+            sourceLayer = "kh_roads"
+            minZoom = 11.5f
+            setFilter(Expression.eq(Expression.get("c"), Expression.literal("minor")))
+            setProperties(
+                PropertyFactory.lineColor(
+                    Expression.switchCase(
+                        isDirtExpr,
+                        Expression.literal("#A67B5B"),
+                        Expression.literal(if (isDark) p.roadMinor else "#55606E"),
+                    ),
+                ),
+                PropertyFactory.lineCap(Property.LINE_CAP_ROUND),
+                PropertyFactory.lineJoin(Property.LINE_JOIN_ROUND),
+                PropertyFactory.lineWidth(
+                    Expression.interpolate(Expression.linear(), Expression.zoom(), Expression.stop(11.5, 0.9f), Expression.stop(14, 3.0f), Expression.stop(17, 8.0f)),
+                ),
+            )
+        },
+    )
+    addRoad(
+        LineLayer("lyr-kh-roads-tertiary-casing", SRC_CAMBODIA_BASE).apply {
+            sourceLayer = "kh_roads"
+            minZoom = 9.5f
+            setFilter(Expression.eq(Expression.get("c"), Expression.literal("tertiary")))
+            setProperties(
+                PropertyFactory.lineColor(if (isDark) "#334155" else "#CBD5E1"),
+                PropertyFactory.lineCap(Property.LINE_CAP_ROUND),
+                PropertyFactory.lineJoin(Property.LINE_JOIN_ROUND),
+                PropertyFactory.lineWidth(
+                    Expression.interpolate(Expression.linear(), Expression.zoom(), Expression.stop(9.5, 1.4f), Expression.stop(14, 6.0f), Expression.stop(17, 12.8f)),
+                ),
+            )
+        },
+    )
+    addRoad(
+        LineLayer("lyr-kh-roads-tertiary", SRC_CAMBODIA_BASE).apply {
+            sourceLayer = "kh_roads"
+            minZoom = 9.5f
+            setFilter(Expression.eq(Expression.get("c"), Expression.literal("tertiary")))
+            setProperties(
+                PropertyFactory.lineColor(
+                    Expression.switchCase(
+                        isDirtExpr,
+                        Expression.literal("#A67B5B"),
+                        Expression.literal(if (isDark) p.roadSecondary else "#3E4752"),
+                    ),
+                ),
+                PropertyFactory.lineCap(Property.LINE_CAP_ROUND),
+                PropertyFactory.lineJoin(Property.LINE_JOIN_ROUND),
+                PropertyFactory.lineWidth(
+                    Expression.interpolate(Expression.linear(), Expression.zoom(), Expression.stop(9.5, 0.9f), Expression.stop(14, 4.4f), Expression.stop(17, 10.4f)),
+                ),
+            )
+        },
+    )
+    addRoad(
+        LineLayer("lyr-kh-roads-sec-casing", SRC_CAMBODIA_BASE).apply {
+            sourceLayer = "kh_roads"
+            minZoom = 7.5f
+            setFilter(Expression.eq(Expression.get("c"), Expression.literal("secondary")))
+            setProperties(
+                PropertyFactory.lineColor(if (isDark) "#334155" else "#CBD5E1"),
+                PropertyFactory.lineCap(Property.LINE_CAP_ROUND),
+                PropertyFactory.lineJoin(Property.LINE_JOIN_ROUND),
+                PropertyFactory.lineWidth(
+                    Expression.interpolate(Expression.linear(), Expression.zoom(), Expression.stop(7.5, 1.2f), Expression.stop(9.5, 2.0f), Expression.stop(14, 7.6f), Expression.stop(17, 15.6f)),
+                ),
+            )
+        },
+    )
+    addRoad(
+        LineLayer(LYR_KH_ROADS_SEC, SRC_CAMBODIA_BASE).apply {
+            sourceLayer = "kh_roads"
+            minZoom = 7.5f
+            setFilter(Expression.eq(Expression.get("c"), Expression.literal("secondary")))
+            setProperties(
+                PropertyFactory.lineColor(p.roadSecondary),
+                PropertyFactory.lineCap(Property.LINE_CAP_ROUND),
+                PropertyFactory.lineJoin(Property.LINE_JOIN_ROUND),
+                PropertyFactory.lineWidth(
+                    Expression.interpolate(Expression.linear(), Expression.zoom(), Expression.stop(7.5, 0.7f), Expression.stop(9.5, 1.3f), Expression.stop(14, 5.8f), Expression.stop(17, 12.8f)),
+                ),
+            )
+        },
+    )
+    addRoad(
+        LineLayer("lyr-kh-roads-pri-casing", SRC_CAMBODIA_BASE).apply {
+            sourceLayer = "kh_roads"
+            setFilter(Expression.eq(Expression.get("c"), Expression.literal("primary")))
+            setProperties(
+                PropertyFactory.lineColor(if (isDark) "#334155" else "#CBD5E1"),
+                PropertyFactory.lineCap(Property.LINE_CAP_ROUND),
+                PropertyFactory.lineJoin(Property.LINE_JOIN_ROUND),
+                PropertyFactory.lineWidth(
+                    Expression.interpolate(Expression.linear(), Expression.zoom(), Expression.stop(6, 1.6f), Expression.stop(10, 3.0f), Expression.stop(14, 9.2f), Expression.stop(17, 18.6f)),
+                ),
+            )
+        },
+    )
+    addRoad(
         LineLayer(LYR_KH_ROADS_PRI, SRC_CAMBODIA_BASE).apply {
             sourceLayer = "kh_roads"
             setFilter(Expression.eq(Expression.get("c"), Expression.literal("primary")))
-            setProperties(PropertyFactory.lineColor(if (isDark) "#334155" else "#CBD5E1"), PropertyFactory.lineWidth(1.4f))
+            setProperties(
+                PropertyFactory.lineColor(p.roadPrimary),
+                PropertyFactory.lineCap(Property.LINE_CAP_ROUND),
+                PropertyFactory.lineJoin(Property.LINE_JOIN_ROUND),
+                PropertyFactory.lineWidth(
+                    Expression.interpolate(Expression.linear(), Expression.zoom(), Expression.stop(6, 0.9f), Expression.stop(10, 1.8f), Expression.stop(14, 7.2f), Expression.stop(17, 15.2f)),
+                ),
+            )
         },
     )
-    // National Highways (NR1–NR8): calm neutral white/slate so active nav route pops cleanly!
-    add(
+    addRoad(
         LineLayer("lyr-kh-roads-trunk-casing", SRC_CAMBODIA_BASE).apply {
             sourceLayer = "kh_roads"
             setFilter(Expression.eq(Expression.get("c"), Expression.literal("trunk")))
             setProperties(
-                PropertyFactory.lineColor(if (isDark) "#1E293B" else "#94A3B8"),
-                PropertyFactory.lineWidth(2.8f),
+                PropertyFactory.lineColor(if (isDark) "#334155" else "#CBD5E1"),
+                PropertyFactory.lineWidth(
+                    Expression.interpolate(Expression.linear(), Expression.zoom(), Expression.stop(6, 2.2f), Expression.stop(10, 3.6f), Expression.stop(14, 9.6f), Expression.stop(17, 19.6f)),
+                ),
                 PropertyFactory.lineCap(Property.LINE_CAP_ROUND),
                 PropertyFactory.lineJoin(Property.LINE_JOIN_ROUND),
             )
         },
     )
-    add(
+    addRoad(
         LineLayer(LYR_KH_ROADS_TRUNK, SRC_CAMBODIA_BASE).apply {
             sourceLayer = "kh_roads"
             setFilter(Expression.eq(Expression.get("c"), Expression.literal("trunk")))
             setProperties(
-                PropertyFactory.lineColor(if (isDark) "#475569" else "#FFFFFF"),
-                PropertyFactory.lineWidth(1.5f),
+                PropertyFactory.lineColor(p.roadPrimary),
+                PropertyFactory.lineWidth(
+                    Expression.interpolate(Expression.linear(), Expression.zoom(), Expression.stop(6, 1.2f), Expression.stop(10, 2.2f), Expression.stop(14, 7.6f), Expression.stop(17, 16.0f)),
+                ),
                 PropertyFactory.lineCap(Property.LINE_CAP_ROUND),
                 PropertyFactory.lineJoin(Property.LINE_JOIN_ROUND),
             )
         },
     )
-    // Phnom Penh–Sihanoukville Expressway (E4 motorway): clean distinct cool-white + slate border (zero clash with nav colors!)
-    add(
+    addRoad(
         LineLayer("lyr-kh-motorway-casing", SRC_CAMBODIA_BASE).apply {
             sourceLayer = "kh_roads"
             setFilter(Expression.eq(Expression.get("c"), Expression.literal("motorway")))
             setProperties(
                 PropertyFactory.lineColor(if (isDark) "#334155" else "#64748B"),
-                PropertyFactory.lineWidth(4.0f),
+                PropertyFactory.lineWidth(
+                    Expression.interpolate(Expression.linear(), Expression.zoom(), Expression.stop(6, 2.4f), Expression.stop(10, 4.0f), Expression.stop(14, 10.4f), Expression.stop(17, 20.4f)),
+                ),
                 PropertyFactory.lineCap(Property.LINE_CAP_ROUND),
                 PropertyFactory.lineJoin(Property.LINE_JOIN_ROUND),
             )
         },
     )
-    add(
+    addRoad(
         LineLayer("lyr-kh-motorway", SRC_CAMBODIA_BASE).apply {
             sourceLayer = "kh_roads"
             setFilter(Expression.eq(Expression.get("c"), Expression.literal("motorway")))
             setProperties(
                 PropertyFactory.lineColor(if (isDark) "#94A3B8" else "#F8FAFC"),
-                PropertyFactory.lineWidth(2.2f),
+                PropertyFactory.lineWidth(
+                    Expression.interpolate(Expression.linear(), Expression.zoom(), Expression.stop(6, 1.3f), Expression.stop(10, 2.4f), Expression.stop(14, 8.2f), Expression.stop(17, 16.6f)),
+                ),
                 PropertyFactory.lineCap(Property.LINE_CAP_ROUND),
                 PropertyFactory.lineJoin(Property.LINE_JOIN_ROUND),
+            )
+        },
+    )
+    addRoad(
+        SymbolLayer("lyr-kh-roads-label", SRC_CAMBODIA_BASE).apply {
+            sourceLayer = "kh_roads"
+            minZoom = 10.2f
+            setFilter(
+                Expression.all(
+                    Expression.has("n"),
+                    Expression.any(
+                        Expression.eq(Expression.get("c"), Expression.literal("motorway")),
+                        Expression.eq(Expression.get("c"), Expression.literal("trunk")),
+                        Expression.eq(Expression.get("c"), Expression.literal("primary")),
+                        Expression.eq(Expression.get("c"), Expression.literal("secondary")),
+                        Expression.eq(Expression.get("c"), Expression.literal("tertiary")),
+                    ),
+                ),
+            )
+            setProperties(
+                PropertyFactory.symbolPlacement(Property.SYMBOL_PLACEMENT_LINE),
+                PropertyFactory.textField(Expression.get("n")),
+                PropertyFactory.textSize(10.5f),
+                PropertyFactory.textColor(if (isDark) "#E2E8F0" else "#1E293B"),
+                PropertyFactory.textHaloColor(if (isDark) "#0A1422" else "#F8FAFC"),
+                PropertyFactory.textHaloWidth(1.4f),
+                PropertyFactory.textAllowOverlap(false),
+                PropertyFactory.textOptional(true),
+            )
+        },
+    )
+    addRoad(
+        SymbolLayer("lyr-kh-places-label", SRC_CAMBODIA_BASE).apply {
+            sourceLayer = "kh_places"
+            minZoom = 7.5f
+            setProperties(
+                PropertyFactory.textField(Expression.get("n")),
+                PropertyFactory.textSize(
+                    Expression.match(
+                        Expression.get("c"),
+                        Expression.literal("city"), Expression.literal(13.0f),
+                        Expression.literal("town"), Expression.literal(11.0f),
+                        Expression.literal(9.8f),
+                    ),
+                ),
+                PropertyFactory.textColor(if (isDark) "#F1F5F9" else "#182414"),
+                PropertyFactory.textHaloColor(if (isDark) "#09111C" else "#F8FAFC"),
+                PropertyFactory.textHaloWidth(1.5f),
+                PropertyFactory.textAllowOverlap(false),
+                PropertyFactory.textOptional(true),
+            )
+        },
+    )
+}
+
+private fun peerLayerIds(areaId: String): List<String> = listOf(
+    "lyr-peer-$areaId-green",
+    "lyr-peer-$areaId-water",
+    "lyr-peer-$areaId-water-l",
+    "lyr-peer-$areaId-road-c",
+    "lyr-peer-$areaId-road",
+    "lyr-peer-$areaId-bldg2d",
+    "lyr-peer-$areaId-bldg3d",
+)
+
+private fun removePeerCityLayers(style: Style, areaId: String) {
+    peerLayerIds(areaId).forEach { id -> style.removeLayer(id) }
+    style.removeSource("src-peer-$areaId")
+}
+
+private fun attachPeerCityLayers(
+    style: Style,
+    areaId: String,
+    mbtilesPath: String,
+    p: FeaturedMapPalette,
+    isDark: Boolean,
+    belowLayerId: String,
+    show3D: Boolean,
+    show2D: Boolean,
+    showRoads: Boolean,
+    sat3D: Boolean,
+) {
+    val srcId = "src-peer-$areaId"
+    if (style.getSource(srcId) != null) return
+    style.addSource(VectorSource(srcId, "mbtiles://$mbtilesPath"))
+
+    fun add(layer: org.maplibre.android.style.layers.Layer) {
+        if (style.getLayer(belowLayerId) != null) {
+            style.addLayerBelow(layer, belowLayerId)
+        } else {
+            style.addLayer(layer)
+        }
+    }
+
+    val roadVis = if (showRoads) Property.VISIBLE else Property.NONE
+    add(
+        FillLayer("lyr-peer-$areaId-green", srcId).apply {
+            sourceLayer = "green"
+            minZoom = 10.5f
+            setProperties(
+                PropertyFactory.fillColor(
+                    Expression.match(
+                        Expression.get("k"),
+                        Expression.literal("forest"), Expression.literal(p.forestFill),
+                        Expression.literal("crop"), Expression.literal(p.cropFill),
+                        Expression.literal("park"), Expression.literal(p.parkFill),
+                        Expression.literal(p.greenFill),
+                    ),
+                ),
+                PropertyFactory.fillOpacity(0.92f),
+            )
+        },
+    )
+    add(
+        FillLayer("lyr-peer-$areaId-water", srcId).apply {
+            sourceLayer = "water_polys"
+            minZoom = 10.5f
+            setProperties(PropertyFactory.fillColor(p.waterFill), PropertyFactory.fillOpacity(0.95f))
+        },
+    )
+    add(
+        LineLayer("lyr-peer-$areaId-water-l", srcId).apply {
+            sourceLayer = "water_lines"
+            minZoom = 10.5f
+            setProperties(
+                PropertyFactory.lineColor(p.waterFill),
+                PropertyFactory.lineWidth(
+                    Expression.interpolate(Expression.linear(), Expression.zoom(), Expression.stop(11, 2.4f), Expression.stop(14, 7.0f), Expression.stop(17, 20.0f)),
+                ),
+            )
+        },
+    )
+    add(
+        LineLayer("lyr-peer-$areaId-road-c", srcId).apply {
+            sourceLayer = "roads"
+            minZoom = 10.5f
+            setProperties(
+                PropertyFactory.lineColor(p.roadCasing),
+                PropertyFactory.lineCap(Property.LINE_CAP_ROUND),
+                PropertyFactory.lineJoin(Property.LINE_JOIN_ROUND),
+                PropertyFactory.lineWidth(
+                    Expression.interpolate(
+                        Expression.linear(),
+                        Expression.zoom(),
+                        Expression.stop(11, 1.4f),
+                        Expression.stop(14, 4.8f),
+                        Expression.stop(17, 13.0f),
+                    ),
+                ),
+                PropertyFactory.visibility(roadVis),
+            )
+        },
+    )
+    add(
+        LineLayer("lyr-peer-$areaId-road", srcId).apply {
+            sourceLayer = "roads"
+            minZoom = 10.5f
+            setProperties(
+                PropertyFactory.lineColor(
+                    Expression.match(
+                        Expression.get("t"),
+                        Expression.literal(1), Expression.literal(p.roadPrimary),
+                        Expression.literal(2), Expression.literal(p.roadSecondary),
+                        Expression.literal(p.roadMinor),
+                    ),
+                ),
+                PropertyFactory.lineCap(Property.LINE_CAP_ROUND),
+                PropertyFactory.lineJoin(Property.LINE_JOIN_ROUND),
+                PropertyFactory.lineWidth(
+                    Expression.interpolate(
+                        Expression.linear(),
+                        Expression.zoom(),
+                        Expression.stop(11, 0.9f),
+                        Expression.stop(14, 3.4f),
+                        Expression.stop(17, 10.0f),
+                    ),
+                ),
+                PropertyFactory.visibility(roadVis),
+            )
+        },
+    )
+    val bldgColor = Expression.switchCase(
+        Expression.eq(Expression.get("k"), Expression.literal("temple")), Expression.literal(p.templeHigh),
+        Expression.eq(Expression.get("k"), Expression.literal("hotel")), Expression.literal(p.hotelTowerHigh),
+        Expression.eq(Expression.get("k"), Expression.literal("commercial")), Expression.literal(p.commercialBody),
+        Expression.eq(Expression.get("k"), Expression.literal("civic")), Expression.literal(p.civicBody),
+        Expression.literal(if (isDark) p.houseMid else p.houseTall),
+    )
+    add(
+        FillLayer("lyr-peer-$areaId-bldg2d", srcId).apply {
+            sourceLayer = "buildings"
+            minZoom = 11.5f
+            setProperties(
+                PropertyFactory.fillColor(bldgColor),
+                PropertyFactory.fillOpacity(0.9f),
+                PropertyFactory.visibility(if (show2D) Property.VISIBLE else Property.NONE),
+            )
+        },
+    )
+    add(
+        FillExtrusionLayer("lyr-peer-$areaId-bldg3d", srcId).apply {
+            sourceLayer = "buildings"
+            minZoom = 11.0f
+            setProperties(
+                PropertyFactory.fillExtrusionColor(bldgColor),
+                PropertyFactory.fillExtrusionHeight(Expression.coalesce(Expression.toNumber(Expression.get("h")), Expression.literal(6.5))),
+                PropertyFactory.fillExtrusionBase(Expression.coalesce(Expression.toNumber(Expression.get("mh")), Expression.literal(0.0))),
+                PropertyFactory.fillExtrusionOpacity(if (sat3D) 0.62f else 0.94f),
+                PropertyFactory.fillExtrusionVerticalGradient(true),
+                PropertyFactory.visibility(if (show3D) Property.VISIBLE else Property.NONE),
             )
         },
     )

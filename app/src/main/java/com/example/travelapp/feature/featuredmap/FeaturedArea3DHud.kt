@@ -368,6 +368,54 @@ internal fun ProjectedMapSignsOverlay(
                         }
                     }
                 }
+                DrivingSignKind.CHECKPOINT -> {
+                    Surface(
+                        shape = RoundedCornerShape(6.dp),
+                        color = Color(0xFF7C2D12),
+                        border = BorderStroke(1.5.dp, Color(0xFFFDBA74)),
+                        modifier = mod.size(24.dp),
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Text(text = "CK", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.ExtraBold, color = Color(0xFFFED7AA), maxLines = 1)
+                        }
+                    }
+                }
+                DrivingSignKind.CAMERA -> {
+                    Surface(
+                        shape = RoundedCornerShape(6.dp),
+                        color = Color(0xFF991B1B),
+                        border = BorderStroke(1.5.dp, Color.White),
+                        modifier = mod.size(24.dp),
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Text(text = "CAM", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.ExtraBold, color = Color.White, maxLines = 1)
+                        }
+                    }
+                }
+                DrivingSignKind.TOLL -> {
+                    Surface(
+                        shape = CircleShape,
+                        color = Color(0xFF0F766E),
+                        border = BorderStroke(1.5.dp, Color.White),
+                        modifier = mod.size(24.dp),
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Text(text = "$", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.ExtraBold, color = Color.White, maxLines = 1)
+                        }
+                    }
+                }
+                DrivingSignKind.BUMP -> {
+                    Surface(
+                        shape = RoundedCornerShape(6.dp),
+                        color = Color(0xFFD97706),
+                        border = BorderStroke(1.5.dp, Color(0xFF1E293B)),
+                        modifier = mod.size(22.dp),
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Text(text = "^", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.ExtraBold, color = Color(0xFF1E293B), maxLines = 1)
+                        }
+                    }
+                }
                 else -> Unit
             }
         }
@@ -887,15 +935,22 @@ internal fun UpcomingRoadAlertChip(
     modifier: Modifier = Modifier,
 ) {
     val bg = when (alert.kind) {
-        DrivingSignKind.SPEED -> Color(0xFFDC2626)
+        DrivingSignKind.SPEED, DrivingSignKind.CAMERA -> Color(0xFFDC2626)
         DrivingSignKind.POLICE -> Color(0xFF1E3A8A)
+        DrivingSignKind.CHECKPOINT -> Color(0xFF9A3412)
+        DrivingSignKind.TOLL -> Color(0xFF0F766E)
+        DrivingSignKind.BUMP -> Color(0xFFB45309)
         DrivingSignKind.SIGNAL -> Color(0xFF0F172A)
         DrivingSignKind.STOP -> Color(0xFFB91C1C)
         else -> Color(0xFF0E7490)
     }
     val text = when (alert.kind) {
         DrivingSignKind.SPEED -> tr("Speed limit ${alert.speedKmh} km/h", "ល្បឿនកំណត់ ${alert.speedKmh} km/h", "限速 ${alert.speedKmh} km/h")
+        DrivingSignKind.CAMERA -> tr("Speed camera ${alert.distanceMeters} m", "កាមេរ៉ាចាប់ល្បឿន ${alert.distanceMeters} m", "前方测速 ${alert.distanceMeters} 米")
         DrivingSignKind.POLICE -> tr("Police ahead ${alert.distanceMeters} m", "ប៉ូលិសខាងមុខ ${alert.distanceMeters} m", "前方警务 ${alert.distanceMeters} 米")
+        DrivingSignKind.CHECKPOINT -> tr("Checkpoint ${alert.distanceMeters} m", "ប៉ុស្តិ៍ត្រួតពិនិត្យ ${alert.distanceMeters} m", "前方检查站 ${alert.distanceMeters} 米")
+        DrivingSignKind.TOLL -> tr("Toll booth ${alert.distanceMeters} m", "ច្រកបង់ប្រាក់ ${alert.distanceMeters} m", "前方收费站 ${alert.distanceMeters} 米")
+        DrivingSignKind.BUMP -> tr("Speed bump ${alert.distanceMeters} m", "ទ្រនាប់បន្ថយល្បឿន ${alert.distanceMeters} m", "前方减速带 ${alert.distanceMeters} 米")
         DrivingSignKind.SIGNAL -> tr("Traffic light ${alert.distanceMeters} m", "ភ្លើងស្តុបខាងមុខ ${alert.distanceMeters} m", "前方红绿灯 ${alert.distanceMeters} 米")
         DrivingSignKind.STOP -> tr("Stop sign ${alert.distanceMeters} m", "សញ្ញាឈប់ ${alert.distanceMeters} m", "前方停车 ${alert.distanceMeters} 米")
         DrivingSignKind.CROSSWALK -> tr("Crosswalk ${alert.distanceMeters} m", "ផ្លូវថ្មើរជើង ${alert.distanceMeters} m", "前方人行道 ${alert.distanceMeters} 米")
@@ -1221,7 +1276,7 @@ internal fun DroppedPinCard(
                     )
                     Text(
                         text = if (pin.isOutsideCity) {
-                            tr("Outside offline city  Open Google Maps", "ក្រៅផែនទី  បើក Google Maps", "离线范围外  可使用 Google Maps")
+                            tr("Cambodia route ready", "អាចនាំផ្លូវទូទាំងប្រទេស", "支持全国离线导航")
                         } else {
                             String.format(Locale.US, "Dropped pin  %.5f, %.5f", pin.lat, pin.lng)
                         },
@@ -1247,13 +1302,13 @@ internal fun DroppedPinCard(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 Button(
-                    onClick = if (pin.isOutsideCity) onOpenExternalMaps else onNavigateHere,
+                    onClick = onNavigateHere,
                     shape = RoundedCornerShape(12.dp),
                     modifier = Modifier.weight(1.2f).heightIn(min = 42.dp),
                 ) {
                     Icon(Icons.Rounded.Navigation, contentDescription = null, modifier = Modifier.size(17.dp))
                     Text(
-                        text = if (pin.isOutsideCity) "Google Maps" else tr("Navigate", "នាំផ្លូវ", "导航"),
+                        text = tr("Navigate", "នាំផ្លូវ", "导航"),
                         modifier = Modifier.padding(start = 5.dp),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -1272,14 +1327,12 @@ internal fun DroppedPinCard(
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
-                if (!pin.isOutsideCity) {
-                    OutlinedButton(
-                        onClick = onSetAsStart,
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.weight(0.9f).heightIn(min = 42.dp),
-                    ) {
-                        Text(text = tr("Start", "ចាប់ផ្តើម", "起点"), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    }
+                OutlinedButton(
+                    onClick = onSetAsStart,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.weight(0.9f).heightIn(min = 42.dp),
+                ) {
+                    Text(text = tr("Start", "ចាប់ផ្តើម", "起点"), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
         }
@@ -2950,7 +3003,7 @@ internal fun PoiDetailBottomCard(
             }
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(
-                    onClick = if (isInsideCity) onNavigateHere else onOpenExternalMaps,
+                    onClick = onNavigateHere,
                     shape = RoundedCornerShape(50),
                     modifier = Modifier.weight(1.25f).heightIn(min = 42.dp),
                 ) {
@@ -2995,6 +3048,7 @@ internal fun ProvinceDetailBottomCard(
     province: CambodiaProvinceEntry,
     distanceLabel: String,
     isActive3d: Boolean,
+    onNavigateHere: () -> Unit,
     onOpen3d: (String) -> Unit,
     onOpenExternalMaps: () -> Unit,
     onDismiss: () -> Unit,
@@ -3049,26 +3103,34 @@ internal fun ProvinceDetailBottomCard(
                 }
             }
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(
+                    onClick = onNavigateHere,
+                    shape = RoundedCornerShape(50),
+                    modifier = Modifier.weight(1.15f).heightIn(min = 42.dp),
+                ) {
+                    Icon(Icons.Rounded.Navigation, contentDescription = null, modifier = Modifier.size(17.dp))
+                    Text(
+                        text = tr("Navigate", "នាំផ្លូវ", "导航"),
+                        modifier = Modifier.padding(start = 5.dp),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
                 if (province.builtIn3dAreaId != null && !isActive3d) {
-                    Button(
+                    OutlinedButton(
                         onClick = { onOpen3d(province.builtIn3dAreaId) },
                         shape = RoundedCornerShape(50),
-                        modifier = Modifier.weight(1.1f).heightIn(min = 42.dp),
+                        modifier = Modifier.weight(1f).heightIn(min = 42.dp),
                     ) {
-                        Text(text = tr("Open 3D City", "បើក 3D", "打开 3D"), maxLines = 1)
+                        Text(text = tr("3D City", "ទីក្រុង 3D", "3D 城市"), maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
                 OutlinedButton(
                     onClick = onOpenExternalMaps,
                     shape = RoundedCornerShape(50),
-                    modifier = Modifier.weight(1f).heightIn(min = 42.dp),
+                    modifier = Modifier.heightIn(min = 42.dp),
                 ) {
-                    Icon(Icons.Rounded.Directions, contentDescription = null, modifier = Modifier.size(17.dp))
-                    Text(
-                        text = tr("Google Maps", "Google Maps", "Google Maps"),
-                        modifier = Modifier.padding(start = 6.dp),
-                        maxLines = 1,
-                    )
+                    Icon(Icons.Rounded.Directions, contentDescription = "Google Maps", modifier = Modifier.size(17.dp))
                 }
             }
         }

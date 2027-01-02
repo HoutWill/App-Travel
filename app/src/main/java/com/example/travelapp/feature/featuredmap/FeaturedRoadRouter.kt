@@ -99,6 +99,10 @@ enum class DrivingSignKind {
     STOP,
     CROSSWALK,
     POLICE,
+    CAMERA,
+    CHECKPOINT,
+    TOLL,
+    BUMP,
     NO_LEFT_TURN,
     NO_RIGHT_TURN,
     NO_U_TURN,
@@ -563,6 +567,19 @@ class FeaturedRoadRouter private constructor(
         return if (altRoute.etaSeconds <= primary.etaSeconds * 1.65) primary.copy(alternateRoute = altRoute) else primary
     }
 
+    /** True when the graph has loaded roads and can perform routing. */
+    fun segmentAvailableHint(): Boolean = nodeCount > 0 && edgeCount > 0
+
+    /** Finds the closest connected graph node coordinate within [maxDistMeters], for hybrid city↔highway stitching. */
+    fun nearestNodeCoord(lat: Double, lng: Double, maxDistMeters: Double = 5_000.0): RoutePoint? {
+        if (nodeCount == 0) return null
+        val nid = findNearestNode(lat, lng, TravelAvatar.CAR, null, isDestination = true)
+        if (nid < 0) return null
+        val nLa = nodeLat[nid].toDouble()
+        val nLn = nodeLng[nid].toDouble()
+        return if (distanceMeters(lat, lng, nLa, nLn) <= maxDistMeters) RoutePoint(nLa, nLn) else null
+    }
+
     private fun edgeSpeedMps(eid: Int, avatar: TravelAvatar, avoidDirt: Boolean): Double {
         val tier = eTier(eid)
         if (tier == 0 && (avatar == TravelAvatar.CAR || avatar == TravelAvatar.MOTOR)) return -1.0
@@ -688,7 +705,7 @@ class FeaturedRoadRouter private constructor(
         val kx = 111_320.0 * cos(Math.toRadians((sLat + gLat) * 0.5)).coerceAtLeast(0.1)
         val directDistM = fastDistM(sLat, sLng, gLat, gLng, kx)
         val maxSpeedMps = when (avatar) {
-            TravelAvatar.CAR -> 65.0 / 3.6
+            TravelAvatar.CAR -> 90.0 / 3.6
             TravelAvatar.MOTOR -> 50.0 / 3.6
             TravelAvatar.BIKE -> 19.0 / 3.6
             TravelAvatar.HUMAN -> 5.2 / 3.6
@@ -1161,6 +1178,118 @@ class FeaturedRoadRouter private constructor(
             IntArray(0), ShortArray(0), ByteArray(0), ByteArray(0), emptyArray(), emptyArray(),
         )
 
+        /**
+         * Stitches 2 or 3 consecutive [ActiveRoadRoute] legs (e.g. origin city → national highway → dest city)
+         * into one seamless turn-by-turn route preserving offsets, steps, lane metadata, and ETA.
+         */
+        fun stitchRoutes(
+            legs: List<ActiveRoadRoute>,
+            destinationName: String,
+            destLat: Double,
+            destLng: Double,
+            usedLiveGps: Boolean,
+            avatar: TravelAvatar,
+        ): ActiveRoadRoute {
+            val nonEmpty = legs.filter { it.points.size >= 2 }
+            if (nonEmpty.isEmpty()) {
+                return ActiveRoadRoute(emptyList(), 0.0, destinationName, destLat, destLng, usedLiveGps, lineGeoJson(emptyList()), 0.0, routedAvatar = avatar)
+            }
+            if (nonEmpty.size == 1) {
+                return nonEmpty[0].copy(
+                    destinationName = destinationName,
+                    destLat = destLat,
+                    destLng = destLng,
+                    usedLiveGps = usedLiveGps,
+                )
+            }
+
+            val rawPts = ArrayList<RoutePoint>()
+            val dispPts = ArrayList<RoutePoint>()
+            val segMetas = ArrayList<RoutedEdgeMeta>()
+            val streetNames = ArrayList<String>()
+            val steps = ArrayList<RouteStep>()
+            val rawToDisp = ArrayList<Int>()
+            var totalDist = 0.0
+            var totalSec = 0.0
+            var totalSignals = 0
+
+            nonEmpty.forEachIndexed { legIdx, leg ->
+                val rawSegOffset = if (rawPts.isEmpty()) 0 else rawPts.size - 1
+                val dispStartOffset = dispPts.size
+                val isLastLeg = legIdx == nonEmpty.lastIndex
+
+                if (rawPts.isEmpty()) {
+                    rawPts.addAll(leg.points)
+                } else {
+                    for (i in 1 until leg.points.size) rawPts.add(leg.points[i])
+                }
+
+                val legDisp = leg.displayPoints.ifEmpty { leg.points }
+                val legDispSkip = if (dispPts.isNotEmpty() && distanceMeters(dispPts.last().lat, dispPts.last().lng, legDisp.first().lat, legDisp.first().lng) < 2.0) 1 else 0
+                val dispAdj = if (dispPts.isEmpty()) 0 else dispStartOffset - legDispSkip
+                for (i in legDispSkip until legDisp.size) dispPts.add(legDisp[i])
+
+                val legMap = if (leg.rawToDisplayIdx.size == leg.points.size) leg.rawToDisplayIdx else null
+                val mapStart = if (rawToDisp.isEmpty()) 0 else 1
+                for (i in mapStart until leg.points.size) {
+                    val localDispIdx = legMap?.get(i) ?: i.coerceAtMost(legDisp.lastIndex)
+                    rawToDisp.add((dispAdj + localDispIdx).coerceIn(0, (dispPts.size - 1).coerceAtLeast(0)))
+                }
+
+                segMetas.addAll(leg.segmentEdges)
+                streetNames.addAll(leg.streetNamesPerSegment)
+                totalDist += leg.distanceMeters
+                totalSec += leg.etaSeconds
+                totalSignals += leg.signalCount
+
+                for (st in leg.steps) {
+                    if (!isLastLeg && st.maneuver == ManeuverType.ARRIVE) continue
+                    steps.add(st.copy(startSegIndex = st.startSegIndex + rawSegOffset))
+                }
+            }
+
+            val startBearing = if (dispPts.size >= 2) {
+                bearingDegrees(dispPts[0].lat, dispPts[0].lng, dispPts[1].lat, dispPts[1].lng)
+            } else {
+                bearingDegrees(rawPts[0].lat, rawPts[0].lng, rawPts[1].lat, rawPts[1].lng)
+            }
+            val firstHint = steps.firstOrNull { it.maneuver != ManeuverType.STRAIGHT }?.let { st ->
+                val thenStep = steps.getOrNull(steps.indexOf(st) + 1)?.takeIf { it.maneuver != ManeuverType.ARRIVE && it.distanceMeters <= 150.0 }
+                RouteTurnHint(
+                    instruction = st.instruction,
+                    distanceMeters = st.distanceMeters,
+                    streetName = st.streetName,
+                    maneuver = st.maneuver,
+                    lanes = st.lanes,
+                    thenHint = thenStep?.let {
+                        RouteTurnHint(it.instruction, it.distanceMeters, it.streetName, it.maneuver, it.lanes, roundaboutExit = it.roundaboutExit)
+                    },
+                    roundaboutExit = st.roundaboutExit,
+                )
+            }
+
+            return ActiveRoadRoute(
+                points = rawPts,
+                distanceMeters = totalDist,
+                destinationName = destinationName,
+                destLat = destLat,
+                destLng = destLng,
+                usedLiveGps = usedLiveGps,
+                geoJson = lineGeoJson(dispPts),
+                startBearingDeg = startBearing,
+                nextTurn = firstHint,
+                streetNamesPerSegment = streetNames,
+                displayPoints = dispPts,
+                segmentEdges = segMetas,
+                etaSeconds = totalSec,
+                steps = steps,
+                signalCount = totalSignals,
+                routedAvatar = avatar,
+                rawToDisplayIdx = rawToDisp.toIntArray(),
+                routeId = "hybrid_${destLat}_${destLng}_${totalDist.roundToInt()}",
+            )
+        }
+
         fun laneOffsetsMeters(tier: Int, isOneWay: Boolean, laneCount: Int): List<Double> = when {
             tier == 0 -> listOf(0.0)
             tier == 1 && !isOneWay -> listOf(1.90, 4.80)
@@ -1498,8 +1627,12 @@ class FeaturedRoadRouter private constructor(
                 val kind = when (obj["k"]?.jsonPrimitive?.content) {
                     "signal" -> DrivingSignKind.SIGNAL
                     "stop" -> DrivingSignKind.STOP
-                    "cross" -> DrivingSignKind.CROSSWALK
+                    "cross", "crosswalk" -> DrivingSignKind.CROSSWALK
                     "police" -> DrivingSignKind.POLICE
+                    "camera" -> DrivingSignKind.CAMERA
+                    "checkpoint" -> DrivingSignKind.CHECKPOINT
+                    "toll" -> DrivingSignKind.TOLL
+                    "bump" -> DrivingSignKind.BUMP
                     "speed" -> DrivingSignKind.SPEED
                     "no_left" -> DrivingSignKind.NO_LEFT_TURN
                     "no_right" -> DrivingSignKind.NO_RIGHT_TURN
